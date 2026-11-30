@@ -7,9 +7,11 @@
 */
 'use strict';
 
-var VERSION = 'tracker-v1';
+var VERSION = 'tracker-v2';
 var SHELL = [
   '/',
+  '/brand/logo.svg',
+  '/brand/mark.svg',
   '/tracker/tracker.css',
   '/tracker/theme-boot.js',
   '/tracker/config.js',
@@ -41,7 +43,7 @@ self.addEventListener('fetch', function (e) {
   if (url.origin !== self.location.origin) return;            // Supabase, fonts CDN: network only
   if (url.pathname.indexOf('/staff') === 0) return;           // the staff portal: network only
 
-  // Pages (/, /t/CODE): network first so a new release shows at once; the
+  // Pages (/, /track/…, /t/CODE): network first so a new release shows at once; the
   // cached shell when offline.
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).catch(function () { return caches.match('/'); }));

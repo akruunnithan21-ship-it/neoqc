@@ -30,7 +30,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var root = document.documentElement;
-  var reduced = function () { return matchMedia('(prefers-reduced-motion: reduce)').matches; };
+  var reduced = function () { return root.getAttribute('data-motion') === 'reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches; };
   var wait = function (t) { return new Promise(function (r) { setTimeout(r, t); }); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var cap = function (s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); };
@@ -69,7 +69,8 @@
     factory: '<path d="M3 21V10l6 4v-4l6 4V5h6v16zM7 17h2M12 17h2M17 17h2"/>',
     bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     wifiOff: '<path d="M2 8.5a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a6 6 0 0 1 7 0M12 19h.01M3 3l18 18"/>',
-    download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'
+    download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    house: '<path d="M3.5 11L12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>'
   };
   function ic(name, cls) { return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICON[name] || '') + '</svg>'; }
 
@@ -137,7 +138,7 @@
   }
 
   // ── Elements ───────────────────────────────────────────────────────────
-  var home = $('#view-home'), resultView = $('#view-result'), out = $('#result');
+  var home = $('#view-home'), trackView = $('#view-track'), resultView = $('#view-result'), out = $('#result');
   var form = $('#lookup'), codeIn = $('#code'), pinIn = $('#pin'), det = $('#detect');
   var errBox = $('#form-err'), submitBtn = $('#submit'), remember = $('#remember');
   var dock = $('#dock'), liveRegion = $('#live-region');
@@ -213,7 +214,9 @@
     var code = T.formatCode(codeIn.value), pin = pinIn.value, kind = T.kindOf(code);
     codeIn.value = code;
     if (!kind) {
-      showErr(code ? (T.codeProblem(code) || 'That code looks incomplete. Build codes have 6 characters; repair and warranty codes start with NT- or RM- and have 8 more.') : 'Enter the tracking code from your receipt or our message.', { field: codeIn });
+      var building = trackView.dataset.mode === 'build';
+      showErr(code ? (T.codeProblem(code) || (building ? 'That code looks incomplete. Build tickets have 6 characters, like 7F3A2C.' : 'That code looks incomplete. Repair codes start with NT- and warranty codes with RM-, then 8 more characters.'))
+        : (building ? 'Enter the build ticket from your receipt.' : 'Enter the code from our WhatsApp message or SMS.'), { field: codeIn });
       codeIn.focus(); return;
     }
     if (pin.length !== 4) {
@@ -286,11 +289,23 @@
       '</button>' +
       '<button type="button" class="srow-x" data-forget="' + esc(s.code) + '" aria-label="Forget ' + esc(s.code) + ' on this phone">' + ic('x') + '</button>';
   }
+  function rowsHtml(list) { return list.map(function (s) { return '<li class="srow">' + savedRow(s) + '</li>'; }).join(''); }
+  // The same tickets in three places: the landing page (all), the tracking
+  // page (only that kind) and the menu (all, compact).
   function renderSaved() {
     var list = readSaved();
+    var building = trackView.dataset.mode === 'build';
+    var mine = list.filter(function (s) { return building ? s.kind === 'build' : s.kind !== 'build'; });
     $('#saved').hidden = list.length === 0;
-    $('#saved-list').innerHTML = list.map(function (s) { return '<li class="srow">' + savedRow(s) + '</li>'; }).join('');
-    $('#install-row').hidden = !installPrompt || list.length === 0;
+    $('#saved-list').innerHTML = rowsHtml(list);
+    $('#track-saved').hidden = mine.length === 0;
+    $('#track-saved-list').innerHTML = rowsHtml(mine);
+    $('#menu-saved').hidden = list.length === 0;
+    $('#menu-saved-list').innerHTML = rowsHtml(list);
+    $('#forget-count').textContent = list.length ? list.length + (list.length === 1 ? ' ticket on this phone' : ' tickets on this phone') : 'None on this phone';
+    $('#forget-all').disabled = list.length === 0;
+    if (!list.length) { $('#forget-row').hidden = false; $('#forget-confirm').hidden = true; }
+    $('#install-row').hidden = !installPrompt;
   }
 
   // ── Result rendering ───────────────────────────────────────────────────
@@ -583,12 +598,49 @@
       once();
     }, 700);
   }
-  function ticketPath(code) { return '/t/' + encodeURIComponent(code) + (DEMO_MODE ? '?demo' : ''); }
-  function homePath() { return '/' + (DEMO_MODE ? '?demo' : ''); }
+  // ── Routes: /  ·  /track/repair  ·  /track/build  ·  /t/CODE ────────────
+  function withDemo(p) { return DEMO_MODE ? p + '?demo' : p; }
+  function ticketPath(code) { return withDemo('/t/' + encodeURIComponent(code)); }
+  function homePath(hash) { return withDemo('/') + (hash && hash.length > 1 ? hash : ''); }
+  function trackPath(mode) { return withDemo('/track/' + mode); }
+  function modeOf(kind) { return kind === 'build' ? 'build' : 'repair'; }
+  function routeOf(pathname) {
+    var m = pathname.match(/^\/track\/(repair|build)\/?$/);
+    if (m) return { view: 'track', mode: m[1] };
+    var code = codeFromPath(pathname);
+    return code ? { view: 'ticket', code: code } : { view: 'home' };
+  }
+  var MODES = {
+    build: { title: 'Track your build · Neo Tokyo Kochi', placeholder: '7F3A2C' },
+    repair: { title: 'Track a repair · Neo Tokyo Kochi', placeholder: 'NT-… or RM-…' }
+  };
+  var fine = function () { return matchMedia('(hover: hover) and (pointer: fine)').matches; };
+
+  function setView(name) {
+    home.hidden = name !== 'home';
+    trackView.hidden = name !== 'track';
+    resultView.hidden = name !== 'result';
+    dock.hidden = name !== 'result';
+    document.body.classList.toggle('has-dock', name === 'result');
+    root.removeAttribute('data-boot');
+    var mode = name === 'track' ? trackView.dataset.mode : null;
+    $$('[data-nav]').forEach(function (a) { if (a.getAttribute('data-nav') === mode) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  }
+  function setMode(mode) {
+    trackView.dataset.mode = mode;
+    codeIn.placeholder = MODES[mode].placeholder;
+    $$('[data-seg]').forEach(function (a) { if (a.getAttribute('data-seg') === mode) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  }
+  function scrollToHash(hash, smooth) {
+    var el = hash && hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
+    var behavior = smooth && !reduced() ? 'smooth' : 'auto';
+    if (el) el.scrollIntoView({ behavior: behavior, block: 'start' });
+    else window.scrollTo({ top: 0, behavior: behavior });
+  }
 
   function enterResult(html) {
-    home.hidden = true; resultView.hidden = false; out.innerHTML = html;
-    dock.hidden = false; document.body.classList.add('has-dock');
+    setView('result');
+    out.innerHTML = html;
     window.scrollTo(0, 0);
   }
   function paint(view, rec, quiet) {
@@ -602,7 +654,9 @@
     opts = opts || {};
     state.kind = kind; state.code = code; state.pin = pin; state.rec = rec; state.view = view;
     state.lastOk = Date.now(); state.failing = false;
-    if (opts.push && location.pathname !== '/t/' + code) history.pushState({ t: code }, '', ticketPath(code));
+    // "pushed" marks an entry this page added, so Back can return to it
+    // without ever leaving the site (a ticket opened from WhatsApp has none).
+    if (opts.push && location.pathname !== '/t/' + code) history.pushState({ t: code, pushed: true }, '', ticketPath(code));
     if (opts.replace) history.replaceState({ t: code }, '', ticketPath(code));
     if (!resultView.hidden) { paint(view, rec); window.scrollTo(0, 0); }   // replacing the loading placeholder
     else swap(function () { enterResult(''); paint(view, rec); });
@@ -616,38 +670,81 @@
     swap(function () { enterResult(skeleton); updateSaveBtn(code); });
     var res = await lookup(s.kind, s.code, s.pin);
     if (res.error) {
-      showHome({ replace: true });
-      if (res.error === 'notfound') { forget(code); renderSaved(); }
-      codeIn.value = s.code; updateDetect();
-      showErr(res.error === 'notfound' ? 'That saved ticket could not be opened any more. Enter the code and phone digits again.' :
-              res.error === 'locked' ? 'Too many tries for this code. Wait 15 minutes, or' : res.error === 'offline' ? "You're offline. Connect to the internet and try again." : 'We could not reach the tracker just now. Try again in a moment.',
-              { help: res.error === 'locked', lead: '' });
+      if (res.error === 'notfound') forget(code);
+      showTrack(modeOf(s.kind), { replace: true, code: s.code, noFocus: true, after: function () {
+        showErr(res.error === 'notfound' ? 'That saved ticket could not be opened any more. Enter the code and phone digits again.' :
+                res.error === 'locked' ? 'Too many tries for this code. Wait 15 minutes, or' : res.error === 'offline' ? "You're offline. Connect to the internet and try again." : 'We could not reach the tracker just now. Try again in a moment.',
+                { help: res.error === 'locked', lead: '' });
+      } });
       return;
     }
     refreshSaved(code, res.view);
     showTicket(s.kind, s.code, s.pin, res.rec, res.view, opts || { push: true });
   }
-  function showHome(opts) {
-    opts = opts || {};
+  function resetTicket() {
     stopLive();
     state.kind = state.code = state.pin = state.view = state.rec = null;
-    document.title = baseTitle;
-    if (opts.replace) history.replaceState(null, '', homePath());
-    swap(function () {
-      resultView.hidden = true; home.hidden = false;
-      dock.hidden = true; document.body.classList.remove('has-dock');
-      renderSaved(); window.scrollTo(0, 0);
-    });
   }
-  function goHome() {
-    if (history.state && history.state.t) history.back();
-    else showHome({ replace: true });
+  function showHome(opts) {
+    opts = opts || {};
+    resetTicket();
+    document.title = baseTitle;
+    if (opts.replace) history.replaceState(null, '', homePath(opts.hash));
+    swap(function () { setView('home'); renderSaved(); scrollToHash(opts.hash, false); });
+  }
+  // opts: replace (rewrite the address), code (fill it in), noFocus, after (runs once painted)
+  function showTrack(mode, opts) {
+    opts = opts || {};
+    resetTicket();
+    var switching = !trackView.hidden;   // repair ⇄ build: no page animation
+    if (opts.replace) history.replaceState({ v: 'track' }, '', trackPath(mode));
+    document.title = MODES[mode].title;
+    var paintIt = function () {
+      setMode(mode);
+      setView('track');
+      if (opts.code) codeIn.value = opts.code;
+      if (!switching) { remember.checked = rememberPref; window.scrollTo(0, 0); }
+      clearErr(); updateDetect(); renderSaved();
+      if (opts.after) opts.after();
+      if (opts.code) pinIn.focus();
+      else if (!opts.noFocus && fine()) { try { codeIn.focus({ preventScroll: true }); } catch (e) { codeIn.focus(); } }
+    };
+    if (switching) paintIt(); else swap(paintIt);
+  }
+  // A link to one of the site's own pages (the menu, the header, the landing page).
+  function go(pathname, hash) {
+    var r = routeOf(pathname);
+    if (r.view === 'track') {
+      if (!trackView.hidden && trackView.dataset.mode === r.mode) { if (fine()) codeIn.focus(); return; }
+      history.pushState({ v: 'track' }, '', trackPath(r.mode));
+      showTrack(r.mode);
+    } else if (r.view === 'ticket') {
+      location.href = ticketPath(r.code);
+    } else if (!home.hidden) {
+      history.replaceState(history.state, '', homePath(hash));
+      scrollToHash(hash, true);
+    } else {
+      history.pushState({ v: 'home' }, '', homePath(hash));
+      showHome({ hash: hash });
+    }
+  }
+  function goBack() {
+    if (history.state && history.state.pushed) history.back();
+    else showTrack(modeOf(state.kind), { replace: true, noFocus: true });
   }
   window.addEventListener('popstate', function () {
-    var code = codeFromPath();
-    if (code && savedEntry(code)) openSaved(code, {});
-    else if (code && state.code === code && state.view) { /* already showing */ }
-    else showHome();
+    closeMenu(true);
+    var r = routeOf(location.pathname);
+    if (r.view === 'ticket') {
+      if (state.code === r.code && state.view) return;   // already showing (a #fragment changed)
+      if (savedEntry(r.code)) openSaved(r.code, {});
+      else showTrack(modeOf(T.kindOf(r.code)), { replace: true, code: r.code });
+    } else if (r.view === 'track') {
+      if (!trackView.hidden && trackView.dataset.mode === r.mode) return;
+      showTrack(r.mode, { noFocus: true });
+    } else if (home.hidden) {
+      showHome({ hash: location.hash });
+    }
   });
 
   function updateSaveBtn(code) {
@@ -767,7 +864,7 @@
     if (!el) return;
     if (el.id === 'notify-btn') toggleNotify(el);
     else if (el.hasAttribute('data-copy')) copy(el.getAttribute('data-copy'));
-    else if (el.hasAttribute('data-open')) openSaved(el.getAttribute('data-open'));
+    else if (el.hasAttribute('data-open')) { closeMenu(true); openSaved(el.getAttribute('data-open')); }
     else if (el.hasAttribute('data-track')) trackLinked(el.getAttribute('data-track'));
     else if (el.hasAttribute('data-demo')) runDemo(el.getAttribute('data-demo'));
     else if (el.hasAttribute('data-forget')) {
@@ -779,8 +876,17 @@
     } else if (el.hasAttribute('data-forget-yes')) { forget(el.getAttribute('data-forget-yes')); renderSaved(); toast('Forgotten on this phone'); }
     else if (el.hasAttribute('data-forget-no')) renderSaved();
   });
-  $('#back-btn').addEventListener('click', goHome);
-  $('#brand').addEventListener('click', function (e) { if (!home.hidden) return; e.preventDefault(); goHome(); });
+  $('#back-btn').addEventListener('click', goBack);
+  // The site's own links change the view in place (a new tab still works).
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-route]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var url = new URL(a.getAttribute('href'), location.href);
+    if (url.origin !== location.origin) return;
+    e.preventDefault();
+    closeMenu(true);
+    go(url.pathname, url.hash);
+  });
 
   // Pointer spotlight on the lookup card edge (mouse only).
   if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
@@ -791,26 +897,110 @@
     });
   }
 
-  // ── Theme: match device → light → dark ─────────────────────────────────
-  var THEMES = ['system', 'light', 'dark'];
-  var THEME_NAMES = { system: 'Match device', light: 'Light', dark: 'Dark' };
-  var theme = 'system';
-  try { theme = localStorage.getItem('neo-tracker:theme') || 'system'; } catch (e) { theme = 'system'; }
-  if (THEMES.indexOf(theme) === -1) theme = 'system';
+  // ── Menu: a sheet from the right (a modal <dialog>: focus stays inside, Esc closes) ──
+  var menu = $('#menu'), menuBtn = $('#menu-btn'), menuTimer = null;
+  function openMenu() {
+    clearTimeout(menuTimer);
+    if (menu.open) { menu.classList.add('in'); return; }   // reopened while closing
+    renderSaved();
+    var mode = trackView.hidden ? null : trackView.dataset.mode;
+    $$('.m-door').forEach(function (a) { if (mode && a.getAttribute('href') === '/track/' + mode) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    $('#forget-row').hidden = false; $('#forget-confirm').hidden = true;
+    try { menu.showModal(); } catch (e) { menu.setAttribute('open', ''); }
+    root.classList.add('menu-open');
+    menuBtn.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(function () { requestAnimationFrame(function () { menu.classList.add('in'); }); });
+  }
+  // instant: closed because a link in it changed the page (focus goes with the page);
+  // otherwise (×, Esc, the dimmed page) focus returns to the Menu button.
+  function closeMenu(instant) {
+    if (!menu.open) return;
+    menu.classList.remove('in');
+    menuBtn.setAttribute('aria-expanded', 'false');
+    var finish = function () {
+      if (menu.open) { try { menu.close(); } catch (e) { menu.removeAttribute('open'); } }
+      root.classList.remove('menu-open');
+      if (!instant) { try { menuBtn.focus({ preventScroll: true }); } catch (e) { menuBtn.focus(); } }
+    };
+    clearTimeout(menuTimer);
+    if (instant || reduced()) finish(); else menuTimer = setTimeout(finish, 320);
+  }
+  menuBtn.addEventListener('click', openMenu);
+  $('#menu-close').addEventListener('click', function () { closeMenu(); });
+  menu.addEventListener('cancel', function (e) { e.preventDefault(); closeMenu(); });       // Esc
+  menu.addEventListener('click', function (e) { if (e.target === menu) closeMenu(); });   // the dimmed page
+
+  // ── Settings (all kept in this browser only) ───────────────────────────
+  function store(key, value) { try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch (e) { /* not kept */ } }
+  function stored(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+
+  // Appearance: Auto (the device) · Light · Dark
+  var theme = stored('neo-tracker:theme') || 'system';
+  if (['system', 'light', 'dark'].indexOf(theme) === -1) theme = 'system';
   function applyTheme() {
     if (theme === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', theme);
-    var b = $('#theme-btn');
-    b.innerHTML = ic(theme === 'system' ? 'monitor' : theme === 'light' ? 'sun' : 'moon');
-    b.setAttribute('aria-label', 'Theme: ' + THEME_NAMES[theme] + '. Change theme');
-    b.title = 'Theme: ' + THEME_NAMES[theme];
+    $$('input[name="theme"]').forEach(function (r) { r.checked = r.value === theme; });
+    // The browser's own bar follows the choice too.
+    $$('meta[name="theme-color"]').forEach(function (m) {
+      if (m.dataset.media == null) m.dataset.media = m.getAttribute('media') || '';
+      var dark = /dark/.test(m.dataset.media);
+      if (theme === 'system') { m.setAttribute('media', m.dataset.media); m.setAttribute('content', dark ? '#0A0A0F' : '#F5F5F5'); }
+      else { m.removeAttribute('media'); m.setAttribute('content', theme === 'dark' ? '#0A0A0F' : '#F5F5F5'); }
+    });
   }
-  $('#theme-btn').addEventListener('click', function () {
-    theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
-    try { if (theme === 'system') localStorage.removeItem('neo-tracker:theme'); else localStorage.setItem('neo-tracker:theme', theme); } catch (e) { /* not kept */ }
-    applyTheme(); toast('Theme: ' + THEME_NAMES[theme]);
+  $$('input[name="theme"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      if (!r.checked) return;
+      theme = r.value;
+      store('neo-tracker:theme', theme === 'system' ? null : theme);
+      applyTheme();
+    });
   });
 
-  // ── Install to home screen ─────────────────────────────────────────────
+  // Reduce motion (always on when the device asks for it)
+  var motionPref = stored('neo-tracker:motion') === 'reduce';
+  var motionIn = $('#set-motion');
+  function applyMotion() {
+    var device = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (motionPref) root.setAttribute('data-motion', 'reduce'); else root.removeAttribute('data-motion');
+    motionIn.checked = motionPref || device;
+    motionIn.disabled = device;
+    $('#set-motion-d').textContent = device ? 'On, as your device asks' : 'Fewer animations';
+  }
+  motionIn.addEventListener('change', function () {
+    motionPref = motionIn.checked;
+    store('neo-tracker:motion', motionPref ? 'reduce' : null);
+    applyMotion();
+  });
+
+  // Remember the tickets I check (the default for the switch under the form)
+  var rememberPref = stored('neo-tracker:remember') !== '0';
+  var rememberIn = $('#set-remember');
+  rememberIn.checked = rememberPref;
+  rememberIn.addEventListener('change', function () {
+    rememberPref = rememberIn.checked;
+    store('neo-tracker:remember', rememberPref ? null : '0');
+    remember.checked = rememberPref;
+  });
+
+  // Forget every saved ticket (asks first)
+  $('#forget-all').addEventListener('click', function () {
+    if (!readSaved().length) return;
+    $('#forget-row').hidden = true; $('#forget-confirm').hidden = false;
+    $('#forget-no').focus();
+  });
+  $('#forget-no').addEventListener('click', function () {
+    $('#forget-confirm').hidden = true; $('#forget-row').hidden = false;
+    $('#forget-all').focus();
+  });
+  $('#forget-yes').addEventListener('click', function () {
+    writeSaved([]); renderSaved();
+    $('#forget-confirm').hidden = true; $('#forget-row').hidden = false;
+    toast('Forgotten on this phone');
+    closeMenu();
+  });
+
+  // Add to home screen (only offered where the browser supports it)
   var installPrompt = null;
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installPrompt = e; renderSaved(); });
   $('#install-btn').addEventListener('click', async function () {
@@ -819,6 +1009,39 @@
     try { await installPrompt.userChoice; } catch (e) { /* ignore */ }
     installPrompt = null; renderSaved();
   });
+
+  // ── Plan a new PC: two taps, then WhatsApp with the answers filled in ──
+  var ENQ = Object.assign({
+    uses: ['Gaming', 'Editing and 3D', 'Streaming', 'Office and study', 'AI and coding'],
+    when: ['This week', 'This month', 'Just looking']
+  }, CFG.enquiry || {});
+  function chipsHtml(name, type, items) {
+    return items.map(function (v) { return '<label class="chip"><input type="' + type + '" name="' + name + '" value="' + esc(v) + '"><span>' + esc(v) + '</span></label>'; }).join('');
+  }
+  function openOutside(href) {
+    var a = document.createElement('a');
+    a.href = href; a.target = '_blank'; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  var planForm = $('#plan-form'), planErr = $('#plan-err');
+  planForm.addEventListener('change', function () { planErr.hidden = true; });
+  planForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var uses = $$('input[name="use"]:checked', planForm).map(function (i) { return i.value; });
+    var when = ($('input[name="when"]:checked', planForm) || {}).value || '';
+    var name = $('#plan-name').value.replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!uses.length) {
+      planErr.innerHTML = ic('alert') + '<span>Pick what it\'s for, so we can suggest something that fits.</span>';
+      planErr.hidden = false;
+      return;
+    }
+    var lines = ["Hi Neo Tokyo, I'm planning a new PC."];
+    if (uses.length) lines.push('For: ' + uses.join(', '));
+    if (when) lines.push('When: ' + when);
+    if (name) lines.push('Name: ' + name);
+    lines.push('(From the website)');
+    openOutside(waLink(lines.join('\n')));
+  });
   // Live site only: on a local preview a cached shell would hide every edit.
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () { /* the page works without it */ }); });
@@ -826,9 +1049,9 @@
 
   // ── Demo mode ──────────────────────────────────────────────────────────
   function runDemo(code) {
-    if (!home.hidden) { /* already home */ } else { showHome({ replace: true }); }
+    setMode(modeOf(T.kindOf(code)));
     codeIn.value = code; pinIn.value = D.pin;
-    clearErr(); updateDetect(); window.scrollTo(0, 0);
+    clearErr(); updateDetect();
     if (form.requestSubmit) form.requestSubmit(submitBtn); else submitBtn.click();
   }
   function loadDemo() {
@@ -842,42 +1065,59 @@
   }
 
   // ── Start ──────────────────────────────────────────────────────────────
-  function codeFromPath() {
-    var m = location.pathname.match(/^\/t\/([^/]+)\/?$/);
+  function codeFromPath(pathname) {
+    var m = (pathname || location.pathname).match(/^\/t\/([^/]+)\/?$/);
     if (!m) return null;
-    var c = T.formatCode(decodeURIComponent(m[1]));
+    var c;
+    try { c = T.formatCode(decodeURIComponent(m[1])); } catch (e) { return null; }
     return T.kindOf(c) ? c : null;
   }
+  var ASK = {
+    repair: "Hi Neo Tokyo, I'd like to book a repair.\nDevice: \nWhat's wrong: ",
+    visit: "Hi Neo Tokyo, I'd like a home or office visit.\nArea: \nWhat's needed: ",
+    warranty: "Hi Neo Tokyo, I'd like to start a warranty claim.\nPart: \nBought on: "
+  };
   function fillShop() {
-    if (SHOP.hours) { var h = $('#foot-hours'); h.textContent = SHOP.hours; h.hidden = false; }
-    if (SHOP.mapsUrl) $('#foot-maps').href = SHOP.mapsUrl;
-    $('#foot-wa').href = waLink('Hi Neo Tokyo, ');
-    var t = telLink(), call = $('#dock-call');
-    if (t) { call.href = t; call.hidden = false; }
+    if (SHOP.hours) {
+      var h = $('#foot-hours'); h.textContent = SHOP.hours; h.hidden = false;
+      $('#visit-hours-txt').textContent = SHOP.hours; $('#visit-hours').hidden = false;
+      $('#menu-hours').textContent = SHOP.hours;
+    }
+    if (SHOP.phone) { $('#visit-phone-txt').textContent = SHOP.phone; $('#visit-phone').hidden = false; }
+    if (SHOP.mapsUrl) { $('#foot-maps').href = SHOP.mapsUrl; $('#visit-maps').href = SHOP.mapsUrl; }
+    ['#foot-wa', '#visit-wa', '#menu-wa'].forEach(function (s) { $(s).href = waLink('Hi Neo Tokyo, '); });
+    $$('[data-wa-msg]').forEach(function (a) { a.href = waLink(ASK[a.getAttribute('data-wa-msg')] || 'Hi Neo Tokyo, '); });
+    var t = telLink();
+    if (t) ['#dock-call', '#visit-call', '#menu-call'].forEach(function (s) { var el = $(s); el.href = t; el.hidden = false; });
   }
 
   async function start() {
     $$('[data-ic]').forEach(function (el) { el.outerHTML = ic(el.getAttribute('data-ic')); });
     applyTheme();
+    applyMotion();
     fillShop();
+    $('#plan-uses').innerHTML = chipsHtml('use', 'checkbox', ENQ.uses);
+    $('#plan-when').innerHTML = chipsHtml('when', 'radio', ENQ.when);
     setOffline(navigator.onLine === false);
     if (DEMO_MODE) await loadDemo();
     if (DEMO_MODE && D) {
       $('#demo-strip').hidden = false;
       $('#demo-chips').innerHTML = D.chips.map(function (c) { return '<button type="button" class="demo-chip" data-demo="' + esc(c.code) + '">' + esc(c.label) + '</button>'; }).join('');
     }
-    renderSaved();
-    updateDetect();
 
-    var code = codeFromPath() || (function () { var c = T.formatCode(params.get('code') || ''); return T.kindOf(c) ? c : null; })();
+    var r = routeOf(location.pathname);
+    var code = r.code || (function () { var c = T.formatCode(params.get('code') || ''); return T.kindOf(c) ? c : null; })();
     if (code) {
       if (savedEntry(code)) { openSaved(code, { replace: true }); return; }
-      history.replaceState(null, '', homePath());
-      codeIn.value = code; updateDetect();
-      pinIn.focus();
+      showTrack(modeOf(T.kindOf(code)), { replace: true, code: code });
       toast('Enter the last 4 digits of your phone to see ' + code);
-    } else if (location.pathname !== '/' && location.pathname !== '/index.html') {
-      history.replaceState(null, '', homePath());
+    } else if (r.view === 'track') {
+      showTrack(r.mode);
+    } else {
+      if (location.pathname !== '/' && location.pathname !== '/index.html') history.replaceState(null, '', homePath(location.hash));
+      setMode('build');
+      setView('home');
+      renderSaved();
     }
   }
   // Animations start once the first view has painted.

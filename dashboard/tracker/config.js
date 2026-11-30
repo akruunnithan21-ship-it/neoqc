@@ -18,9 +18,17 @@ window.NEO_TRACKER_CONFIG = {
     // TODO(owner): the number customers should call, as people write it
     // (e.g. '+91 98470 XXXXX'). Empty: the Call buttons are hidden.
     phone: '',
-    // TODO(owner): opening hours shown in the footer, e.g. 'Mon–Sat, 10 am – 8 pm'.
-    hours: '',
+    // Opening hours, shown on the page, in the menu and in the footer.
+    hours: 'Mon to Sat, 9:30 am to 7 pm',
     mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Neo+Tokyo+Kochi'
+  },
+
+  // "Plan a new PC" on the landing page: the choices customers tap. They go
+  // into the WhatsApp message word for word, so write them the way sales
+  // would like to read them.
+  enquiry: {
+    uses: ['Gaming', 'Editing and 3D', 'Streaming', 'Office and study', 'AI and coding'],
+    when: ['This week', 'This month', 'Just looking']
   },
 
   // How often an open result asks the server again (the page also refreshes

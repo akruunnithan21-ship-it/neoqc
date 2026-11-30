@@ -65,9 +65,10 @@ const VIEWS = ['customer', 'login', 'dashboard', 'profile', 'ticket-status', 'ne
 // boot copy was once missing 'new-build').
 const STAFF_VIEWS = ['dashboard', 'profile', 'ticket-status', 'new-build', 'board',
                      'new-service', 'new-rma', 'my-requests'];
-// The service/RMA request views are bookmarked on phones. A signed-out visit
+// The service/RMA request views are bookmarked on phones, and the desktop app's
+// account menu opens the profile (1.19). A signed-out visit
 // remembers where it was going so signing in lands there, not on the default.
-const RETURN_AFTER_LOGIN = ['new-service', 'new-rma', 'my-requests'];
+const RETURN_AFTER_LOGIN = ['new-service', 'new-rma', 'my-requests', 'profile'];
 let viewAfterLogin = null;
 
 // Match a ticket's short technician name ("Athul") to a profile's full name
@@ -232,6 +233,7 @@ function initMenu() {
   document.getElementById('hamburger-btn').addEventListener('click', openMenu);
   document.getElementById('menu-close').addEventListener('click', closeMenu);
   document.getElementById('menu-overlay').addEventListener('click', closeMenu);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('side-menu').classList.contains('open')) closeMenu(); });
   const brand = document.getElementById('brand-home');
   if (brand) brand.addEventListener('click', e => { e.preventDefault(); activateView('customer'); });
   document.querySelectorAll('.menu-item[data-nav]').forEach(btn =>
@@ -2186,18 +2188,12 @@ function qbResetDraft() {
   qbRenderAll();
 }
 
-// The app treats a naive datetime-local value as ALREADY UTC (app.js:3925).
-// Matching that exactly matters: parsing it as local time instead would offset
-// every website-created deadline from every app-created one by the IST offset.
+// The field is the person's own time, saved as the moment it means, the same as
+// the desktop app from 1.19 (it used to be taken as UTC, so 6:00 pm read 12:30).
 function qbDeadlineToIso(v) {
   if (!v) return null;
-  let s = String(v);
-  if (s.length === 16) s += ':00.000Z';
-  else if (s.length === 19) s += '.000Z';
-  const d = new Date(s);
-  if (!isNaN(d.getTime())) return d.toISOString();
-  const fallback = new Date(v);
-  return isNaN(fallback.getTime()) ? null : fallback.toISOString();
+  const d = new Date(String(v));
+  return isNaN(d.getTime()) ? null : d.toISOString();
 }
 
 async function qbCreateTicket() {

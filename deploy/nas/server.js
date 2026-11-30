@@ -3,6 +3,7 @@
 
   Serves ./site (a copy of dashboard/) the way Netlify serves it (netlify.toml):
     /t/<code>          → index.html (tracking links)
+    /track/repair, /track/build → index.html (the two tracking pages)
     /staff/assets/*    → /assets/* (shared/ppi-sync.js loads them by relative path)
     /folder            → 301 to /folder/ (relative, so it works behind the tunnel)
     /folder/           → /folder/index.html
@@ -79,7 +80,7 @@ function handle(req, res) {
   // Hidden files and folders (.git, .env, …) are never served.
   if (p.split('/').some((seg) => seg.startsWith('.'))) return send(res, 404, 'Not found');
 
-  if (/^\/t\/[^/]+\/?$/.test(p)) p = '/index.html';
+  if (/^\/t\/[^/]+\/?$/.test(p) || /^\/track\/(repair|build)\/?$/.test(p)) p = '/index.html';
   p = p.replace(/^\/staff\/assets\//, '/assets/');
 
   const file = path.join(ROOT, path.normalize(p));

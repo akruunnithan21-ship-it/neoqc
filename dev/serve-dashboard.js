@@ -34,7 +34,7 @@ function send(res, file) {
 
 http.createServer(function (req, res) {
   var p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (/^\/t\//.test(p)) p = '/index.html';
+  if (/^\/t\//.test(p) || /^\/track\/(repair|build)\/?$/.test(p)) p = '/index.html';
   p = p.replace(/^\/staff\/assets\//, '/assets/');
   var file = path.normalize(path.join(ROOT, p));
   if (file.indexOf(ROOT) !== 0) { res.writeHead(403); res.end(); return; }

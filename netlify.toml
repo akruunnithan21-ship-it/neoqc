@@ -32,6 +32,17 @@
   to = "/index.html"
   status = 200
 
+# The two tracking pages (repairs and warranty claims; new PC builds).
+[[redirects]]
+  from = "/track/repair"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/track/build"
+  to = "/index.html"
+  status = 200
+
 # shared/ppi-sync.js fetches assets/benchmarks/… by a relative path, which from
 # /staff/ means /staff/assets/…: serve the real files.
 [[redirects]]
