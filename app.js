@@ -2121,6 +2121,14 @@ function switchScreen(mode, selectedId = null) {
       window.NeoQcShell.ensureOverviewLoaded()
         .catch(e => console.warn('overview load failed:', e && e.message));
     }
+  } else if (mode === 'care') {
+    // 1.18 — the Customer desk (care.js): what every customer should hear.
+    document.getElementById('care-screen').classList.add('active');
+    if (window.NeoCare && typeof window.NeoCare.ensureLoaded === 'function') {
+      Promise.resolve()
+        .then(() => window.NeoCare.ensureLoaded())
+        .catch(e => console.warn('customer desk load failed:', e && e.message));
+    }
   } else if (mode === 'service') {
     // Service ticketing. Anyone with a service role (the registry gate at the
     // top of this function has already run), and it owns its own tables, so
@@ -5081,7 +5089,9 @@ async function handleTicketFormSubmit(e) {
       }
       // v1.11 — technician changes are the work queue's (its history is in
       // the ticket's "Queue history"); a save never changes the technician.
-      if (existingTicket.deadline !== updatedTicket.deadline) {
+      // Compared as instants: the server writes '+00:00' and this PC '.000Z', and
+      // the text difference logged a "Deadline changed" on nearly every save.
+      if (tsMs(existingTicket.deadline) !== tsMs(updatedTicket.deadline)) {
         const oldDate = formatDateShort(existingTicket.deadline);
         const newDate = formatDateShort(updatedTicket.deadline);
         addEventLog(updatedTicket, `Deadline changed: ${oldDate} → ${newDate} UTC`, techName);
@@ -9512,7 +9522,7 @@ function renderTicketQueries(rows) {
          </div>`;
     return `<div class="tq-item ${resolved ? 'resolved' : ''} ${!q.answer && !resolved ? 'open' : ''}">
       <div class="tq-q">
-        <span class="tq-q-label">🛍️ ${q.asked_by ? escapeHtmlLite(q.asked_by) + ' (sales) asked' : 'Sales asked'}</span>
+        <span class="tq-q-label">🛍️ ${q.raised_by ? escapeHtmlLite(q.raised_by) + ' asked for the customer' : q.asked_by ? escapeHtmlLite(q.asked_by) + ' (sales) asked' : 'Sales asked'}</span>
         <span class="tq-time">${when}</span>
         <div class="tq-q-text">${escapeHtmlLite(q.question)}</div>
       </div>
@@ -10757,7 +10767,11 @@ function sendBuildWhatsApp() {
   const phone = C.normPhone(t.customerPhone || '');
   if (!C.phoneOk(phone)) { showToast("Add the customer's mobile number and save the build first.", 'warning'); return; }
   const url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(buildWhatsAppText(t, C.trackLink(buildTrackCode(t))));
-  try { require('electron').shell.openExternal(url); } catch (e) { showToast('Could not open WhatsApp.', 'error'); }
+  try {
+    require('electron').shell.openExternal(url);
+    // 1.18: logged on the Customer desk as "WhatsApp opened" (care.js).
+    window.dispatchEvent(new CustomEvent('neo-wa-opened', { detail: { phone: phone, text: '', build: t.id } }));
+  } catch (e) { showToast('Could not open WhatsApp.', 'error'); }
 }
 
 // The customer's page for any code (build, NT- or RM-), with the phone digits

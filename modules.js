@@ -33,7 +33,7 @@
   var MODULE_KEYS = ['service', 'rma', 'qc', 'neohr'];
   var ROLE_RANK = { desk: 1, tech: 2, lead: 3 };
   var LEVELS = ['junior', 'senior'];
-  var OFFICE_MODES = ['overview', 'queue', 'staff', 'service', 'rma', 'neohr'];
+  var OFFICE_MODES = ['care', 'overview', 'queue', 'staff', 'service', 'rma', 'neohr'];
 
   // Rail order. `needs` is read only by canOpen() below; the rail never
   // interprets it itself, so the rule lives in one function. Shapes:
@@ -43,6 +43,9 @@
   //   { anyOf: [ {module, role} | {tier}, … ] }   any ONE of them
   var REGISTRY = [
     { id: 'overview', label: 'Overview', icon: '◎', screenId: 'overview-screen', mode: 'overview', needs: { any: true } },
+    // 1.18 — the Customer desk (owner, 28 Nov 2026): builds, service and RMA
+    // per customer, for the customer success head. canOpen() has its rule.
+    { id: 'care',     label: 'Customers', icon: '☎', screenId: 'care-screen',    mode: 'care', needs: { any: true } },
     // The work queue (1.11) is gone: builds left it in 1.12.3 and service in
     // 1.12.5 (sql/service-direct-assign.sql). The desk assigns every job, so
     // the screen is hidden: nobody opens it and it is never a landing screen.
@@ -265,6 +268,23 @@
     return !!(a && a.phone_only === true);
   }
 
+  // ── editions ───────────────────────────────────────────────────────────────
+  // 1.18 — one app, one installer and one update; what a person sees first
+  // follows their designation (Settings → People). 'care' = customer success:
+  // they land on the Customer desk, and the rail keeps to what they use.
+  // Their roles are unchanged: an edition hides doors, it never opens one.
+  var CARE_RE = /customer\s+(success|care|relations|support)/i;
+  var EDITION_HIDES = { care: { overview: true, bench: true } };
+  function edition(prof) {
+    var p = prof === undefined ? profile() : prof;
+    if (!p || p.active === false || tierOf(p) >= 3) return 'standard';
+    return CARE_RE.test(String(p.designation || '')) ? 'care' : 'standard';
+  }
+  function onRail(id, prof) {
+    var h = EDITION_HIDES[edition(prof)];
+    return !(h && h[id]);
+  }
+
   // ── registry lookups ───────────────────────────────────────────────────────
   function list() { return REGISTRY.slice(); }
 
@@ -309,6 +329,10 @@
     // rail; this is the rule behind it (SPEC §4.1).
     if (e.id === 'overview') return t >= 3 || !!roleFor('service', p) || !!roleFor('rma', p);
 
+    // The Customer desk: the customer success edition, and the leads. Both need
+    // to read service or RMA, or the desk would be empty (the server decides).
+    if (e.id === 'care') return (t >= 3 || edition(p) === 'care') && (!!roleFor('service', p) || !!roleFor('rma', p));
+
     if (n.any === true) return true;
     // { anyOf: [...] } — any ONE of the listed needs (OR). An empty or
     // malformed list opens nothing. Combined with tier/module below (AND).
@@ -338,6 +362,7 @@
     if (phoneOnly(p)) return null;
     var t = tierOf(p);
     if (t >= 3) return 'overview';
+    if (edition(p) === 'care' && canOpen('care', p)) return 'care';
     var pl = pools(p);
     if ((pl.build || pl.service) && canOpen('queue', p)) return 'queue';
     if (roleFor('service', p)) return 'service';
@@ -370,6 +395,8 @@
     roleRank: roleRank,
     refreshAccess: refreshAccess,
     firstHome: firstHome,
+    edition: edition,
+    onRail: onRail,
     officeModes: officeModes,
     isOfficeMode: isOfficeMode,
     access: access,

@@ -109,6 +109,53 @@ test('the flag is remembered on this PC (cached answer)', async function () {
   assert.strictEqual(ctx.NeoQcModules.firstHome(), null);
 });
 
+// ── 1.18: the customer success edition ──────────────────────────────────────
+var ANCY = { id: 'u-ancy', full_name: 'Ancy Baby', designation: 'Customer Success Executive', tier: 2, active: true };
+var DESK = { service: 'desk', rma: 'desk', qc: null, neohr: null, tier: 2, build_pool: false, service_pool: false, build_level: null };
+
+test('customer success lands on the Customer desk, with a short rail', async function () {
+  var M = await as(ANCY, DESK);
+  assert.strictEqual(M.edition(), 'care');
+  assert.strictEqual(M.firstHome(), 'care');
+  assert.strictEqual(M.canOpen('care'), true);
+  ['care', 'service', 'rma', 'settings'].forEach(function (id) { assert.strictEqual(M.onRail(id), true, id); });
+  ['overview', 'bench'].forEach(function (id) { assert.strictEqual(M.onRail(id), false, id); });
+});
+test('the edition opens no door the roles do not: builds stay closed', async function () {
+  var M = await as(ANCY, DESK);
+  assert.strictEqual(M.canOpen('staff'), false);
+  assert.strictEqual(M.roleFor('qc'), null);
+  assert.strictEqual(M.roleFor('service'), 'desk');
+});
+test('customer success without a Service or RMA role does not get the desk', async function () {
+  var M = await as(ANCY, { tier: 2 });
+  assert.strictEqual(M.canOpen('care'), false);
+  assert.notStrictEqual(M.firstHome(), 'care');
+});
+test('other desk staff are unchanged: no Customer desk, same home', async function () {
+  var M = await as({ id: 'u-anagha', designation: 'RMA Coordinator & QC Lead', tier: 2, active: true }, Object.assign({}, DESK, { qc: 'lead' }));
+  assert.strictEqual(M.edition(), 'standard');
+  assert.strictEqual(M.canOpen('care'), false);
+  assert.strictEqual(M.firstHome(), 'service');
+  assert.strictEqual(M.onRail('overview'), true);
+});
+test('leads can open the Customer desk, and still land on Overview', async function () {
+  var M = await as({ id: 'u-lead', designation: 'Owner', tier: 5, active: true }, { tier: 5 });
+  assert.strictEqual(M.canOpen('care'), true);
+  assert.strictEqual(M.firstHome(), 'overview');
+  assert.strictEqual(M.onRail('bench'), true);
+});
+test('a lead whose designation says customer success keeps the full app', async function () {
+  var M = await as(Object.assign({}, ANCY, { tier: 3 }), DESK);
+  assert.strictEqual(M.edition(), 'standard');
+  assert.strictEqual(M.firstHome(), 'overview');
+});
+test('an inactive account gets nothing', async function () {
+  var M = await as(Object.assign({}, ANCY, { active: false }), DESK);
+  assert.strictEqual(M.canOpen('care'), false);
+  assert.strictEqual(M.firstHome(), null);
+});
+
 (async function () {
   var failed = 0;
   for (var i = 0; i < tests.length; i++) {

@@ -102,6 +102,7 @@
       var again = function () { if (isOpen()) paint(false); };
       d.on('jobs', again);
       d.on('units', again);
+      d.on('contacts', again);
     }
     return root;
   }
@@ -195,6 +196,16 @@
         '<span class="sv2-step-t"><span class="sv2-step-l">' + esc(st.label) + '</span>' +
         (sub ? '<span class="sv2-step-s">' + esc(sub) + '</span>' : '') + '</span></li>';
     }).join('') + '</ol>';
+  }
+  // 1.18: what the Customer desk last told them (contact log, server v2.15).
+  function lastTold(kind, id) {
+    var d = D();
+    var list = d && typeof d.contactsOf === 'function' ? d.contactsOf(kind, id) : [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].outcome === 'no_answer') continue;
+      return fmtDateTime(list[i].at) + (list[i].by_name ? ' by ' + list[i].by_name : '') + (list[i].stage_label ? ' · ' + list[i].stage_label : '');
+    }
+    return '';
   }
   var BALL_CLS = { customer: 'customer', shop: 'shop', third_party: 'third', nobody: 'nobody' };
   function nowRow(ball, sentence, days, risk, extra) {
@@ -340,6 +351,7 @@
       ['Technician', job.assignee || (closed ? '' : 'Nobody yet')],
       ['Type', [m.typeLabel(type), cat].filter(Boolean).join(' · ')],
       ['Came in', [fmtDate(job.received_at || job.created_at), job.created_by_name ? 'by ' + job.created_by_name : ''].filter(Boolean).join(' ')],
+      ['Customer told', lastTold('service', job.id)],
       ['Closed', closed ? fmtDateTime(job.closed_at) : '']
     ]);
     var rail = section('Status', status, 'tk-card') + section('Flags', flagsHtml(flags), 'tk-card') + section('Notes', notesBox(), 'tk-card');
@@ -473,6 +485,7 @@
       ['Step', 'Step ' + (rs.current + 1) + ' of ' + rs.steps.length + ': ' + rs.steps[rs.current].full],
       ['Stage', m.rmaStaffLabel(u.stage)],
       ['Handled by', u.handler_name || 'Nobody yet'],
+      ['Customer told', lastTold('rma', u.id)],
       ['Came in', [fmtDate(it && it.received_at || u.created_at), it && it.created_by_name ? 'by ' + it.created_by_name : ''].filter(Boolean).join(' ')]
     ]);
     var rail = section('Status', status, 'tk-card') + section('Flags', flagsHtml(flags), 'tk-card') + section('Notes', notesBox(), 'tk-card');

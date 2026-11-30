@@ -44,6 +44,8 @@
   <link rel="stylesheet" href="qc-bench.css">
   <link rel="stylesheet" href="build-summary.css">
   <link rel="stylesheet" href="qc-builds.css">
+  <!-- 1.18 the Customer desk -->
+  <link rel="stylesheet" href="care.css">
 </head>
 <body class="light-mode">
   
@@ -360,6 +362,25 @@
   <nav id="app-rail" class="app-rail hidden" aria-label="Sections"></nav>
 
   <!-- ─────────────────────────────── OVERVIEW (builds + service together) ─── -->
+  <!-- ─────────────────────── CUSTOMER DESK (1.18: the customer success edition) ─── -->
+  <!-- care.js renders everything; dialogs are ops dialogs (#ops-dialog-modal). -->
+  <div id="care-screen" class="screen has-rail">
+    <header class="glass-slab navbar cd-nav">
+      <div class="cd-hi">
+        <h1 id="cd-hello" class="cd-hello">Customers</h1>
+        <p id="cd-stat" class="cd-hello-s">Loading…</p>
+      </div>
+      <div class="cd-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input type="search" id="cd-q" placeholder="Who is calling? Name, phone, code or serial" autocomplete="off" spellcheck="false" aria-label="Find a customer by name, phone, code or serial">
+        <kbd aria-hidden="true">/</kbd>
+      </div>
+    </header>
+    <main class="dashboard-container cd-wrap">
+      <div id="cd-root"></div>
+    </main>
+  </div>
+
   <div id="overview-screen" class="screen has-rail">
     <header class="glass-slab navbar">
       <div class="nav-brand">
@@ -2702,19 +2723,21 @@
     <div class="glass-slab modal-card" style="max-width: 650px; width: 100%; padding: 30px; border-radius: 20px;">
       <div class="modal-header" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 20px;">
         <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO SERVICE UPDATED</h2>
-        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.17.2</span>
+        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.18.0</span>
       </div>
       <div class="modal-body" style="font-size: 0.92rem; line-height: 1.6; color: var(--text-dark); max-height: 420px; overflow-y: auto; padding-right: 5px;">
-        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.17.2</strong>:</p>
+        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.18.0</strong>:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <li><strong>No prices on the QC report.</strong> The Price-to-Performance score, the build cost breakdown and the upgrade suggestions are gone. The last page now holds the activity log, where every number comes from, and the sign-off.</li>
-          <li>The front page shows three scores: QC checks, stability and thermal headroom.</li>
-          <li>The ticket window no longer has the Price-to-Performance panel or its Compute button.</li>
-          <li>Settings no longer has the PPI Engine tuning table.</li>
+          <li><strong>Customers, a new screen for customer success.</strong> It lists who to contact and why, loudest first, and gives the one sentence to say. It covers new PCs, repairs and warranty parts together, one customer at a time.</li>
+          <li><strong>Every step, with its date and who did it.</strong> Search by name, phone, code or serial when someone calls.</li>
+          <li><strong>Calls and messages are logged.</strong> A customer comes up again when their work reaches a new step, when nothing has been said for 2 days, or on the day you promised to update them.</li>
+          <li>Service and RMA ticket pages show when the customer was last told. Opening WhatsApp from a ticket is noted as opened, not as sent.</li>
+          <li>Questions asked for a customer show on the build with the name of the person who asked.</li>
+          <li>Builds no longer log &ldquo;Deadline changed&rdquo; when the date did not change.</li>
         </ul>
       </div>
       <div class="modal-footer" style="border-top: 1px solid var(--glass-border); padding-top: 15px; display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.17.2</button>
+        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.18.0</button>
       </div>
     </div>
   </div>
@@ -2779,6 +2802,9 @@
   <script src="queue.js"></script>
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="neohr.js"></script>
+  <!-- 1.18 the Customer desk: who to contact, what to say, every step (server v2.15). -->
+  <script src="care-model.js"></script>
+  <script src="care.js"></script>
   <script src="shell.js"></script>
 </body>
 </html>

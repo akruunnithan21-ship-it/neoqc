@@ -338,7 +338,14 @@
   function waOpen(phone, text) {
     if (!isValidPhone(phone)) return false;
     var url = 'https://wa.me/' + normPhone(phone) + (text ? '?text=' + encodeURIComponent(String(text)) : '');
-    return openExternal(url);
+    var ok = openExternal(url);
+    // 1.18: the Customer desk logs "WhatsApp opened" against the ticket whose
+    // code is in the message, whoever opened it (care.js listens).
+    if (ok) {
+      try { window.dispatchEvent(new CustomEvent('neo-wa-opened', { detail: { phone: normPhone(phone), text: String(text || '') } })); }
+      catch (e) { /* no CustomEvent: the log just misses this one */ }
+    }
+    return ok;
   }
 
   function copyText(text) {

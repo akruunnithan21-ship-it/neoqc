@@ -123,6 +123,13 @@
     var l = t.damagedComponents || (t.specs && t.specs.__damaged);
     return Array.isArray(l) ? l : [];
   }
+  // Editing a build needs the QC screen (modules.js). No registry (the dev
+  // harness, an old build): as before.
+  function canEdit() {
+    var m = window.NeoQcModules;
+    if (!m || typeof m.canOpen !== 'function') return true;
+    try { return m.canOpen('staff'); } catch (e) { return true; }
+  }
   function queryCount(id) {
     try { return (typeof ticketQueryCounts !== 'undefined' && ticketQueryCounts && ticketQueryCounts[id]) || 0; } catch (e) { return 0; }
   }
@@ -430,7 +437,8 @@
         (sub ? '<div class="bs-sub">' + sub + '</div>' : '') +
       '</div>' +
       '<div class="bs-head-acts">' +
-        '<button type="button" class="primary-pink-btn bs-edit" data-bs="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit</button>' +
+        // 1.18: the Customer desk opens builds to read; only QC may edit them.
+        (!canEdit() ? '<span class="bs-chip">View only</span>' : '<button type="button" class="primary-pink-btn bs-edit" data-bs="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit</button>') +
         '<button type="button" class="bs-x" data-bs="close" aria-label="Close" title="Close (Esc)">&times;</button>' +
       '</div>' +
     '</header>';
@@ -573,6 +581,7 @@
     var act = a.getAttribute('data-bs');
     if (act === 'close') { close(); return; }
     if (act === 'edit') {
+      if (!canEdit()) return;
       var id = curId;
       lastFocus = null;
       close();
@@ -580,5 +589,11 @@
     }
   }
 
-  window.NeoBuildSummary = { open: open, close: close, isOpen: isOpen };
+  // The Customer desk reads the same steps and sentence, so a build never says
+  // one thing here and another there.
+  function view(t) {
+    var s = stepsFor(t);
+    return { cur: s.cur, states: s.states, subs: s.subs, labels: STEPS.map(function (x) { return x.label; }), now: nowSentence(t).text };
+  }
+  window.NeoBuildSummary = { open: open, close: close, isOpen: isOpen, view: view };
 })();

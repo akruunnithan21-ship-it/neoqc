@@ -8,8 +8,8 @@
 
       npx serve -p 4321 -n .        (from the repo root)
       http://localhost:4321/dev/ops-harness.html
-        ?screen=overview | queue | service | rma | neohr | client   first screen
-        ?role=lead | tech | desk | sales | hr                        who is "signed in"
+        ?screen=care | overview | queue | service | rma | neohr | client   first screen
+        ?role=care | lead | tech | desk | sales | hr                        who is "signed in"
 
     NeoHR (v1.11) reads STUBBED work logs, field activity and a stub NeoHR
     release (never GitHub, never a database), with the Queue's stub team.
@@ -38,6 +38,9 @@
     so nothing here can reach a database. No credentials of any kind.
 
     "Viewing as" in the bar switches the signed-in person and re-renders:
+      care   Ancy Baby from the demo staff, tier 2, customer success: the Customer
+             desk (1.18) with STUBBED contacts kept in memory, so logging works here
+             ?log=off   a server without the contact log (v2.15)
       lead   tier 5 owner (lead in every module)
       tech   Athul Sudheer from the demo staff, tier 2, service tech + RMA tech
       desk   Anagha K C from the demo staff, tier 1, service desk + RMA desk
@@ -56,7 +59,7 @@
       node -e "const c=require('crypto'),h=require('fs').readFileSync('dev/ops-harness.html','utf8').replace(/\r\n/g,'\n');for(const m of h.matchAll(/<(script)>([\s\S]*?)<\/\1>/g))console.log('sha256-'+c.createHash('sha256').update(m[2]).digest('base64'))"
     This folder is excluded from the packaged app (electron-builder.json).
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-WHm7G5+bbF/8C3eflPz9k9M3tFW4fpwsBWZeVuDlOZc=' 'sha256-9h0FcT/arbKDOz5sHOgy4ZdUPBgZLqSDGQ/IWRb4jaA=' 'sha256-ZYJyftR9Qit73jEYvj+NtWjk0Pcup3Gk4ZlBDCTSHvg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https: wss: data: blob:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RuQYH7Fc5Hn0bpo9T1P2YXNsF/yXEnlZGspdFjUX9zE=' 'sha256-IUurobpshM/pgef6WT57LLtbU64c3SNXYpGZMwtVKA0=' 'sha256-dq0exguy01He/N01F1iZtBWx41me2PbehxhvJJ+ggbg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https: wss: data: blob:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="icon" href="data:,">
   <title>Ops harness — Overview, Service and RMA (demo data)</title>
   <!-- Same sheets, same order as index.html. -->
@@ -77,6 +80,8 @@
   <link rel="stylesheet" href="../qc-service.css">
   <link rel="stylesheet" href="../customer-history.css">
   <link rel="stylesheet" href="../qc-bench.css">
+  <link rel="stylesheet" href="../build-summary.css">
+  <link rel="stylesheet" href="../care.css">
   <style>
     /* Harness chrome only. The bar sits where the app's titlebar sits (32 px),
        so the rail and every screen are offset exactly as in the app. */
@@ -138,12 +143,14 @@
     <div class="hx-btns">
       <label class="hx-who" for="hx-role">Viewing as</label>
       <select id="hx-role" class="hx-select">
+        <option value="care">Customer success — Ancy, tier 2</option>
         <option value="lead">Lead — tier 5 owner</option>
         <option value="tech">Tech — Athul, tier 2</option>
         <option value="desk">Desk — Anagha, tier 1</option>
         <option value="sales">Sales — tier 1, RMA only</option>
         <option value="hr">HR — tier 2, NeoHR lead</option>
       </select>
+      <button type="button" class="hx-btn" data-hx="care">Customers</button>
       <button type="button" class="hx-btn" data-hx="overview">Overview</button>
       <button type="button" class="hx-btn" data-hx="queue">Queue</button>
       <button type="button" class="hx-btn" data-hx="service">Service</button>
@@ -171,6 +178,25 @@
 
   <!-- ── The same shell markup as index.html (keep in step with it) ───────── -->
   <nav id="app-rail" class="app-rail hidden" aria-label="Sections"></nav>
+
+  <!-- ─────────────────────── CUSTOMER DESK (1.18: the customer success edition) ─── -->
+  <!-- care.js renders everything; dialogs are ops dialogs (#ops-dialog-modal). -->
+  <div id="care-screen" class="screen has-rail">
+    <header class="glass-slab navbar cd-nav">
+      <div class="cd-hi">
+        <h1 id="cd-hello" class="cd-hello">Customers</h1>
+        <p id="cd-stat" class="cd-hello-s">Loading…</p>
+      </div>
+      <div class="cd-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input type="search" id="cd-q" placeholder="Who is calling? Name, phone, code or serial" autocomplete="off" spellcheck="false" aria-label="Find a customer by name, phone, code or serial">
+        <kbd aria-hidden="true">/</kbd>
+      </div>
+    </header>
+    <main class="dashboard-container cd-wrap">
+      <div id="cd-root"></div>
+    </main>
+  </div>
 
   <div id="overview-screen" class="screen has-rail">
     <header class="glass-slab navbar">
@@ -444,6 +470,8 @@ hxStore('neo_demo_ops', '1');
 // The technician and the desk clerk are people from the demo staff, so the
 // demo tickets assigned to them really are theirs ("Mine", claimed jobs).
 var HX_PEOPLE = {
+  care:  { tag: 'CUSTOMER SUCCESS · TIER 2 · SERVICE/RMA DESK', tier: 2, demoId: 'demo_p_ancy', designation: 'Customer Success Executive', ownDesignation: true,
+           modules: { service: 'desk', rma: 'desk' } },
   lead:  { tag: 'LEAD · TIER 5 · BOTH POOLS', tier: 5, id: 'harness-owner', email: 'owner@harness.invalid', full_name: 'Harness Owner', designation: 'Owner',
            modules: { service: null, rma: null, qc: null, build_pool: true, service_pool: true, build_level: 'senior' } },
   tech:  { tag: 'TECH · TIER 2 · SERVICE/RMA/BUILDS TECH · BOTH POOLS', tier: 2, demoId: 'demo_p_athul', designation: 'Technician',
@@ -466,7 +494,7 @@ function hxProfileFor(key) {
     id: staff ? staff.id : (p.id || 'harness-' + key),
     email: staff ? staff.email : (p.email || key + '@harness.invalid'),
     full_name: staff ? staff.full_name : (p.full_name || 'Harness ' + key),
-    designation: (staff && staff.designation) || p.designation,
+    designation: p.ownDesignation ? p.designation : ((staff && staff.designation) || p.designation),
     tier: p.tier, active: true, is_staff: true
   };
 }
@@ -509,11 +537,22 @@ var appState = {
     { id: 't_hxdemo01', customerName: 'Demo build — Rahul P', status: 'building', technician: 'Athul',
       specs: { cpu: 'Ryzen 7 7800X3D', gpu: 'RTX 4070 Super' },
       deadline: new Date(Date.now() + 2 * 86400000).toISOString(),
+      customerPhone: '919847001002', technicianEmail: 'athul@harness.invalid',
+      buildChecks: { cpuRamSsd: true, moboCase: true, cooler: true }, qcChecks: {},
+      diagnostics: { eventLog: [
+        { timestamp: new Date(Date.now() - 24 * 3600000).toISOString(), event: 'Ticket created', user: 'Harness Owner' },
+        { timestamp: new Date(Date.now() - 5 * 3600000).toISOString(), event: 'Status changed: Awaiting components → Build commenced', user: 'Athul' } ] },
       createdAt: new Date(Date.now() - 86400000).toISOString(), updatedAt: new Date(Date.now() - 5 * 3600000).toISOString() },
     { id: 't_hxdemo02', customerName: 'Demo build — Priya N', status: 'waiting_qc', technician: 'Adhil',
       specs: { cpu: 'Core i5-14400F', gpu: 'RX 7600' },
       deadline: new Date(Date.now() - 3600000).toISOString(),
-      createdAt: new Date(Date.now() - 3 * 86400000).toISOString(), updatedAt: new Date(Date.now() - 26 * 3600000).toISOString() }
+      customerPhone: '919847001777', buildChecks: { cpuRamSsd: true, moboCase: true, cooler: true, cables: true, posted: true }, qcChecks: {},
+      createdAt: new Date(Date.now() - 3 * 86400000).toISOString(), updatedAt: new Date(Date.now() - 26 * 3600000).toISOString() },
+    { id: 't_hxdemo03', customerName: 'Demo build — Suresh K', status: 'completed', technician: 'Adhil',
+      specs: { cpu: 'Ryzen 5 7600', gpu: 'RTX 4060' }, customerPhone: '919847001778', deadline: new Date(Date.now() + 86400000).toISOString(),
+      buildChecks: { cpuRamSsd: true, moboCase: true, cooler: true, cables: true, posted: true }, qcChecks: {}, stressSignedOff: true,
+      completedAt: new Date(Date.now() - 6 * 3600000).toISOString(),
+      createdAt: new Date(Date.now() - 6 * 86400000).toISOString(), updatedAt: new Date(Date.now() - 6 * 3600000).toISOString() }
   ]
 };
 function getStatusLabelText(s) {
@@ -635,7 +674,7 @@ function switchScreen(mode) {
     routeByTier();
     return;
   }
-  var screens = { overview: 'overview-screen', queue: 'queue-screen', staff: 'staff-screen', service: 'service-screen', rma: 'rma-screen', neohr: 'neohr-screen', client: 'client-welcome-screen' };
+  var screens = { care: 'care-screen', overview: 'overview-screen', queue: 'queue-screen', staff: 'staff-screen', service: 'service-screen', rma: 'rma-screen', neohr: 'neohr-screen', client: 'client-welcome-screen' };
   var target = document.getElementById(screens[mode] || 'overview-screen');
   currentMode = screens[mode] ? mode : 'overview';
   document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('active'); });
@@ -643,7 +682,8 @@ function switchScreen(mode) {
   target.classList.add('active');
   var p = null;
   try {
-    if (currentMode === 'overview' && window.NeoQcShell) p = window.NeoQcShell.ensureOverviewLoaded();
+    if (currentMode === 'care' && window.NeoCare) p = window.NeoCare.ensureLoaded();
+    else if (currentMode === 'overview' && window.NeoQcShell) p = window.NeoQcShell.ensureOverviewLoaded();
     else if (currentMode === 'queue' && window.NeoQcQueue) p = window.NeoQcQueue.ensureLoaded();
     else if (currentMode === 'service' && window.NeoQcServiceUI) p = window.NeoQcServiceUI.ensureServiceLoaded();
     else if (currentMode === 'rma' && window.NeoQcRmaUI) p = window.NeoQcRmaUI.ensureLoaded();
@@ -675,6 +715,35 @@ function switchScreen(mode) {
   try {
     Promise.resolve(window.NeoQcData.setDemo(true)).catch(function (e) { console.error('[harness] setDemo failed:', e); });
   } catch (e) { console.error('[harness] setDemo failed:', e); }
+
+  // The contact log (1.18), kept in memory: the real one is server v2.15.
+  (function () {
+    var D = window.NeoQcData;
+    var off = /[?&]log=off/.test(location.search);
+    var n = 0, list = [];
+    function add(kind, ref, hoursAgo, channel, outcome, key, label, body, nextHours) {
+      list.push({ id: ++n, kind: kind, ref_id: ref, at: new Date(Date.now() - hoursAgo * 3600000).toISOString(), channel: channel, outcome: outcome,
+        stage_key: key, stage_label: label, body: body, by_email: 'ancybaby@neotokyo.in', by_name: 'Ancy Baby',
+        next_update_at: nextHours == null ? null : new Date(Date.now() + nextHours * 3600000).toISOString() });
+    }
+    add('service', 'demo_s_sandeep', 50, 'call', 'told', 'verifying', 'Verifying / soak', 'Told them the repair is done and it is on test.');
+    add('service', 'demo_s_meera', 20, 'whatsapp', 'told', 'quoted', 'Quote sent — awaiting approval', 'Sent the quote.', -2);
+    add('service', 'demo_s_arjun', 100, 'call', 'told', 'received', 'Received at counter', 'Told them it is in the queue.');
+    add('service', 'demo_s_vishnu', 30, 'call', 'told', 'at_vendor', 'At vendor', 'Told them ASUS has the card.', 40);
+    add('service', 'demo_s_kiran', 0.4, 'call', 'no_answer', 'verifying', 'Verifying / soak', '');
+    add('service', 'demo_s_lakshmi', 70, 'whatsapp', 'opened', 'received', 'Received at counter', '');
+    add('build', 't_hxdemo02', 60, 'call', 'told', '2', 'Assembly', 'Told them it is being assembled.');
+    D.contacts = function () { return list.slice(); };
+    D.contactsOf = function (kind, id) { return list.filter(function (c) { return c.kind === kind && c.ref_id === String(id); }).sort(function (a, b) { return Date.parse(b.at) - Date.parse(a.at); }); };
+    D.contactLogState = function () { return off ? 'off' : 'on'; };
+    D.logContact = function (o) {
+      var row = { id: ++n, kind: o.kind, ref_id: String(o.refId), at: new Date().toISOString(), channel: o.channel, outcome: o.outcome, stage_key: o.stageKey || '',
+        stage_label: o.stageLabel || '', body: o.body || null, next_update_at: o.nextUpdateAt || null, by_email: currentProfile.email, by_name: currentProfile.full_name };
+      list.push(row);
+      window.dispatchEvent(new CustomEvent('neo-builds-changed'));
+      return Promise.resolve(row);
+    };
+  })();
 
   // The Queue's feed, stubbed (v1.11): the demo service tickets plus a few
   // harness builds, shaped like rpc work_queue / work_team. Reads only; every
@@ -1200,6 +1269,9 @@ function switchScreen(mode) {
   <script src="../queue.js"></script>
   <script src="../vendor/leaflet/leaflet.js"></script>
   <script src="../neohr.js"></script>
+  <script src="../build-summary.js"></script>
+  <script src="../care-model.js"></script>
+  <script src="../care.js"></script>
   <script src="../shell.js"></script>
   <script>
 // Harness boot: the role switcher, the dock, then the first screen.
@@ -1265,6 +1337,7 @@ function switchScreen(mode) {
   }
 
   var ACTIONS = {
+    care: function () { go('care'); },
     overview: function () { go('overview'); },
     queue: function () { go('queue'); },
     service: function () { go('service'); },
@@ -1345,7 +1418,7 @@ function switchScreen(mode) {
   Promise.resolve(window.NeoQcModules ? window.NeoQcModules.refreshAccess() : null).then(function () {
     // A deep link opens that screen if this person may; otherwise (or with
     // none) the person lands where the app would put them.
-    var linked = first === 'client' || (['overview', 'queue', 'staff', 'service', 'rma', 'neohr'].indexOf(first) !== -1 && hxCanOpen(first));
+    var linked = first === 'client' || (['care', 'overview', 'queue', 'staff', 'service', 'rma', 'neohr'].indexOf(first) !== -1 && hxCanOpen(first));
     if (linked) switchScreen(first); else routeByTier();
   });
 })();

@@ -141,6 +141,9 @@
   var brandList = [], routeList = [];
   // 1.16 (v2.13): QC after a service. Empty until the server has v2.13.
   var qcList = [];
+  // 1.18 (v2.15): the customer contact log. contactState: 'unknown' until the
+  // first read, then 'on' or 'off' (a server without v2.15).
+  var contactById = {}, contactState = 'unknown';
   var staffList = [], techList = [];
   var accessData = null;
   var mediaById = {};
@@ -412,7 +415,7 @@
   var emitTimer = null;
   // 'work': the work queue changed (any successful work_* write, a work_alerts
   // realtime row, a tick that moved something). Screens refetch workQueue().
-  var ALL_EVENTS = ['jobs', 'items', 'units', 'intakes', 'vendors', 'staff', 'techs', 'access', 'work', 'qc'];
+  var ALL_EVENTS = ['jobs', 'items', 'units', 'intakes', 'vendors', 'staff', 'techs', 'access', 'work', 'qc', 'contacts'];
 
   function emit(ev) {
     pending[ev] = true;
@@ -562,6 +565,7 @@
     vendorById = {}; vendorList = null;
     brandList = []; routeList = [];
     qcList = [];
+    contactById = {}; contactState = 'unknown';
     staffList = []; techList = [];
     mediaById = {};
     demoData = null;
@@ -747,7 +751,28 @@
     emit('qc');
   }
 
-  var LOADERS = { jobs: loadJobs, units: loadUnits, vendors: loadVendors, staff: loadStaff, techs: loadTechs, access: loadAccess, qc: loadQc };
+  // 1.18 (v2.15): what customers were told, the last 120 days. Before v2.15
+  // the table does not exist: the Customer desk says so, nothing else breaks.
+  // A read that failed for another reason keeps what we have.
+  async function loadContacts(gen) {
+    var c = readable();
+    var r = null;
+    try {
+      r = await timed(c.from('customer_contacts').select('*').gte('at', new Date(Date.now() - 120 * DAY).toISOString())
+        .order('at', { ascending: false }).limit(1000), READ_MS);
+    } catch (e) { r = null; }
+    if (gen !== generation) return;
+    if (r && !r.error && Array.isArray(r.data)) {
+      contactById = indexBy(r.data);
+      contactState = 'on';
+    } else if (r && r.error && /customer_contacts|PGRST205|42P01|schema cache/i.test(String(r.error.code || '') + ' ' + String(r.error.message || ''))) {
+      contactById = {};
+      contactState = 'off';
+    }
+    emit('contacts');
+  }
+
+  var LOADERS = { jobs: loadJobs, units: loadUnits, vendors: loadVendors, staff: loadStaff, techs: loadTechs, access: loadAccess, qc: loadQc, contacts: loadContacts };
 
   async function runKind(kind, gen) {
     try {
@@ -957,13 +982,20 @@
   // sql/work-queue.sql publishes work_alerts (RLS: leads of that item's kind
   // only). Nothing is cached here: a row is a nudge to refetch workQueue().
   function onWorkAlertChange() { emit('work'); }
+  function onContactChange(payload) {
+    if (payload.eventType === 'DELETE' || !payload.new || payload.new.id == null) return;
+    contactById[String(payload.new.id)] = payload.new;
+    contactState = 'on';
+    emit('contacts');
+  }
 
   var REALTIME = [
     ['service_jobs', onJobChange],
     ['service_items', onItemChange],
     ['rma_cases', onUnitChange],
     ['rma_intakes', onIntakeChange],
-    ['work_alerts', onWorkAlertChange]
+    ['work_alerts', onWorkAlertChange],
+    ['customer_contacts', onContactChange]
   ];
 
   function subscribe() {
@@ -1147,6 +1179,7 @@
     vendorById = indexBy(d.vendors); vendorList = null;
     brandList = asArray(d.brands); routeList = asArray(d.routes);
     qcList = asArray(d.service_qc);
+    contactById = indexBy(asArray(d.contacts)); contactState = 'on';
     staffList = asArray(d.staff).filter(function (s) { return s && (s.full_name || s.name); }).map(function (s) {
       return Object.assign({ full_name: s.name, active: true }, s);
     });
@@ -1356,6 +1389,14 @@
     var mine = qcList.filter(function (q) { return q && String(q.job_id) === String(jobId); });
     var open = mine.filter(function (q) { return q.status === 'queued' || q.status === 'testing'; })[0];
     return open || mine.sort(function (a, b) { return String(b.requested_at).localeCompare(String(a.requested_at)); })[0] || null;
+  }
+  function contacts() { return cacheValid() ? Object.keys(contactById).map(function (k) { return contactById[k]; }) : []; }
+  // 'on' | 'off' (the server has no contact log yet) | 'unknown'
+  function contactLogState() { return cacheValid() ? contactState : 'unknown'; }
+  // Newest first, for one ticket, part or build.
+  function contactsOf(kind, id) {
+    return contacts().filter(function (c) { return c.kind === kind && c.ref_id === String(id); })
+      .sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0); });
   }
   function routes() { return cacheValid() ? routeList.slice() : []; }
   function staff() { return cacheValid() ? staffList.slice() : []; }
@@ -1922,6 +1963,23 @@
     var ids = noteMediaIds(mediaIds);
     if (ids.length) params.p_media_ids = ids;
     return rpc('service_add_note', params);
+  }
+
+  // ── the customer contact log (sql/service-v2.15.sql) ─────────────────────
+  // o: { kind, refId, channel, outcome, stageKey, stageLabel, body, nextUpdateAt }.
+  // The server fills in who, when, the code and the phone. Builds are never
+  // demo data, so a build contact still goes to the server in demo mode.
+  async function logContact(o) {
+    o = o || {};
+    if (o.kind === 'build') liveWritable(); else writable();
+    requireId(o.refId, 'ticket');
+    var row = await rpc('care_log', { p: {
+      kind: o.kind, ref_id: String(o.refId), channel: o.channel, outcome: o.outcome,
+      stage_key: o.stageKey || '', stage_label: o.stageLabel || '', body: clean(o.body),
+      next_update_at: o.nextUpdateAt || null, client_request_id: o.requestId || uuid()
+    } });
+    if (row && row.id != null) { contactById[String(row.id)] = row; contactState = 'on'; emit('contacts'); }
+    return row;
   }
 
   // ── device password (sql/service-v2.1.sql) ────────────────────────────────
@@ -3618,6 +3676,11 @@
     deleteRoute: deleteRoute,
     saveVendor: saveVendor,
     // 1.16 (v2.13): QC after a service
+    // 1.18 (v2.15): the customer contact log
+    contacts: contacts,
+    contactsOf: contactsOf,
+    contactLogState: contactLogState,
+    logContact: logContact,
     qcJobs: qcJobs,
     qcOfJob: qcOfJob,
     sendToQc: sendToQc,

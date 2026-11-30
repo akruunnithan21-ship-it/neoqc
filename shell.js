@@ -252,6 +252,7 @@
     overview: '<rect x="3.5" y="3.5" width="7" height="8.5" rx="2"/><rect x="13.5" y="3.5" width="7" height="5" rx="2"/><rect x="13.5" y="11.5" width="7" height="9" rx="2"/><rect x="3.5" y="15.5" width="7" height="5" rx="2"/>',
     queue: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     builds: '<path d="M9 3.5h6"/><path d="M10 3.5v6L5 18a2 2 0 0 0 1.7 3h10.6A2 2 0 0 0 19 18l-5-8.5v-6"/><path d="M7.4 15h9.2"/>',
+    care: '<path d="M4 13.5v-1.5a8 8 0 0 1 16 0v1.5"/><path d="M4 13.5h2.6a1 1 0 0 1 1 1v3.6a1 1 0 0 1-1 1H5.8A1.8 1.8 0 0 1 4 17.3z"/><path d="M20 13.5h-2.6a1 1 0 0 0-1 1v3.6a1 1 0 0 0 1 1h.8a1.8 1.8 0 0 0 1.8-1.8z"/><path d="M18.6 19.1c-.6 1.4-2 2.1-4 2.1h-1.4"/>',
     service: '<path d="M14.6 6.4a4 4 0 0 0-5.3 5.2l-5.6 5.6a1.9 1.9 0 0 0 2.7 2.7l5.6-5.6a4 4 0 0 0 5.2-5.3l-2.5 2.5-2.4-.4-.4-2.4z"/>',
     rma: '<path d="M20.5 7.8 12 3.2 3.5 7.8v8.4l8.5 4.6 8.5-4.6z"/><path d="M3.5 7.8 12 12.4l8.5-4.6"/><path d="M12 12.4v8.4"/><path d="m7.8 5.5 8.5 4.6"/>',
     neohr: '<circle cx="9" cy="8" r="3.4"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M15.6 4.8a3.4 3.4 0 0 1 0 6.4"/><path d="M17.8 14.3A6.2 6.2 0 0 1 21.2 20"/>',
@@ -316,6 +317,9 @@
         parts.push('<div class="rail-spacer"></div>'); sig.push('|'); spacerDone = true;
       }
       if (!canOpenEntry(e)) return;
+      // 1.18: an edition's rail leaves out what that person does not use.
+      var mods = Mods();
+      if (mods && typeof mods.onRail === 'function' && !mods.onRail(e.id)) return;
       sig.push(e.id);
       parts.push(
         '<button type="button" class="rail-item" data-section="' + esc(e.id) + '" title="' + esc(railTitle(e)) +
