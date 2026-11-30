@@ -46,6 +46,8 @@
   <link rel="stylesheet" href="qc-builds.css">
   <!-- 1.18 the Customer desk -->
   <link rel="stylesheet" href="care.css">
+  <link rel="stylesheet" href="account-menu.css">
+  <link rel="stylesheet" href="history-page.css">
 </head>
 <body class="light-mode">
   
@@ -73,10 +75,11 @@
         </span>
       </div>
     </div>
-    <button id="titlebar-user" class="titlebar-user hidden" title="Sign out">
+    <!-- 1.19 the account menu (account-menu.js). -->
+    <button id="titlebar-user" class="titlebar-user hidden" title="Your account" aria-haspopup="menu" aria-expanded="false">
       <span class="tbu-avatar" id="tbu-avatar"></span>
       <span class="tbu-name" id="tbu-name"></span>
-      <span class="tbu-logout" title="Sign out">⎋</span>
+      <svg class="tbu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg>
     </button>
     <div class="titlebar-controls">
       <button id="win-btn-minimize" class="titlebar-btn minimize" title="Minimize" aria-label="Minimize window">
@@ -252,10 +255,10 @@
     <!-- Main Content Area -->
     <main class="dashboard-container">
       <!-- 1.16 QC (was Builds): new builds and QC after a service (qc-service.js). -->
-      <nav class="qc-tabs" role="tablist" aria-label="QC">
+      <div class="qc-tabrow"><nav class="qc-tabs" role="tablist" aria-label="QC">
         <button type="button" class="qc-tab active" role="tab" aria-selected="true" data-qc-tab="builds">New builds</button>
         <button type="button" class="qc-tab" role="tab" aria-selected="false" data-qc-tab="service">After service <span class="qc-tab-n" id="qc-service-n"></span></button>
-      </nav>
+      </nav><button type="button" class="hist-btn" data-history="build" title="Finished work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 8.800"/><path d="M4.500 4.800v4h4"/><path d="M12 8v4.300l2.800 1.700"/></svg>History</button></div>
       <section id="qc-service-root" class="qc-svc" aria-label="QC after a service"></section>
       <!-- 1.16.1 New builds in Neo Glass (qc-builds.css): the numbers, then the
            board with its search and filters, then the finished builds. A card
@@ -375,6 +378,7 @@
         <input type="search" id="cd-q" placeholder="Who is calling? Name, phone, code or serial" autocomplete="off" spellcheck="false" aria-label="Find a customer by name, phone, code or serial">
         <kbd aria-hidden="true">/</kbd>
       </div>
+      <button type="button" class="hist-btn" data-history="all" title="Finished work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 8.800"/><path d="M4.500 4.800v4h4"/><path d="M12 8v4.300l2.800 1.700"/></svg>History</button>
     </header>
     <main class="dashboard-container cd-wrap">
       <div id="cd-root"></div>
@@ -396,6 +400,7 @@
           <option value="service">Service only</option>
           <option value="all">Including finished</option>
         </select>
+        <button type="button" class="hist-btn" data-history="all" title="Finished work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 8.800"/><path d="M4.500 4.800v4h4"/><path d="M12 8v4.300l2.800 1.700"/></svg>History</button>
       </div>
     </header>
     <main class="dashboard-container ov2">
@@ -2723,24 +2728,25 @@
     <div class="glass-slab modal-card" style="max-width: 650px; width: 100%; padding: 30px; border-radius: 20px;">
       <div class="modal-header" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 20px;">
         <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO SERVICE UPDATED</h2>
-        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.18.1</span>
+        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.19.0</span>
       </div>
       <div class="modal-body" style="font-size: 0.92rem; line-height: 1.6; color: var(--text-dark); max-height: 420px; overflow-y: auto; padding-right: 5px;">
-        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.18.1</strong>:</p>
+        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.19.0</strong>:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <li><strong>An unsent WhatsApp no longer counts as told.</strong> Opening WhatsApp used to take a customer off the call list even when nothing was sent. They now stay until the message is logged as sent.</li>
-          <li>The Customers screen says when WhatsApp was opened and not confirmed, with <strong>It was sent, log it</strong> beside it.</li>
-          <li style="list-style: none; margin-left: -20px; font-weight: 700;">New in 1.18.0</li>
-          <li><strong>Customers, a new screen for customer success.</strong> It lists who to contact and why, loudest first, and gives the one sentence to say. It covers new PCs, repairs and warranty parts together, one customer at a time.</li>
-          <li><strong>Every step, with its date and who did it.</strong> Search by name, phone, code or serial when someone calls.</li>
-          <li><strong>Calls and messages are logged.</strong> A customer comes up again when their work reaches a new step, when nothing has been said for 2 days, or on the day you promised to update them.</li>
-          <li>Service and RMA ticket pages show when the customer was last told. Opening WhatsApp from a ticket is noted as opened, not as sent.</li>
-          <li>Questions asked for a customer show on the build with the name of the person who asked.</li>
-          <li>Builds no longer log &ldquo;Deadline changed&rdquo; when the date did not change.</li>
+          <li><strong>Deadlines show the time that was set.</strong> A 6:00 pm deadline no longer reads 12:30. A QC lead can change a deadline with the Change button, and the build&rsquo;s history keeps the old and new date.</li>
+          <li><strong>History, in every tab.</strong> Finished new PCs, repairs and warranty parts by month, with search and filters. A row opens the full ticket.</li>
+          <li><strong>Customer questions reach the workshop.</strong> They show on the card and on the ticket page, where you answer them. The answer goes back to the Customers screen.</li>
+          <li><strong>What the customer was told and promised</strong> shows on every QC, Service and RMA card.</li>
+          <li><strong>A date, early.</strong> Moving a shop repair on after the diagnosis asks for the date to promise, or &ldquo;Can&rsquo;t say yet&rdquo;.</li>
+          <li><strong>Mark handed over</strong> on a finished PC records who handed it over and when.</li>
+          <li><strong>Your name opens your account:</strong> your work today, theme and size, change your PIN, your account on the website, updates and sign out.</li>
+          <li style="list-style: none; margin-left: -20px; font-weight: 700;">New in 1.18</li>
+          <li><strong>Customers, a new screen for customer success.</strong> It lists who to contact and why, and gives the one sentence to say.</li>
+          <li><strong>Calls and messages are logged.</strong> Opening WhatsApp counts as told only when the message is logged as sent.</li>
         </ul>
       </div>
       <div class="modal-footer" style="border-top: 1px solid var(--glass-border); padding-top: 15px; display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.18.1</button>
+        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.19.0</button>
       </div>
     </div>
   </div>
@@ -2808,6 +2814,12 @@
   <!-- 1.18 the Customer desk: who to contact, what to say, every step (server v2.15). -->
   <script src="care-model.js"></script>
   <script src="care.js"></script>
+  <!-- 1.19 the customer line on cards and the Customer box on ticket pages (server v2.16). -->
+  <script src="care-bits.js"></script>
+  <!-- 1.19 the account menu under the titlebar pill. -->
+  <script src="account-menu.js"></script>
+  <!-- 1.19 the History page: finished work, opened from every tab. -->
+  <script src="history-page.js"></script>
   <script src="shell.js"></script>
 </body>
 </html>

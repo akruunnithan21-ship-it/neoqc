@@ -62,6 +62,7 @@
       }).join('') + '</ul>' : '<p class="qcs-none">Health and stability only</p>') +
       (q.customer_words ? '<p class="qcs-words">“' + esc(q.customer_words) + '”</p>' : '') +
       (done && q.summary ? '<p class="qcs-summary">' + esc(q.summary) + '</p>' : '') +
+      (window.NeoCareBits && job && job.stage !== 'closed' ? window.NeoCareBits.line('service', q.job_id) : '') +
       '<div class="qcs-foot"><span class="qcs-chip">' + esc(q.stability_minutes || 15) + ' min stability</span>' +
         '<span class="qcs-chip ' + (q.charge === 'paid' ? 'paid' : '') + '">' + (q.charge === 'paid' ? 'Paid ' + esc(inr(q.amount)) : 'Free') + '</span>' +
         '<span class="qcs-state">' + esc(state) + '</span></div>' +

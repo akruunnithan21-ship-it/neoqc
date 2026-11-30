@@ -102,7 +102,8 @@
       var again = function () { if (isOpen()) paint(false); };
       d.on('jobs', again);
       d.on('units', again);
-      d.on('contacts', again);
+      // The Customer box redraws itself (care-bits.js): repainting the page for it
+      // would drop an answer being typed.
     }
     return root;
   }
@@ -197,18 +198,8 @@
         (sub ? '<span class="sv2-step-s">' + esc(sub) + '</span>' : '') + '</span></li>';
     }).join('') + '</ol>';
   }
-  // 1.18: what the Customer desk last told them (contact log, server v2.15).
-  // An opened WhatsApp may never have been sent, so it is not told (care-model.js).
-  function lastTold(kind, id) {
-    var d = D();
-    var K = window.NeoCareModel;   // the one rule for "told"
-    var list = d && typeof d.contactsOf === 'function' ? d.contactsOf(kind, id) : [];
-    for (var i = 0; i < list.length; i++) {
-      if (!K || !K.isTold(list[i])) continue;
-      return fmtDateTime(list[i].at) + (list[i].by_name ? ' by ' + list[i].by_name : '') + (list[i].stage_label ? ' · ' + list[i].stage_label : '');
-    }
-    return '';
-  }
+  // 1.19: what the customer was told and is asking (care-bits.js).
+  function customerBox(kind, id) { return window.NeoCareBits ? section('Customer', window.NeoCareBits.box(kind, id), 'tk-card') : ''; }
   var BALL_CLS = { customer: 'customer', shop: 'shop', third_party: 'third', nobody: 'nobody' };
   function nowRow(ball, sentence, days, risk, extra) {
     return '<div class="tk-now">' +
@@ -353,10 +344,9 @@
       ['Technician', job.assignee || (closed ? '' : 'Nobody yet')],
       ['Type', [m.typeLabel(type), cat].filter(Boolean).join(' · ')],
       ['Came in', [fmtDate(job.received_at || job.created_at), job.created_by_name ? 'by ' + job.created_by_name : ''].filter(Boolean).join(' ')],
-      ['Customer told', lastTold('service', job.id)],
       ['Closed', closed ? fmtDateTime(job.closed_at) : '']
     ]);
-    var rail = section('Status', status, 'tk-card') + section('Flags', flagsHtml(flags), 'tk-card') + section('Notes', notesBox(), 'tk-card');
+    var rail = section('Status', status, 'tk-card') + customerBox('service', job.id) + section('Flags', flagsHtml(flags), 'tk-card') + section('Notes', notesBox(), 'tk-card');
 
     return head(job.public_code || '', [m.typeLabel(type), cat].filter(Boolean).join(' · '), job.customer_name || 'Customer', sub, pri, job.customer_phone, job.customer_name) +
       '<div class="tk-status">' + stepBar(s.steps, states, subs, 'Where this ticket is') +
@@ -487,10 +477,9 @@
       ['Step', 'Step ' + (rs.current + 1) + ' of ' + rs.steps.length + ': ' + rs.steps[rs.current].full],
       ['Stage', m.rmaStaffLabel(u.stage)],
       ['Handled by', u.handler_name || 'Nobody yet'],
-      ['Customer told', lastTold('rma', u.id)],
       ['Came in', [fmtDate(it && it.received_at || u.created_at), it && it.created_by_name ? 'by ' + it.created_by_name : ''].filter(Boolean).join(' ')]
     ]);
-    var rail = section('Status', status, 'tk-card') + section('Flags', flagsHtml(flags), 'tk-card') + section('Notes', notesBox(), 'tk-card');
+    var rail = section('Status', status, 'tk-card') + customerBox('rma', u.id) + section('Flags', flagsHtml(flags), 'tk-card') + section('Notes', notesBox(), 'tk-card');
 
     // At the centre the stage stays "with vendor" across steps 4-6: count the
     // days from when the current step began, not from the stage.

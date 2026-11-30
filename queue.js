@@ -261,8 +261,7 @@
   }
   function fmtWhen(iso, build) {
     if (!iso) return '';
-    // Build deadlines are stored and shown the build-side way (app.js
-    // formatDateShort); service times in local time.
+    // Build deadlines read the same here as on the board (app.js formatDateShort).
     if (build && typeof formatDateShort === 'function') {
       try { return formatDateShort(iso); } catch (e) { /* below */ }
     }

@@ -144,6 +144,9 @@
   // 1.18 (v2.15): the customer contact log. contactState: 'unknown' until the
   // first read, then 'on' or 'off' (a server without v2.15).
   var contactById = {}, contactState = 'unknown';
+  // 1.19 (v2.16): questions asked for a customer: customer_questions (repairs
+  // and warranty parts) and ticket_queries (builds), in one shape.
+  var questionByKey = {}, questionState = 'unknown';
   var staffList = [], techList = [];
   var accessData = null;
   var mediaById = {};
@@ -415,7 +418,7 @@
   var emitTimer = null;
   // 'work': the work queue changed (any successful work_* write, a work_alerts
   // realtime row, a tick that moved something). Screens refetch workQueue().
-  var ALL_EVENTS = ['jobs', 'items', 'units', 'intakes', 'vendors', 'staff', 'techs', 'access', 'work', 'qc', 'contacts'];
+  var ALL_EVENTS = ['jobs', 'items', 'units', 'intakes', 'vendors', 'staff', 'techs', 'access', 'work', 'qc', 'contacts', 'questions'];
 
   function emit(ev) {
     pending[ev] = true;
@@ -566,6 +569,7 @@
     brandList = []; routeList = [];
     qcList = [];
     contactById = {}; contactState = 'unknown';
+    questionByKey = {}; questionState = 'unknown';
     staffList = []; techList = [];
     mediaById = {};
     demoData = null;
@@ -751,6 +755,35 @@
     emit('qc');
   }
 
+  // 1.19 (v2.16). A server without it: builds' questions still load.
+  function normQuestion(r) {
+    return { key: 'q:' + r.id, kind: r.kind, ref_id: String(r.ref_id), question: r.question || '', answer: r.answer || null, status: r.status || 'open',
+      asked_at: r.asked_at, asked_by: r.asked_by_name || '', answered_at: r.answered_at, answered_by: r.answered_by_name || '' };
+  }
+  function normQuery(r) {
+    return { key: 'tq:' + r.id, kind: 'build', ref_id: String(r.ticket_id), question: r.question || '', answer: r.answer || null,
+      status: r.status === 'resolved' ? 'closed' : r.answer ? 'answered' : 'open', asked_at: r.created_at, asked_by: r.raised_by || 'Sales', answered_at: r.answered_at || null, answered_by: r.answered_by || '' };
+  }
+  async function loadQuestions(gen) {
+    var c = readable();
+    var since = new Date(Date.now() - 120 * DAY).toISOString();
+    var get = async function (b) { try { return await timed(b, READ_MS); } catch (e) { return null; } };
+    var rs = await Promise.all([
+      get(c.from('customer_questions').select('*').gte('asked_at', since).order('asked_at', { ascending: false }).limit(500)),
+      get(c.from('ticket_queries').select('*').gte('created_at', since).order('created_at', { ascending: false }).limit(300))
+    ]);
+    if (gen !== generation) return;
+    var next = {};
+    var old = questionByKey;
+    if (rs[0] && !rs[0].error) { questionState = 'on'; (rs[0].data || []).forEach(function (r) { var q = normQuestion(r); next[q.key] = q; }); }
+    else if (rs[0] && rs[0].error && /customer_questions|PGRST205|42P01|schema cache/i.test(String(rs[0].error.code || '') + ' ' + String(rs[0].error.message || ''))) questionState = 'off';
+    else Object.keys(old).forEach(function (k) { if (k.indexOf('q:') === 0) next[k] = old[k]; });
+    if (rs[1] && !rs[1].error) (rs[1].data || []).forEach(function (r) { var q = normQuery(r); next[q.key] = q; });
+    else Object.keys(old).forEach(function (k) { if (k.indexOf('tq:') === 0) next[k] = old[k]; });
+    questionByKey = next;
+    emit('questions');
+  }
+
   // 1.18 (v2.15): what customers were told, the last 120 days. Before v2.15
   // the table does not exist: the Customer desk says so, nothing else breaks.
   // A read that failed for another reason keeps what we have.
@@ -772,7 +805,7 @@
     emit('contacts');
   }
 
-  var LOADERS = { jobs: loadJobs, units: loadUnits, vendors: loadVendors, staff: loadStaff, techs: loadTechs, access: loadAccess, qc: loadQc, contacts: loadContacts };
+  var LOADERS = { jobs: loadJobs, units: loadUnits, vendors: loadVendors, staff: loadStaff, techs: loadTechs, access: loadAccess, qc: loadQc, contacts: loadContacts, questions: loadQuestions };
 
   async function runKind(kind, gen) {
     try {
@@ -982,6 +1015,19 @@
   // sql/work-queue.sql publishes work_alerts (RLS: leads of that item's kind
   // only). Nothing is cached here: a row is a nudge to refetch workQueue().
   function onWorkAlertChange() { emit('work'); }
+  function onQuestionChange(payload) {
+    if (!payload.new || payload.new.id == null) return;
+    var q = normQuestion(payload.new);
+    questionByKey[q.key] = q;
+    emit('questions');
+  }
+  function onQueryChange(payload) {
+    if (payload.eventType === 'DELETE') { if (payload.old && payload.old.id) delete questionByKey['tq:' + payload.old.id]; emit('questions'); return; }
+    if (!payload.new || payload.new.id == null) return;
+    var q = normQuery(payload.new);
+    questionByKey[q.key] = q;
+    emit('questions');
+  }
   function onContactChange(payload) {
     if (payload.eventType === 'DELETE' || !payload.new || payload.new.id == null) return;
     contactById[String(payload.new.id)] = payload.new;
@@ -995,7 +1041,9 @@
     ['rma_cases', onUnitChange],
     ['rma_intakes', onIntakeChange],
     ['work_alerts', onWorkAlertChange],
-    ['customer_contacts', onContactChange]
+    ['customer_contacts', onContactChange],
+    ['customer_questions', onQuestionChange],
+    ['ticket_queries', onQueryChange]
   ];
 
   function subscribe() {
@@ -1180,6 +1228,8 @@
     brandList = asArray(d.brands); routeList = asArray(d.routes);
     qcList = asArray(d.service_qc);
     contactById = indexBy(asArray(d.contacts)); contactState = 'on';
+    questionByKey = {}; questionState = 'on';
+    asArray(d.questions).forEach(function (r) { var q = normQuestion(r); questionByKey[q.key] = q; });
     staffList = asArray(d.staff).filter(function (s) { return s && (s.full_name || s.name); }).map(function (s) {
       return Object.assign({ full_name: s.name, active: true }, s);
     });
@@ -1391,6 +1441,24 @@
     return open || mine.sort(function (a, b) { return String(b.requested_at).localeCompare(String(a.requested_at)); })[0] || null;
   }
   function contacts() { return cacheValid() ? Object.keys(contactById).map(function (k) { return contactById[k]; }) : []; }
+  // Newest first, for one ticket, part or build.
+  function questionsOf(kind, id) {
+    if (!cacheValid()) return [];
+    return Object.keys(questionByKey).map(function (k) { return questionByKey[k]; }).filter(function (q) { return q.kind === kind && q.ref_id === String(id); })
+      .sort(function (a, b) { return (Date.parse(b.asked_at) || 0) - (Date.parse(a.asked_at) || 0); });
+  }
+  function allQuestions() { return cacheValid() ? Object.keys(questionByKey).map(function (k) { return questionByKey[k]; }) : []; }
+  // { service: n, rma: n, build: n } waiting for an answer on work still open.
+  function openQuestions() {
+    var out = {};
+    allQuestions().forEach(function (q) {
+      if (q.status !== 'open' || q.answer) return;
+      var r = q.kind === 'service' ? job(q.ref_id) : q.kind === 'rma' ? unit(q.ref_id) : true;
+      if (r && (r === true || r.stage !== 'closed')) out[q.kind] = (out[q.kind] || 0) + 1;
+    });
+    return out;
+  }
+  function questionLogState() { return cacheValid() ? questionState : 'unknown'; }
   // 'on' | 'off' (the server has no contact log yet) | 'unknown'
   function contactLogState() { return cacheValid() ? contactState : 'unknown'; }
   // Newest first, for one ticket, part or build.
@@ -1646,6 +1714,139 @@
     ['jobs', 'rma', 'builds'].forEach(function (k) { if (!Array.isArray(out[k])) out[k] = []; });
     return out;
   }
+
+  // 1.19: finished work, newest first, a page at a time (history-page.js).
+  // o: { kind: 'service' | 'rma', q, from, offset, limit, result: '' | 'ok' |
+  // 'no' | 'x', notFixed, cancelled, hideExpired }. → { rows, total, hidden }
+  var LIKE_SAFE = /[,()*%"'\\]/g;
+  function likeTerms(q) {
+    return String(q || '').replace(LIKE_SAFE, ' ').trim().slice(0, 60);
+  }
+  async function closedWork(o) {
+    o = o || {};
+    var lim = o.limit || 50, off = o.offset || 0, isRma = o.kind === 'rma';
+    var outCol = isRma ? 'disposition' : 'outcome';
+    var q = likeTerms(o.q);
+    var digits = q.replace(/\D/g, '');
+    if (demoFlag) {
+      var pool = isRma ? units() : jobs();
+      var w = q.toLowerCase();
+      var all = pool.filter(function (r) {
+        if (r.stage !== 'closed') return false;
+        if (o.from && !(Date.parse(r.closed_at) >= Date.parse(o.from))) return false;
+        if (o.result === 'no' && (o.notFixed || []).indexOf(r[outCol]) === -1) return false;
+        if (o.result === 'x' && (o.cancelled || []).indexOf(r[outCol]) === -1) return false;
+        if (o.result === 'ok' && (o.notFixed || []).concat(o.cancelled || []).indexOf(r[outCol]) !== -1) return false;
+        var it = isRma ? intake(r.intake_id) : null;
+        return !w || [r.customer_name, r.owner_name, it && it.sender_name, r.public_code, r.device_label, r.brand, r.model, r.serial, r.customer_phone].join(' ').toLowerCase().indexOf(w) !== -1;
+      }).sort(function (a, b) { return (Date.parse(b.closed_at) || 0) - (Date.parse(a.closed_at) || 0); });
+      return { rows: all.slice(off, off + lim).map(function (r) { var it = isRma ? intake(r.intake_id) : null; return Object.assign({ sender_name: it && it.sender_name }, r); }), total: all.length, hidden: 0 };
+    }
+    var c = readable();
+    var make = function (cols, opts) {
+      var b = c.from(isRma ? 'rma_cases' : 'service_jobs').select(cols, opts).eq('stage', 'closed');
+      if (o.from) b = b.gte('closed_at', o.from);
+      if (o.result === 'no') b = b.in(outCol, o.notFixed || []);
+      else if (o.result === 'x') b = b.in(outCol, o.cancelled || []);
+      else if (o.result === 'ok') b = b.or(outCol + '.is.null,' + outCol + '.not.in.(' + (o.notFixed || []).concat(o.cancelled || []).join(',') + ')');
+      return b;
+    };
+    var search = null;
+    if (q) {
+      var like = '.ilike.*' + q.replace(/\s+/g, '*') + '*';
+      if (isRma) {
+        // The sender's name is on the arrival, not on the part.
+        var ir = await timed(c.from('rma_intakes').select('id').ilike('sender_name', '%' + q + '%').limit(100), READ_MS);
+        var ids = (ir && !ir.error && ir.data || []).map(function (x) { return String(x.id); }).filter(function (x) { return SAFE_ID.test(x); });
+        search = ['owner_name', 'brand', 'model', 'serial', 'public_code', 'vendor_rma_no', 'invoice_no'].map(function (k) { return k + like; });
+        if (digits.length >= 6) search.push('owner_phone.ilike.*' + digits.slice(-10) + '*');
+        if (ids.length) search.push('intake_id.in.(' + ids.join(',') + ')');
+      } else {
+        search = ['customer_name', 'public_code', 'device_label', 'device_serial'].map(function (k) { return k + like; });
+        if (digits.length >= 6) search.push('customer_phone.ilike.*' + digits.slice(-10) + '*');
+      }
+    }
+    var today = new Date();
+    var isoDay = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    var b1 = make('*', { count: 'exact' });
+    if (search) b1 = b1.or(search.join(','));
+    if (o.hideExpired) b1 = b1.or('warranty_until.is.null,warranty_until.gte.' + isoDay);
+    var r1 = await timed(b1.order('closed_at', { ascending: false, nullsFirst: false }).order('id').range(off, off + lim - 1), READ_MS);
+    if (r1 && r1.error) throw asError(r1.error);
+    var rows = (r1 && r1.data) || [];
+    if (isRma && rows.length) {
+      var need = uniq(rows.map(function (r) { return r.intake_id; }).filter(Boolean));
+      var ins = await fetchByIds('rma_intakes', 'id', need);
+      var byId = indexBy(ins);
+      rows = rows.map(function (r) { var it = byId[String(r.intake_id)]; return Object.assign({ sender_name: it && it.sender_name }, r); });
+    }
+    var hidden = 0;
+    if (o.hideExpired && off === 0) {
+      var b2 = make('id', { count: 'exact', head: true }).lt('warranty_until', isoDay);
+      if (search) b2 = b2.or(search.join(','));
+      var r2 = await timed(b2, READ_MS);
+      hidden = (r2 && !r2.error && r2.count) || 0;
+    }
+    return { rows: rows, total: r1 && r1.count != null ? r1.count : null, hidden: hidden };
+  }
+
+  // 1.19: the signed-in person's own day. done: what is recorded in their name
+  // since midnight (moves, notes, calls, build history); now: the open work
+  // assigned to them. Builds come from the app's own list.
+  async function myToday() {
+    var p = profile();
+    if (!p) throw new Error('NEO_DENIED: Sign in first.');
+    var email = lowerS(p.email), name = clean(p.full_name) || '';
+    var t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    var done = [], now = [];
+    var M = window.NeoQcService || null;
+    var builds = [];
+    try { builds = (typeof appState !== 'undefined' && appState && appState.tickets) || []; } catch (e) { builds = []; }
+    builds.forEach(function (t) {
+      if (!t) return;
+      var bcode = String(t.id || '').slice(-6).toUpperCase();
+      var log = t.diagnostics && Array.isArray(t.diagnostics.eventLog) ? t.diagnostics.eventLog : [];
+      log.forEach(function (e) {
+        if (e && name && e.user === name && Date.parse(e.timestamp) >= t0.getTime()) done.push({ kind: 'build', id: t.id, at: e.timestamp, title: String(e.event || ''), who: t.customerName || '', code: bcode });
+      });
+      if (t.status !== 'completed' && lowerS(t.technicianEmail) === email) {
+        now.push({ kind: 'build', id: t.id, title: 'New PC: ' + (typeof getStatusLabelText === 'function' ? getStatusLabelText(t.status) : t.status), who: t.customerName || '', code: bcode });
+      }
+    });
+    jobs().forEach(function (j) {
+      if (j.stage !== 'closed' && lowerS(j.assignee_email) === email) now.push({ kind: 'service', id: j.id, title: (M ? M.staffLabel(j.stage) : j.stage) + (j.device_label ? ': ' + j.device_label : ''), who: j.customer_name || '', code: j.public_code || '' });
+    });
+    units().forEach(function (u) {
+      if (u.stage !== 'closed' && lowerS(u.handler_email) === email) now.push({ kind: 'rma', id: u.id, title: (M ? M.rmaStaffLabel(u.stage) : u.stage) + ': ' + [u.brand, u.model].filter(Boolean).join(' '), who: u.owner_name || '', code: u.public_code || '' });
+    });
+    contacts().forEach(function (c) {
+      if (lowerS(c.by_email) === email && Date.parse(c.at) >= t0.getTime()) done.push({ kind: c.kind, id: c.ref_id, at: c.at, title: (c.outcome === 'no_answer' ? 'Called, no answer' : c.outcome === 'opened' ? 'Opened WhatsApp' : 'Told the customer') + (c.stage_label ? ': ' + c.stage_label : ''), who: '', code: c.code || '' });
+    });
+    var QUIET = { offer: 1, suggest: 1, claim: 1 };
+    var add = function (list, kind, idOf, rowOf, label) {
+      (list || []).forEach(function (e) {
+        if (!e || QUIET[e.kind] || lowerS(e.actor_email) !== email || !(Date.parse(e.at) >= t0.getTime())) return;
+        var r = rowOf(idOf(e));
+        done.push({ kind: kind, id: idOf(e), at: e.at, title: e.kind === 'note' ? 'Note: ' + String(e.body || '').slice(0, 140) : e.to_stage ? 'Moved to ' + label(e.to_stage) : String(e.body || e.kind).slice(0, 140),
+          who: (r && (r.customer_name || r.owner_name)) || '', code: (r && r.public_code) || '' });
+      });
+    };
+    if (demoFlag) {
+      add(demoData && demoData.events.filter(function (e) { return e && e.job_id && !e.case_id; }), 'service', function (e) { return e.job_id; }, job, function (s) { return M ? M.staffLabel(s) : s; });
+    } else {
+      var c = readable();
+      var q = function (table) { return timed(c.from(table).select('*').eq('actor_email', p.email).gte('at', t0.toISOString()).order('at', { ascending: false }).limit(200), READ_MS); };
+      var role = roleOfMe;
+      var rs = await Promise.all([role('service') ? q('service_events') : null, role('rma') ? q('rma_events') : null]);
+      if (rs[0] && rs[0].error) throw asError(rs[0].error);
+      if (rs[1] && rs[1].error) throw asError(rs[1].error);
+      add(rs[0] && rs[0].data, 'service', function (e) { return e.job_id; }, job, function (s) { return M ? M.staffLabel(s) : s; });
+      add(rs[1] && rs[1].data, 'rma', function (e) { return e.case_id; }, unit, function (s) { return M ? M.rmaStaffLabel(s) : s; });
+    }
+    done.sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0); });
+    return { done: done, now: now };
+  }
+  function roleOfMe(m) { var X = window.NeoQcModules; try { return X ? X.roleFor(m) : null; } catch (e) { return null; } }
 
   // SPEC-AMENDMENTS A20: find a past build by receipt code, name or serial.
   async function findBuilds(query) {
@@ -1980,6 +2181,63 @@
     } });
     if (row && row.id != null) { contactById[String(row.id)] = row; contactState = 'on'; emit('contacts'); }
     return row;
+  }
+
+  // ── customer questions (sql/service-v2.16.sql; builds: ticket_queries) ────
+  async function askQuestion(o) {
+    var text = need(o && o.text, 'Write the question first.');
+    requireId(o.refId, 'ticket');
+    if (o.kind === 'build') {
+      var c = liveWritable();
+      var r = await timed(c.from('ticket_queries').insert({ ticket_id: String(o.refId), question: text, status: 'open', raised_by: myName() || myEmail() }).select().maybeSingle(), WRITE_MS);
+      if (r && r.error) throw asError(r.error);
+      if (r && r.data) onQueryChange({ new: r.data });
+      return 'asked';
+    }
+    writable();
+    if (questionState !== 'on') {
+      // An older server: the question is kept on the ticket as a staff note.
+      if (o.kind === 'service') await addNote(o.refId, 'Customer question: ' + text, false);
+      else await rmaNote(o.refId, 'Customer question: ' + text, false);
+      return 'noted';
+    }
+    var row = await rpc('care_ask', { p: { kind: o.kind, ref_id: String(o.refId), question: text, client_request_id: o.requestId || uuid() } });
+    if (row && row.id != null) onQuestionChange({ new: row });
+    return 'asked';
+  }
+  async function answerQuestion(key, text) {
+    var a = need(text, 'Write the answer first.');
+    if (String(key).indexOf('tq:') === 0) {
+      var c = liveWritable();
+      var r = await timed(c.from('ticket_queries').update({ answer: a, status: 'answered', answered_by: myName() || myEmail(), answered_at: new Date().toISOString() }).eq('id', String(key).slice(3)).select().maybeSingle(), WRITE_MS);
+      if (r && r.error) throw asError(r.error);
+      if (!r || !r.data) throw new Error('NEO_GATE: That question no longer exists.');
+      onQueryChange({ new: r.data });
+      try { if (typeof loadTicketQueryCounts === 'function') loadTicketQueryCounts(); } catch (e) { /* the badge follows later */ }
+      return;
+    }
+    writable();
+    var row = await rpc('care_answer', { p_id: Number(String(key).slice(2)), p_answer: a, p_close: false });
+    if (row && row.id != null) onQuestionChange({ new: row });
+  }
+
+  // ── a finished build handed to its customer ───────────────────────────────
+  // The same columns the sales board on the website writes.
+  async function setHandedOver(ticketId, on) {
+    var c = liveWritable();
+    requireId(ticketId, 'build');
+    var now = new Date().toISOString();
+    var r = await timed(c.from('tickets').update(on ? { handed_over_at: now, handed_over_by: myEmail(), updated_at: now } : { handed_over_at: null, handed_over_by: null, updated_at: now })
+      .eq('id', ticketId).eq('status', 'completed').select('id, handed_over_at, handed_over_by, updated_at').maybeSingle(), WRITE_MS);
+    if (r && r.error) throw asError(r.error);
+    if (!r || !r.data) throw new Error('NEO_GATE: Only a finished build can be handed over.');
+    try {
+      var t = appState.tickets.filter(function (x) { return x && x.id === ticketId; })[0];
+      if (t) { t.handedOverAt = r.data.handed_over_at; t.handedOverBy = r.data.handed_over_by; t.updatedAt = r.data.updated_at; }
+      if (typeof saveDatabase === 'function') saveDatabase();
+    } catch (e) { /* the next sync brings it */ }
+    try { window.dispatchEvent(new CustomEvent('neo-builds-changed')); } catch (e) { /* no window events */ }
+    return r.data;
   }
 
   // ── device password (sql/service-v2.1.sql) ────────────────────────────────
@@ -3626,6 +3884,8 @@
     customerHistory: customerHistory,
     myModules: myModules,
     findBuilds: findBuilds,
+    myToday: myToday,
+    closedWork: closedWork,
     myRequests: myRequests,
     fetchJob: fetchJob,
     fetchUnit: fetchUnit,
@@ -3681,6 +3941,14 @@
     contactsOf: contactsOf,
     contactLogState: contactLogState,
     logContact: logContact,
+    // 1.19 (v2.16): customer questions; builds handed over
+    questionsOf: questionsOf,
+    allQuestions: allQuestions,
+    openQuestions: openQuestions,
+    questionLogState: questionLogState,
+    askQuestion: askQuestion,
+    answerQuestion: answerQuestion,
+    setHandedOver: setHandedOver,
     qcJobs: qcJobs,
     qcOfJob: qcOfJob,
     sendToQc: sendToQc,

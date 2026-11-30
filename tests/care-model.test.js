@@ -170,7 +170,7 @@ test('no promised date is counted, and is not by itself a reason to call', funct
 
 // ── builds ──────────────────────────────────────────────────────────────────
 test('a build deadline is its day, kept until that day is over', function () {
-  var d = new Date(K.buildDayEnd('2026-11-28T18:30:00Z'));
+  var d = new Date(one({ builds: [buildT({ deadline: new Date(2026, 10, 28, 18, 30).toISOString() })] }).promised);
   assert.strictEqual(d.getDate(), 28);
   assert.strictEqual(d.getHours(), 23);
   assert.strictEqual(one({ builds: [buildT({ deadline: '2026-11-28T12:30:00Z' })] }).late, false);   // today
@@ -210,6 +210,28 @@ test('the build view from build-summary.js is the one step rule', function () {
   var c = one({ builds: [buildT({ status: 'qc_testing' })], buildView: function () { return { cur: 4, labels: K.BUILD_STEPS, subs: [], now: 'x' }; } });
   assert.strictEqual(c.stageLabel, 'Stress test');
   assert.ok(/stress tested/.test(c.say));
+});
+
+test('a build handed over leaves the desk; taken back, it returns', function () {
+  var done = { status: 'completed', completedAt: ago(D) };
+  var c = one({ builds: [buildT(Object.assign({ handedOverAt: ago(H) }, done))] });
+  assert.strictEqual(c.open, false);
+  assert.deepStrictEqual(keys(c), []);
+  assert.strictEqual(c.say, 'Your PC was handed over to you.');
+  assert.strictEqual(one({ builds: [buildT(Object.assign({ handedOverAt: null }, done))] }).reasons[0].key, 'ready');
+});
+test('an answer from the workshop is news until they are told', function () {
+  var q = { key: 'q:1', kind: 'service', ref_id: 'j1', question: 'Is the data safe?', answer: 'Yes, the drive was not touched.', status: 'answered', asked_at: ago(6 * H), answered_at: ago(H) };
+  var before = run({ jobs: [job()], contacts: [contact({ at: ago(3 * H) })], questions: [q] }).cases[0];
+  assert.strictEqual(before.reasons[0].key, 'answered');
+  assert.ok(/not touched/.test(before.reasons[0].text));
+  assert.strictEqual(K.bucketOf(before), 'news');
+  assert.deepStrictEqual(keys(run({ jobs: [job()], contacts: [contact({ at: ago(H / 2) })], questions: [q] }).cases[0]), []);
+  var open = run({ jobs: [job()], contacts: [contact()], questions: [Object.assign({}, q, { answer: null, status: 'open', answered_at: null })] }).cases[0];
+  assert.strictEqual(open.asking, 1);
+  assert.deepStrictEqual(keys(open), []);
+  // another ticket's answer is not this one's
+  assert.deepStrictEqual(keys(run({ jobs: [job()], contacts: [contact()], questions: [Object.assign({}, q, { ref_id: 'other' })] }).cases[0]), []);
 });
 
 // ── RMA ─────────────────────────────────────────────────────────────────────

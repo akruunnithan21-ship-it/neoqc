@@ -1,0 +1,50 @@
+/* Neo Service 1.19 — the History page (history-page.js) and its button. It sits
+   under the ticket pages (a row opens one on top). */
+.hist-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 9px 15px; border-radius: 12px; border: 1px solid var(--nt-hairline); background: var(--nt-surface); color: var(--text-dark); font-family: var(--nt-font); font-size: 0.88rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: border-color 140ms ease, color 140ms ease; }
+.hist-btn:hover { border-color: rgba(var(--primary-pink-rgb), 0.4); color: var(--nt-brand); }
+.hist-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.qc-tabrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.cd-nav .hist-btn { min-height: 50px; border-radius: 16px; padding: 10px 18px; }
+
+.hp-overlay { position: fixed; inset: 32px 0 0 0; z-index: 900; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(10, 10, 15, 0.45); }
+.hp-overlay.open { display: flex; animation: tk-in 160ms cubic-bezier(.16, 1, .3, 1); }
+/* a finished ticket opened from here shows on top */
+body.hp-lock .tk-overlay, body.hp-lock .bs-overlay { z-index: 950; }
+.hp-sheet { width: min(1240px, 100%); height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; background: var(--bg-gradient, var(--bg-color)); border: 1px solid var(--glass-border); box-shadow: var(--nt-e3); color: var(--text-dark); font-family: var(--nt-font); }
+.hp-head { flex: none; display: flex; align-items: center; gap: 20px; padding: 22px 26px 14px; }
+.hp-head-m { min-width: 170px; } .hp-head h2 { margin: 0; font-size: 1.6rem; font-weight: 600; letter-spacing: -0.02em; } .hp-head p { margin: 2px 0 0; min-height: 1.3em; font-size: 0.9rem; color: var(--text-muted); }
+.hp-search { position: relative; flex: 0 1 460px; margin-left: auto; display: flex; align-items: center; }
+.hp-search svg { position: absolute; left: 15px; width: 18px; height: 18px; fill: none; stroke: var(--text-muted); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+.hp-search input[type="search"] { width: 100%; height: 48px; padding: 0 16px 0 43px; border-radius: 15px; border: 1px solid var(--nt-hairline); background: var(--nt-surface); color: var(--text-dark); font: inherit; font-size: 0.97rem; }
+.hp-search input[type="search"]:focus { border-color: var(--primary-pink); box-shadow: 0 0 0 4px var(--nt-focus-halo); }
+.hp-x { flex: none; width: 44px; height: 44px; padding: 0 !important; border-radius: 13px; border: 1px solid var(--nt-hairline); background: var(--nt-surface); color: var(--text-muted); font-size: 1.5rem; line-height: 1; cursor: pointer; } .hp-x:hover { color: var(--text-dark); }
+.hp-filters { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 0 26px 16px; border-bottom: 1px solid var(--nt-hairline); }
+.hp-chips { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 13px; background: var(--nt-sunken); } .hp-chips:empty { display: none; }
+.hp-chip { border: 0; background: none; padding: 7px 13px !important; min-height: 34px; border-radius: 10px; font: inherit; font-size: 0.86rem; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+.hp-chip.on { background: var(--nt-surface); color: var(--text-dark); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1); }
+.hp-select { height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--nt-hairline); background: var(--nt-surface); color: var(--text-dark); font: inherit; font-size: 0.87rem; font-weight: 600; }
+.hp-list { flex: 1 1 auto; overflow-y: auto; padding: 6px 26px 26px; }
+.hp-month { margin: 20px 0 8px; font-size: 1rem; font-weight: 600; color: var(--text-dark); } .hp-month:first-child { margin-top: 14px; }
+.hp-row { width: 100%; display: grid; grid-template-columns: 46px 40px minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 0.8fr) 118px; gap: 16px; align-items: center; text-align: left; padding: 12px 16px !important; margin-bottom: 6px; border-radius: 15px; border: 1px solid var(--glass-border); background: var(--glass-bg); color: var(--text-dark); font: inherit; cursor: pointer; transition: border-color 140ms ease; }
+.hp-row:hover { border-color: rgba(var(--primary-pink-rgb), 0.4); }
+.hp-day { display: grid; justify-items: center; font-size: 0.78rem; color: var(--text-muted); line-height: 1.15; } .hp-day b { font-size: 1.2rem; font-weight: 600; color: var(--text-dark); font-variant-numeric: tabular-nums; }
+.hp-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--nt-sunken); } .hp-ic svg { width: 20px; height: 20px; fill: none; stroke: var(--text-muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.hp-m { display: grid; min-width: 0; } .hp-who { font-size: 0.99rem; font-weight: 600; overflow-wrap: anywhere; } .hp-what { font-size: 0.86rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-res { font-size: 0.88rem; font-weight: 500; line-height: 1.35; } .hp-res.tone-ok { color: var(--nt-success-text); } .hp-res.tone-bad { color: var(--nt-danger-text); } .hp-res.tone-wait { color: var(--nt-warning-text); } .hp-res.tone-off { color: var(--text-muted); }
+.hp-tech { display: grid; font-size: 0.86rem; min-width: 0; overflow-wrap: anywhere; } .hp-tech small { font-size: 0.8rem; color: var(--text-muted); }
+.hp-code { text-align: right; font-size: 0.8rem; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hp-more { padding: 14px 0; text-align: center; } .hp-empty { padding: 70px 24px; text-align: center; color: var(--text-muted); } .hp-empty h3 { margin: 0 0 6px; font-size: 1.06rem; font-weight: 600; color: var(--text-dark); } .hp-empty p { margin: 0 0 14px; }
+.hist-btn:focus-visible, .hp-chip:focus-visible, .hp-row:focus-visible, .hp-x:focus-visible { outline: 2px solid var(--nt-focus); outline-offset: 2px; }
+@media (max-width: 1000px) {
+  .hp-head { flex-wrap: wrap; } .hp-search { order: 3; flex: 1 1 100%; margin-left: 0; } .hp-x { margin-left: auto; }
+  .hp-row { grid-template-columns: 44px minmax(0, 1fr) auto; } .hp-ic, .hp-tech { display: none; } .hp-res { grid-column: 2; grid-row: 2; } .hp-code { grid-column: 3; grid-row: 1; }
+}
+/* Narrower windows: History and New sit on the title line, the filters below. */
+@media (min-width: 761px) and (max-width: 1400px) {
+  #service-screen .navbar, #rma-screen .navbar { flex-wrap: wrap; justify-content: flex-start; gap: 12px; }
+  #sv-toolbar, #rma-toolbar, #rma-toolbar .rma-tb { display: contents; }
+  #service-screen .nav-brand { flex: 1 1 calc(100% - 330px); } #rma-screen .nav-brand { flex: 1 1 calc(100% - 470px); }
+  #sv-toolbar > *, #rma-toolbar .rma-tb > * { order: 3; }
+  #sv-toolbar > .hist-btn, #sv-toolbar > #sv-new, #rma-toolbar .hist-btn, #rma-toolbar .rma-tb-btn { order: 2; }
+  #sv-toolbar > .sv-search, #rma-toolbar .rma-search { flex: 1 1 210px; max-width: none; }
+}

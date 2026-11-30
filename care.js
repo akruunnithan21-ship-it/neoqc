@@ -42,7 +42,6 @@
   function builds() {
     try { return (typeof appState !== 'undefined' && appState && Array.isArray(appState.tickets)) ? appState.tickets : []; } catch (e) { return []; }
   }
-  function db() { try { return (typeof supabaseClient !== 'undefined' && supabaseClient) || null; } catch (e) { return null; } }
 
   // ── state ─────────────────────────────────────────────────────────────────
   var view = 'due', query = '';
@@ -85,7 +84,7 @@
     var bv = window.NeoBuildSummary && window.NeoBuildSummary.view;
     data = K.build({
       M: m, C: C(), now: Date.now(), jobs: jobs, items: items, units: units, intakes: intakes,
-      vendors: d.vendors ? d.vendors() : [], builds: builds(), contacts: d.contacts ? d.contacts() : [],
+      vendors: d.vendors ? d.vendors() : [], builds: builds(), contacts: d.contacts ? d.contacts() : [], questions: d.allQuestions ? d.allQuestions() : [],
       buildView: bv ? function (t) { try { return bv(t); } catch (e) { return null; } } : null,
       rule: logState() === 'off' ? Object.assign({}, K.RULE, { noLog: true }) : K.RULE
     });
@@ -191,7 +190,7 @@
       if (view === 'nodate') return ['muted', c.stageLabel + (c.who ? ', with ' + c.who : '')];
     }
     if (c.due) return [c.noAnswerAt ? 'muted' : c.reasons[0].tone, c.noAnswerAt ? 'No answer ' + K.fmtAgo(now - c.noAnswerAt) + ' ago' : c.reasons[0].text];
-    if (!c.open) return ['muted', 'Closed'];
+    if (!c.open) return ['muted', c.closedWord || 'Closed'];
     return ['muted', c.stageLabel];
   }
   function initials(n) {
@@ -309,6 +308,7 @@
         '<button type="button" class="primary-pink-btn" data-cd="wa" data-k="' + esc(k) + '"' + (c.phoneNorm ? '' : ' disabled title="There is no valid mobile number on this ticket"') + '>' + svg('wa') + 'Send on WhatsApp</button>' +
         '<button type="button" class="secondary-btn" data-cd="log" data-k="' + esc(k) + '"' + (logOff ? ' disabled title="' + (logState() === 'off' ? 'The contact log is not on the server yet' : 'Loading the contact log') + '"' : '') + '>Log a call</button>' +
         (needDate ? '<button type="button" class="secondary-btn" data-cd="date" data-k="' + esc(k) + '">Set a date</button>'
+          : c.kind === 'build' && c.finished && window.NeoCareBits && window.NeoCareBits.canHandOver() ? '<button type="button" class="secondary-btn" data-cd="handed" data-k="' + esc(k) + '">Mark handed over</button>'
           : c.kind === 'service' && c.open && !c.ready && canDate() ? '<button type="button" class="cd-quiet" data-cd="date" data-k="' + esc(k) + '">' + (c.promised != null ? 'Change the date' : 'Set a date') + '</button>' : '') +
       '</div>' : '') + '</div>';
 
@@ -348,14 +348,14 @@
       fact('Sent through', c.via) + fact('Warranty till', c.kind === 'rma' && c.row.warranty_until ? K.fmtDate(K.ms(c.row.warranty_until), now) : '') +
       (c.linkedJob ? fact('Repair ticket', '', '<button type="button" class="cd-link" data-cd="open-job" data-id="' + esc(c.linkedJob) + '">' + esc(c.linkedCode || 'Open') + '</button>') : '') +
       (c.unitCodes.length ? fact('Warranty parts', c.unitCodes.join(', ')) : '') + fact('Came in', K.fmtWhen(c.cameIn, now)) + fact('Full name', K.shortWhat(c) !== c.what ? c.what : '');
-    var qs = st && st.questions ? st.questions : [];
+    var qs = c.questions || [];
     var ask = !c.open ? '' : '<section class="cd-card"><div class="cd-card-h"><h3><label for="ask-' + esc(k) + '">Ask the workshop</label></h3></div>' +
       (qs.length ? '<ul class="cd-qa">' + qs.map(function (x) {
-        return '<li><span class="cd-qa-q">' + esc(x.question) + '</span><span class="cd-qa-a' + (x.answer ? '' : ' wait') + '">' + esc(x.answer || (x.status === 'resolved' ? 'Closed without a reply' : 'No reply yet')) + '</span></li>';
+        return '<li><span class="cd-qa-q">' + esc(x.question) + '</span><span class="cd-qa-a' + (x.answer ? '' : ' wait') + '">' + esc(x.answer || (x.status === 'closed' ? 'Closed without a reply' : 'No reply yet')) + '</span></li>';
       }).join('') + '</ul>' : '') +
       '<div class="cd-ask-r"><input type="text" id="ask-' + esc(k) + '" data-keep maxlength="500" placeholder="' + (c.kind === 'build' ? 'Will it be ready by Friday evening?' : 'Is their data safe?') + '" autocomplete="off">' +
       '<button type="button" class="secondary-btn" data-cd="ask" data-k="' + esc(k) + '">Ask</button></div>' +
-      '<p class="cd-muted">' + (c.kind === 'build' ? 'The build’s technician sees it, and the reply comes back here.' : 'Saved on the ticket for staff only.') + '</p></section>';
+      '<p class="cd-muted">' + (c.kind !== 'build' && D().questionLogState && D().questionLogState() === 'off' ? 'Saved on the ticket for staff only.' : 'It shows on the ticket for the workshop, and the reply comes back to your list.') + '</p></section>';
     var links = '<div class="cd-links"><button type="button" class="cd-quiet" data-cd="open" data-k="' + esc(k) + '">' + (c.kind === 'build' ? 'See the full build' : 'Open the full ticket') + '</button>' +
       (c.code ? '<button type="button" class="cd-quiet" data-cd="link" data-k="' + esc(k) + '">Copy tracking link</button>' : '') + '</div>';
 
@@ -379,7 +379,7 @@
       var tone = !x.open ? 'muted' : x.due ? x.reasons[0].tone : 'green';
       return '<button type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" class="cd-pick' + (on ? ' on' : '') + (x.open ? '' : ' closed') + '" data-cd-work="' + esc(keyOf(x)) + '">' +
         svg(x.kind) + '<span class="cd-pick-m"><span class="cd-pick-k">' + esc(K.kindWord(x)) + '</span><span class="cd-pick-t">' + esc(K.shortWhat(x)) + '</span>' +
-        '<span class="cd-pick-s tone-' + tone + '">' + esc(x.open ? x.ready ? 'Ready' : x.late ? 'Late' : x.stageLabel.split(':')[0] : 'Closed') + '</span></span></button>';
+        '<span class="cd-pick-s tone-' + tone + '">' + esc(x.open ? x.ready ? 'Ready' : x.late ? 'Late' : x.stageLabel.split(':')[0] : x.closedWord || 'Closed') + '</span></span></button>';
     }).join('') + '</div>' ;
     return head + pick + (list.length < 2 ? '<div class="cd-one">' + svg(c.kind) + '<span>' + esc(K.kindWord(c)) + ', ' + esc(K.shortWhat(c)) + '</span></div>' : '') + workHtml(c, now);
   }
@@ -401,7 +401,7 @@
   }
 
   // ── the story of an open case (read when it opens, and when it changes) ───
-  function storySig(c) { return [c.stageKey, c.row.updated_at || c.row.updatedAt || '', (c.contacts || []).length].join('|'); }
+  function storySig(c) { return [c.stageKey, (c.questions || []).length, c.asking, c.row.updated_at || c.row.updatedAt || '', (c.contacts || []).length].join('|'); }
   async function loadStory(c, force) {
     var k = keyOf(c), sig = storySig(c), st = stories[k];
     if (st && !force && st.sig === sig) return;
@@ -417,7 +417,6 @@
         mine.events = await d.rmaEvents(c.id);
       } else {
         mine.events = [];
-        mine.questions = await readQuestions(c.id);
       }
       mine.state = 'ok';
     } catch (e) {
@@ -426,13 +425,6 @@
     }
     if (stories[k] === mine && active()) renderPage();
   }
-  async function readQuestions(id) {
-    var c = db();
-    if (!c) return [];
-    var r = await c.from('ticket_queries').select('*').eq('ticket_id', id).order('created_at', { ascending: true });
-    return r && !r.error && Array.isArray(r.data) ? r.data : [];
-  }
-
   // ── actions ───────────────────────────────────────────────────────────────
   function canDate() { var m = Mods(); return !!(m && m.hasRole && m.hasRole('service', 'desk')); }
   function field(label, inner, hint) {
@@ -559,16 +551,9 @@
     btn.disabled = true;
     try {
       var d = D();
-      if (c.kind === 'service') await d.addNote(c.id, 'Customer question: ' + text, false);
-      else if (c.kind === 'rma') await d.rmaNote(c.id, 'Customer question: ' + text, false);
-      else {
-        var cl = db();
-        if (!cl) throw new Error('NEO_OFFLINE: Not connected to the cloud.');
-        var r = await cl.from('ticket_queries').insert({ ticket_id: c.id, question: text, status: 'open', raised_by: (me() && me().full_name) || null });
-        if (r && r.error) throw r.error;
-      }
+      var how = await d.askQuestion({ kind: c.kind, refId: c.id, text: text });
       if (i) i.value = '';
-      toast(c.kind === 'build' ? 'Sent to the build’s technician.' : 'Saved on the ticket for the workshop.', 'success');
+      toast(how === 'noted' ? 'Saved on the ticket for the workshop.' : 'Sent to the workshop. The reply comes back to your list.', 'success');
       loadStory(c, true);
     } catch (e) { toast('Could not send it: ' + errText(e), 'error'); }
     btn.disabled = false;
@@ -628,6 +613,7 @@
     else if (act === 'copy') copy(c.say, 'Copied what to say.');
     else if (act === 'date') dateDialog(c);
     else if (act === 'ask') ask(c, a);
+    else if (act === 'handed') window.NeoCareBits.handOver(c.row, true);
     else if (act === 'open') openFull(c);
     else if (act === 'retry') loadStory(c, true);
     else if (act === 'link') { var cat = C(); copy(cat && cat.trackLink && (!cat.canTrackByLink || cat.canTrackByLink(c.code)) ? cat.trackLink(c.code) : c.code, 'Tracking link copied.'); }
@@ -700,7 +686,7 @@
       render();
     });
     var d = D();
-    ['jobs', 'items', 'units', 'intakes', 'vendors', 'contacts', 'access'].forEach(function (ev) { try { d.on(ev, schedule); } catch (e) { console.warn('[care] cannot listen for ' + ev); } });
+    ['jobs', 'items', 'units', 'intakes', 'vendors', 'contacts', 'questions', 'access'].forEach(function (ev) { try { d.on(ev, schedule); } catch (e) { console.warn('[care] cannot listen for ' + ev); } });
     window.addEventListener('neo-builds-changed', schedule);
     // Waits age by the clock, not by events.
     setInterval(function () { if (active()) { rebuild(); render(); } }, 60000);

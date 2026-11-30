@@ -895,6 +895,7 @@
           }).join('') +
         '</div>' +
         '<input type="text" id="rma-search" class="sv-search rma-search" placeholder="Code, customer, brand, model, serial, AWB…" autocomplete="off" spellcheck="false" aria-label="Search RMA parts">' +
+        '<button type="button" class="hist-btn" data-history="rma" title="Finished work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 8.800"/><path d="M4.500 4.800v4h4"/><path d="M12 8v4.300l2.800 1.700"/></svg>History</button>' +
         '<button type="button" id="rma-arrive" class="secondary-btn rma-tb-btn">Log courier arrival</button>' +
         '<button type="button" id="rma-new" class="primary-pink-btn rma-tb-btn">+ New RMA</button>' +
       '</div>';
@@ -1105,6 +1106,7 @@
       '<div class="rma-card-stage">' + esc(staffStage(u.stage)) + (risk === 2 ? ' ' + lateTag() : '') + '</div>' +
       lines +
       (chips ? '<div class="rma-card-chips">' + chips + '</div>' : '') +
+      (window.NeoCareBits && u.stage !== 'closed' ? window.NeoCareBits.line('rma', u.id) : '') +
       '<div class="rma-card-foot"><span class="sv-code">' + esc(u.public_code || '') + '</span>' +
         '<span class="rma-handler">' + esc(u.handler_name || 'No handler') + '</span></div>' +
     '</div>';

@@ -202,3 +202,18 @@
   .cd-ev.t-contact .cd-ev-t, .cd-ev.t-note .cd-ev-t { padding-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .cd-view, .cd-row, .cd-pick, .cd-quiet, .cd-search input[type="search"] { transition: none; } }
+
+/* ── 1.19: the customer line on cards, the Customer box on ticket pages ──── */
+.cb { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; margin-top: 7px; font-family: var(--nt-font); } .cb:empty { display: none; }
+.cb-chip { padding: 2px 9px; border-radius: 99px; background: var(--nt-sunken); color: var(--text-dark); font-size: 0.75rem; font-weight: 600; line-height: 1.5; }
+.cb-chip.ask { background: var(--primary-pink); color: #fff; } .cb-chip.due { background: var(--nt-danger-tint); color: var(--nt-danger-text); }
+.cb-told { font-size: 0.76rem; color: var(--text-muted); }
+.cb-said { display: block; margin-top: 3px; font-weight: 400; color: var(--text-muted); white-space: pre-line; } .cb-due { color: var(--nt-danger-text) !important; font-weight: 600; }
+.cb-qs { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.cb-q { padding: 12px 14px; border-radius: 13px; background: var(--nt-sunken); } .cb-q.wait { background: var(--nt-brand-tint); box-shadow: inset 0 0 0 1px rgba(var(--primary-pink-rgb), 0.3); }
+.cb-q-h { font-size: 0.93rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; } .cb-q-m { display: block; font-size: 0.8rem; color: var(--text-muted); }
+.cb-a { margin-top: 7px; font-size: 0.92rem; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.cb-reply { display: grid; gap: 8px; margin-top: 9px; } .cb-reply textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--nt-input-border); background: var(--nt-surface); color: var(--text-dark); font: inherit; font-size: 0.92rem; line-height: 1.45; resize: vertical; }
+.cb-reply button { justify-self: end; min-height: 40px; padding: 9px 18px; border-radius: 12px; font-weight: 600; }
+.sv2-askdate { grid-column: 1 / -1; padding: 13px 15px; border-radius: 13px; background: var(--nt-brand-tint); } .sv2-askdate-l { margin-bottom: 8px; font-weight: 600; font-size: 0.93rem; } .sv2-askdate .sv-hint { margin: 8px 0 0; }
+.sv2-askdate .cd-days input[type="date"] { height: 38px; padding: 6px 10px; border-radius: 11px; border: 1px solid var(--nt-input-border); background: var(--nt-surface); color: var(--text-dark); font: inherit; font-size: 0.86rem; } .sv2-askdate .cd-day { background: var(--nt-surface); border-color: var(--nt-hairline); } .sv2-askdate .cd-day.on { background: var(--primary-pink); border-color: var(--primary-pink); color: #fff; }

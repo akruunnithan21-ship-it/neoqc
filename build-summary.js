@@ -39,10 +39,8 @@
   }
 
   // ── dates ───────────────────────────────────────────────────────────────
-  // Real instants (created, events, completed) show in local time. The
-  // deadline is a wall time stored as UTC (app.js saves the form value + 'Z'
-  // and formatDateShort reads it back with UTC getters), so it is read the
-  // same way here, or it would drift by the time zone.
+  // Every time here is a moment, shown in this PC's time (1.19: the deadline
+  // too; it used to be read as UTC, so 6:00 pm showed as 12:30).
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function ms(v) { if (!v) return null; var t = Date.parse(v); return isNaN(t) ? null : t; }
   function hm(h, m) { return (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' am' : ' pm'); }
@@ -59,7 +57,7 @@
   function fmtDeadline(v) {
     var t = ms(v); if (t == null) return '';
     var d = new Date(t);
-    return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ', ' + hm(d.getUTCHours(), d.getUTCMinutes());
+    return d.getDate() + ' ' + MON[d.getMonth()] + ', ' + hm(d.getHours(), d.getMinutes());
   }
   function fmtDur(sec) {
     var s = Math.max(0, Math.round(Number(sec) || 0));
@@ -130,6 +128,14 @@
     if (!m || typeof m.canOpen !== 'function') return true;
     try { return m.canOpen('staff'); } catch (e) { return true; }
   }
+  // 1.19: a finished build is handed over (QC, or customer success).
+  function handBtn(t) {
+    var B = window.NeoCareBits;
+    if (!B || t.status !== 'completed') return '';
+    if (t.handedOverAt) return B.canUndo() ? '<button type="button" class="secondary-btn" data-bs="unhand">Undo handed over</button>' : '';
+    return B.canHandOver() ? '<button type="button" class="primary-pink-btn bs-hand" data-bs="hand">Mark handed over</button>' : '';
+  }
+  function staffName(email) { var d = window.NeoQcData; var n = ''; try { n = d && d.nameOf ? d.nameOf(email) : ''; } catch (e) { n = ''; } return n || String(email || '').split('@')[0]; }
   function queryCount(id) {
     try { return (typeof ticketQueryCounts !== 'undefined' && ticketQueryCounts && ticketQueryCounts[id]) || 0; } catch (e) { return 0; }
   }
@@ -437,8 +443,9 @@
         (sub ? '<div class="bs-sub">' + sub + '</div>' : '') +
       '</div>' +
       '<div class="bs-head-acts">' +
+        handBtn(t) +
         // 1.18: the Customer desk opens builds to read; only QC may edit them.
-        (!canEdit() ? '<span class="bs-chip">View only</span>' : '<button type="button" class="primary-pink-btn bs-edit" data-bs="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit</button>') +
+        (!canEdit() ? '<span class="bs-chip">View only</span>' : '<button type="button" class="' + (handBtn(t).indexOf('primary-pink-btn') === -1 ? 'primary-pink-btn' : 'secondary-btn') + ' bs-edit" data-bs="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit</button>') +
         '<button type="button" class="bs-x" data-bs="close" aria-label="Close" title="Close (Esc)">&times;</button>' +
       '</div>' +
     '</header>';
@@ -470,7 +477,7 @@
       var fm = fn('formatMissingComponentsHuman');
       flags.push(['amber', 'Waiting on parts', fm ? fm(t.missingComponents) : '']);
     }
-    if (qcount) flags.push(['amber', qcount + ' sales quer' + (qcount === 1 ? 'y' : 'ies') + ' waiting for a reply', 'Reply in Edit']);
+    if (qcount) flags.push(['amber', qcount + ' question' + (qcount === 1 ? '' : 's') + ' waiting for a reply', 'Answer in the Customer box']);
     if (t.status !== 'completed' && isQueued(t)) flags.push(['blue', 'In the build queue', 'Nobody has claimed it yet']);
     else if (t.status !== 'completed' && tech.tone === 'warn') flags.push(['amber', tech.label, '']);
     if (t.specs && t.specs.windowsActivationState === 'Not Activated') flags.push(['amber', 'Windows not activated', '']);
@@ -484,10 +491,12 @@
       ['Booked', fmtWhen(t.createdAt)],
       ['Sales', b.salesExec || ''],
       ['Priority', imp ? IMPORTANCE[imp] || imp : ''],
-      ['Finished', t.status === 'completed' ? fmtWhen(t.completedAt) : '']
+      ['Finished', t.status === 'completed' ? fmtWhen(t.completedAt) : ''],
+      ['Handed over', t.status === 'completed' ? (t.handedOverAt ? fmtWhen(t.handedOverAt) + (t.handedOverBy ? ' by ' + staffName(t.handedOverBy) : '') : 'Not yet') : '']
     ]);
     var rail =
       section('Status', status, 'bs-card') +
+      (window.NeoCareBits ? section('Customer', window.NeoCareBits.box('build', t.id), 'bs-card') : '') +
       section('Flags', flagsHtml(flags), 'bs-card bs-card-flags', flags.length ? '<span class="bs-sec-n">' + flags.length + '</span>' : '') +
       section('Activity', activityHtml(t), 'bs-card bs-card-tl');
 
@@ -525,6 +534,7 @@
     // The board re-renders whenever a ticket changes (save, realtime, sync):
     // repaint the open page from the same data.
     // (A timer, not requestAnimationFrame: that pauses while the window is hidden.)
+    window.addEventListener('neo-builds-changed', function () { if (isOpen() && !document.querySelector('#bs-page [data-cb-text]:focus')) paint(false); });
     var grid = document.getElementById('tickets-grid');
     if (grid && typeof MutationObserver === 'function') {
       new MutationObserver(function () {
@@ -580,6 +590,11 @@
     if (!a) return;
     var act = a.getAttribute('data-bs');
     if (act === 'close') { close(); return; }
+    if (act === 'hand' || act === 'unhand') {
+      var bt = curId ? findTicket(curId) : null;
+      if (bt && window.NeoCareBits) window.NeoCareBits.handOver(bt, act === 'hand');
+      return;
+    }
     if (act === 'edit') {
       if (!canEdit()) return;
       var id = curId;

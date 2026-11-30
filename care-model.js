@@ -66,19 +66,11 @@
   function sameDay(a, b) { return new Date(a).toDateString() === new Date(b).toDateString(); }
 
   // A promise is a DAY: it is kept until that day is over, and lateness is
-  // counted in calendar days. (A build's deadline is a wall time saved as if it
-  // were UTC, so its day is the UTC day: app.js shows it the same way. Its hour
-  // is not reliable, which is one more reason to speak only of the day.)
+  // counted in calendar days.
   function dayEnd(t) {
     if (t == null) return null;
     var d = new Date(t);
     return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59).getTime();
-  }
-  function buildDayEnd(v) {
-    var t = ms(v);
-    if (t == null) return null;
-    var d = new Date(t);
-    return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59).getTime();
   }
   function daysOver(promised, now) {
     var a = new Date(promised), b = new Date(now);
@@ -342,6 +334,7 @@
   // → Stress test → Done); the caller passes its view so there is one rule.
   var BUILD_STEPS = ['Booked', 'Parts', 'Assembly', 'QC checks', 'Stress test', 'Done'];
   function sayBuild(t, cur) {
+    if (t.status === 'completed' && t.handedOverAt) return 'Your PC was handed over to you.';
     if (t.status === 'completed') return 'Your PC has passed every check and is ready.';
     if (t.status === 'awaiting') return 'We are waiting for some parts of your PC to arrive.';
     if (t.status === 'building') return 'Your PC is being assembled.';
@@ -358,7 +351,8 @@
     var doneAt = ms(t.completedAt);
     // A finish time in the future is a wrong clock or a typed date: never later than now.
     if (doneAt != null && doneAt > now) doneAt = now;
-    var deskOpen = !done || (doneAt != null && now - doneAt < RULE.doneBuildDays * DAY);
+    var handed = done ? ms(t.handedOverAt) : null;
+    var deskOpen = !handed && (!done || (doneAt != null && now - doneAt < RULE.doneBuildDays * DAY));
     var step = Math.min(cur, labels.length - 1);
     var reached = buildTimes(t, doneAt);
     var sp = t.specs || {};
@@ -368,7 +362,7 @@
       customer: trim(t.customerName), phone: trim(t.customerPhone),
       what: 'New PC' + (sp.cpu || sp.gpu ? ' · ' + [sp.cpu, sp.gpu].filter(Boolean).join(', ') : ''),
       typeLabel: '', asked: '',
-      open: deskOpen, finished: done,
+      open: deskOpen, finished: done, handedOver: handed,
       stageKey: String(cur), stageLabel: labels[step],
       quiet: false, atStart: cur === 0,
       steps: labels.map(function (l, i) {
@@ -382,9 +376,10 @@
       who: trim(t.technician), whoEmpty: 'No technician yet',
       cameIn: ms(t.createdAt),
       since: done ? doneAt : buildStepSince(t, cur) || ms(t.updatedAt) || ms(t.createdAt),
-      promised: done ? null : buildDayEnd(t.deadline), promiseKind: 'promised',
+      promised: done ? null : dayEnd(ms(t.deadline)), promiseKind: 'promised',
       visit: null,
       ready: done, answer: '', urgent: false, unitCodes: [],
+      closedWord: handed ? 'Handed over' : 'Finished',
       search: [sp.cpu, sp.gpu, sp.motherboard, sp.mobo, sp.case].concat(serials.map(function (x) { return typeof x === 'string' ? x : ''; })).filter(Boolean).join(' ')
     };
   }
@@ -419,7 +414,8 @@
   // reasons: [{ key, rank, tone: 'red'|'amber'|'pink'|'blue', text }], loudest first.
   // linked: contacts about the service ticket an RMA part belongs to. A call
   // about the ticket counts as news about its part, so nobody is rung twice.
-  function applyContacts(c, list, now, rule, linked) {
+  // questions: asked for this customer (NeoQcData.questionsOf), any order.
+  function applyContacts(c, list, now, rule, linked, questions) {
     rule = rule || RULE;
     var last = list[0] || null;
     var told = null;
@@ -452,7 +448,17 @@
     var out = [];
     var add = function (key, rank, tone, text) { out.push({ key: key, rank: rank, tone: tone, text: text }); };
 
+    // An answer that came back after they were last told is news for them.
+    c.questions = (questions || []).slice().sort(function (a, b) { return (ms(b.asked_at) || 0) - (ms(a.asked_at) || 0); });
+    c.asking = c.questions.filter(function (q) { return q.status === 'open' && !q.answer; }).length;
+    var ans = null;
+    c.questions.forEach(function (q) {
+      var at = q.answer ? ms(q.answered_at) || ms(q.asked_at) : null;
+      if (at != null && now - at < 14 * DAY && (toldAt == null || at > toldAt) && (!ans || at > ans.at)) ans = { at: at, text: trim(q.answer) };
+    });
+    c.answered = ans;
     if (c.open) {
+      if (ans) add('answered', 85, 'pink', 'The workshop answered: “' + (ans.text.length > 90 ? ans.text.slice(0, 88).trim() + '…' : ans.text) + '”');
       var toldThis = viaCurrent || (!!told && told.stage_key === c.stageKey);
       if (c.ready && !toldThis) add('ready', 100, 'red', rule.noLog ? (c.kind === 'build' ? 'PC finished' : 'Ready for the customer') : c.kind === 'build' ? 'PC finished, customer not told yet' : 'Ready, customer not told yet');
       else if (c.ready && overQuiet && !waitAgreed) add('ready_wait', 60, 'amber', 'Ready for ' + fmtAgo(now - (c.since || now)) + ', not collected');
@@ -504,8 +510,10 @@
     var ctx = { M: M, now: now, units: input.units || [], vendorsById: byId(input.vendors), intakesById: byId(input.intakes),
                 jobsById: byId(input.jobs), itemsByJob: itemsByJob, buildView: input.buildView };
     var contacts = indexContacts(input.contacts);
+    var questions = {};
+    (input.questions || []).forEach(function (q) { if (q) { var qk = refKey(q.kind, q.ref_id); (questions[qk] = questions[qk] || []).push(q); } });
     var cases = [];
-    var push = function (c) { if (c) cases.push(applyContacts(c, contacts[refKey(c.kind, c.id)] || [], now, input.rule, c.linkedJob ? contacts[refKey('service', c.linkedJob)] : null)); };
+    var push = function (c) { if (c) cases.push(applyContacts(c, contacts[refKey(c.kind, c.id)] || [], now, input.rule, c.linkedJob ? contacts[refKey('service', c.linkedJob)] : null, questions[refKey(c.kind, c.id)])); };
     (input.jobs || []).forEach(function (j) { if (j && M) { try { push(serviceCase(j, ctx)); } catch (e) { warn('ticket', j && j.public_code, e); } } });
     (input.units || []).forEach(function (u) { if (u && M) { try { push(rmaCase(u, ctx)); } catch (e) { warn('part', u && u.public_code, e); } } });
     (input.builds || []).forEach(function (t) { if (t && t.id) { try { push(buildCase(t, ctx)); } catch (e) { warn('build', t.id, e); } } });
@@ -572,7 +580,7 @@
   var BUCKETS = [
     ['first', 'Do these first'], ['answer', 'Get an answer'], ['news', 'Share what’s new'], ['checkin', 'Check in'], ['later', 'Tried, try again later']
   ];
-  var BUCKET_OF = { follow_up: 'first', ready: 'first', late: 'first', answer: 'answer', moved: 'news', never: 'news', reached: 'news', ready_wait: 'checkin', quiet: 'checkin' };
+  var BUCKET_OF = { follow_up: 'first', ready: 'first', late: 'first', answer: 'answer', answered: 'news', moved: 'news', never: 'news', reached: 'news', ready_wait: 'checkin', quiet: 'checkin' };
   function bucketOf(c) {
     if (!c || !c.due) return '';
     return c.noAnswerAt != null ? 'later' : BUCKET_OF[c.reasons[0].key] || 'checkin';
@@ -640,7 +648,7 @@
       log.forEach(function (e) {
         var at = e && ms(e.timestamp);
         if (at == null) return;
-        var same = /^Deadline changed: (.+?) → (.+?) UTC$/.exec(trim(e.event));
+        var same = /^Deadline changed: (.+?) → (.+?)(?: UTC)?$/.exec(trim(e.event));
         if (same && same[1] === same[2]) return;       // the same date written two ways
         out.push({ at: at, type: 'step', title: '', text: trim(e.event), who: trim(e.user), seen: false });
       });
@@ -748,7 +756,7 @@
     BUCKETS: BUCKETS, bucketOf: bucketOf, kindWord: kindWord, shortWhat: shortWhat,
     build: build, filter: filter, applyContacts: applyContacts, indexContacts: indexContacts, refKey: refKey,
     feed: feed, stepTimes: stepTimes, sinceTold: sinceTold, isTold: isTold, whenLine: whenLine, message: message,
-    dayEnd: dayEnd, buildDayEnd: buildDayEnd, daysOver: daysOver, spoken: spoken, fmtDate: fmtDate, fmtTime: fmtTime, fmtWhen: fmtWhen, fmtAgo: fmtAgo, ms: ms
+    dayEnd: dayEnd, daysOver: daysOver, spoken: spoken, fmtDate: fmtDate, fmtTime: fmtTime, fmtWhen: fmtWhen, fmtAgo: fmtAgo, ms: ms
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') global.NeoCareModel = api;

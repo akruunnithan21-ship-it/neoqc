@@ -59,7 +59,7 @@
       node -e "const c=require('crypto'),h=require('fs').readFileSync('dev/ops-harness.html','utf8').replace(/\r\n/g,'\n');for(const m of h.matchAll(/<(script)>([\s\S]*?)<\/\1>/g))console.log('sha256-'+c.createHash('sha256').update(m[2]).digest('base64'))"
     This folder is excluded from the packaged app (electron-builder.json).
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RuQYH7Fc5Hn0bpo9T1P2YXNsF/yXEnlZGspdFjUX9zE=' 'sha256-IUurobpshM/pgef6WT57LLtbU64c3SNXYpGZMwtVKA0=' 'sha256-dq0exguy01He/N01F1iZtBWx41me2PbehxhvJJ+ggbg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https: wss: data: blob:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RuQYH7Fc5Hn0bpo9T1P2YXNsF/yXEnlZGspdFjUX9zE=' 'sha256-tTFCE9uW+iZnoImGOf2H2AklU70Af2Qhujidy0UkxcQ=' 'sha256-fEomuVEujDEU2D0yrD8PIaE+X3WFTgm8dx6q79W3IuA='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https: wss: data: blob:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="icon" href="data:,">
   <title>Ops harness — Overview, Service and RMA (demo data)</title>
   <!-- Same sheets, same order as index.html. -->
@@ -82,6 +82,8 @@
   <link rel="stylesheet" href="../qc-bench.css">
   <link rel="stylesheet" href="../build-summary.css">
   <link rel="stylesheet" href="../care.css">
+  <link rel="stylesheet" href="../account-menu.css">
+  <link rel="stylesheet" href="../history-page.css">
   <style>
     /* Harness chrome only. The bar sits where the app's titlebar sits (32 px),
        so the rail and every screen are offset exactly as in the app. */
@@ -156,6 +158,7 @@
       <button type="button" class="hx-btn" data-hx="service">Service</button>
       <button type="button" class="hx-btn" data-hx="rma">RMA</button>
       <button type="button" class="hx-btn" data-hx="neohr">NeoHR</button>
+      <button type="button" id="titlebar-user" class="titlebar-user" title="Your account" aria-haspopup="menu" aria-expanded="false"><span class="tbu-avatar">A</span><span class="tbu-name">Account</span><svg class="tbu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></button>
       <button type="button" class="hx-btn" data-hx="theme" title="Switch light / dark">Light / dark</button>
       <!-- The app's Jidoka orb (index.html), copied so jidoka.css can be seen here. -->
       <div id="jidoka" class="jdk" style="margin-left:6px;">
@@ -192,6 +195,7 @@
         <input type="search" id="cd-q" placeholder="Who is calling? Name, phone, code or serial" autocomplete="off" spellcheck="false" aria-label="Find a customer by name, phone, code or serial">
         <kbd aria-hidden="true">/</kbd>
       </div>
+      <button type="button" class="hist-btn" data-history="all"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 8.800"/><path d="M4.500 4.800v4h4"/><path d="M12 8v4.300l2.800 1.700"/></svg>History</button>
     </header>
     <main class="dashboard-container cd-wrap">
       <div id="cd-root"></div>
@@ -213,6 +217,7 @@
           <option value="service">Service only</option>
           <option value="all">Including finished</option>
         </select>
+        <button type="button" class="hist-btn" data-history="all"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 8.800"/><path d="M4.500 4.800v4h4"/><path d="M12 8v4.300l2.800 1.700"/></svg>History</button>
       </div>
     </header>
     <main class="dashboard-container ov2">
@@ -345,10 +350,10 @@
     <header class="glass-slab navbar"><div class="nav-brand"><span class="nav-title">NEO TOKYO // QC</span></div></header>
     <main class="dashboard-container">
       <!-- 1.16 QC (was Builds): new builds and QC after a service (qc-service.js). -->
-      <nav class="qc-tabs" role="tablist" aria-label="QC">
+      <div class="qc-tabrow"><nav class="qc-tabs" role="tablist" aria-label="QC">
         <button type="button" class="qc-tab active" role="tab" aria-selected="true" data-qc-tab="builds">New builds</button>
         <button type="button" class="qc-tab" role="tab" aria-selected="false" data-qc-tab="service">After service <span class="qc-tab-n" id="qc-service-n"></span></button>
-      </nav>
+      </nav><button type="button" class="hist-btn" data-history="build"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 8.800"/><path d="M4.500 4.800v4h4"/><path d="M12 8v4.300l2.800 1.700"/></svg>History</button></div>
       <section id="qc-service-root" class="qc-svc" aria-label="QC after a service"></section>
       <div class="hx-placeholder">
         <h2>New builds are not part of this harness</h2>
@@ -736,6 +741,26 @@ function switchScreen(mode) {
     D.contacts = function () { return list.slice(); };
     D.contactsOf = function (kind, id) { return list.filter(function (c) { return c.kind === kind && c.ref_id === String(id); }).sort(function (a, b) { return Date.parse(b.at) - Date.parse(a.at); }); };
     D.contactLogState = function () { return off ? 'off' : 'on'; };
+    // Customer questions (1.19), in memory too: the real ones are server v2.16.
+    var qs = [], qn = 0, subs = [];
+    var ask = function (kind, ref, q, hoursAgo, answer, ansHoursAgo) {
+      qs.push({ key: 'q:' + (++qn), kind: kind, ref_id: ref, question: q, answer: answer || null, status: answer ? 'answered' : 'open', asked_at: new Date(Date.now() - hoursAgo * 3600000).toISOString(),
+        asked_by: 'Ancy Baby', answered_at: answer ? new Date(Date.now() - ansHoursAgo * 3600000).toISOString() : null, answered_by: answer ? 'Adhil M' : '' });
+    };
+    ask('service', 'demo_s_arjun', 'Is the data on the SSD safe?', 5);
+    ask('service', 'demo_s_kiran', 'Can it be ready before Friday evening?', 30, 'Yes, testing finishes tomorrow morning.', 2);
+    ask('rma', 'demo_rc_rtx4070ti', 'Will the replacement be the same model?', 3);
+    ask('build', 't_hxdemo01', 'Can we add a second SSD before it ships?', 4);
+    var on = D.on;
+    D.on = function (ev, fn) { if (ev === 'questions') subs.push(fn); return on.call(D, ev, fn); };
+    var ping = function () { subs.forEach(function (f) { try { f(); } catch (e) { console.error(e); } }); window.dispatchEvent(new CustomEvent('neo-builds-changed')); };
+    D.allQuestions = function () { return qs.slice(); };
+    D.questionsOf = function (kind, id) { return qs.filter(function (q) { return q.kind === kind && q.ref_id === String(id); }).sort(function (a, b) { return Date.parse(b.asked_at) - Date.parse(a.asked_at); }); };
+    D.openQuestions = function () { var o = {}; qs.forEach(function (q) { if (!q.answer) o[q.kind] = (o[q.kind] || 0) + 1; }); return o; };
+    D.questionLogState = function () { return 'on'; };
+    D.askQuestion = function (o) { ask(o.kind, String(o.refId), o.text, 0); ping(); return Promise.resolve('asked'); };
+    D.answerQuestion = function (key, text) { qs.forEach(function (q) { if (q.key === key) { q.answer = text; q.status = 'answered'; q.answered_at = new Date().toISOString(); q.answered_by = currentProfile.full_name; } }); ping(); return Promise.resolve(); };
+    D.setHandedOver = function (id, yes) { appState.tickets.forEach(function (t) { if (t.id === id) { t.handedOverAt = yes ? new Date().toISOString() : null; t.handedOverBy = yes ? currentProfile.email : null; } }); ping(); return Promise.resolve({}); };
     D.logContact = function (o) {
       var row = { id: ++n, kind: o.kind, ref_id: String(o.refId), at: new Date().toISOString(), channel: o.channel, outcome: o.outcome, stage_key: o.stageKey || '',
         stage_label: o.stageLabel || '', body: o.body || null, next_update_at: o.nextUpdateAt || null, by_email: currentProfile.email, by_name: currentProfile.full_name };
@@ -1272,6 +1297,9 @@ function switchScreen(mode) {
   <script src="../build-summary.js"></script>
   <script src="../care-model.js"></script>
   <script src="../care.js"></script>
+  <script src="../care-bits.js"></script>
+  <script src="../account-menu.js"></script>
+  <script src="../history-page.js"></script>
   <script src="../shell.js"></script>
   <script>
 // Harness boot: the role switcher, the dock, then the first screen.
@@ -1401,6 +1429,7 @@ function switchScreen(mode) {
     else routeByTier();
   }
   roleSel.addEventListener('change', function () { switchRole(roleSel.value); });
+  document.getElementById('titlebar-user').addEventListener('click', function (e) { window.NeoAccount.toggle(e.currentTarget); });
 
   if (hxStore('neo_hx_theme') === 'dark') { document.body.classList.add('dark-mode'); document.body.classList.remove('light-mode'); }
   if (hxStore('neo_hx_dock') === '0') ACTIONS.dock(dock.querySelector('[data-hx="dock"]'));

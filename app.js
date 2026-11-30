@@ -2457,7 +2457,7 @@ window.addEventListener('neo-modules-changed', () => {
   } catch (e) {}
 });
 
-// The titlebar chip: avatar + name + tier + one-click sign-out. Shown on every
+// The titlebar chip: avatar + name; opens the account menu. Shown on every
 // screen once signed in; hidden on the login screen itself.
 function renderUserChip() {
   const chip = document.getElementById('titlebar-user');
@@ -2483,7 +2483,18 @@ function renderUserChip() {
   }
 }
 
+// Sign-out closes whatever is open without saving it (closeSessionOverlays),
+// so when something is open, this is the one place that says so.
+async function confirmSignOut() {
+  const open = sessionOverlayOpen();
+  const msg = open
+    ? 'Sign out of Neo Service? The open ticket or form will be closed, and anything not saved in it will be lost.'
+    : 'Sign out of Neo Service?';
+  if (await showConfirm(msg, { title: 'Sign out', okText: 'Sign out', danger: open })) neoLogout();
+}
+
 async function neoLogout() {
+  if (window.NeoAccount) window.NeoAccount.close();
   // First, not after signOut(): that can take seconds on a slow line, and an
   // open ticket (or a webcam) must not wait for it.
   closeSessionOverlays();
@@ -2666,14 +2677,10 @@ function setupAuthListeners() {
     });
   }
   const chip = document.getElementById('titlebar-user');
-  if (chip) chip.addEventListener('click', async () => {
-    // Sign-out closes whatever is open without saving it (closeSessionOverlays),
-    // so when something is open, this is the one place that says so.
-    const open = sessionOverlayOpen();
-    const msg = open
-      ? 'Sign out of Neo Service? The open ticket or form will be closed, and anything not saved in it will be lost.'
-      : 'Sign out of Neo Service?';
-    if (await showConfirm(msg, { title: 'Sign out', okText: 'Sign out', danger: open })) neoLogout();
+  // 1.19: the pill opens the account menu (account-menu.js), with Sign out in it.
+  if (chip) chip.addEventListener('click', () => {
+    if (window.NeoAccount) window.NeoAccount.toggle(chip);
+    else confirmSignOut();
   });
   const tierLogout = document.getElementById('btn-tier-logout');
   if (tierLogout) tierLogout.addEventListener('click', neoLogout);
@@ -2884,8 +2891,13 @@ function formatDateShort(dateStr) {
   if (!dateStr) return '';
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return '';
-  // Use UTC to prevent timezone shifting across different machines
-  return `${d.getUTCDate()}/${d.getUTCMonth()+1} ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  // 1.19: a deadline is a moment in time, shown in this PC's time like every
+  // other time in the app and on the customer's page. It used to be shown and
+  // saved as if UTC, so the default 6:00 pm read 12:30.
+  const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear();
+  const h = d.getHours();
+  return `${d.getDate()} ${mon}${year}, ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 }
 
 // Render Dashboard Grid & Completed List
@@ -3030,7 +3042,8 @@ function renderDashboard() {
         <div class="qb-specs" title="${escapeHtmlLite(specLine)}">${escapeHtmlLite(specLine || 'Specs not set')}</div>
         ${damaged ? `<div class="qb-note bad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.3"/></svg><span>DOA / damaged parts (${damagedCount})</span></div>` : ''}
         ${isAwaitingParts ? `<div class="qb-note warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9Z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg><span><strong>Awaiting:</strong> ${escapeHtmlLite(formatMissingComponentsHuman(t.missingComponents))}</span></div>` : ''}
-        ${queries ? `<button type="button" class="qb-note query qb-query"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10H9l-5 4v-14Z"/></svg><span>${queries} sales quer${queries > 1 ? 'ies' : 'y'} awaiting reply</span><b>Reply ›</b></button>` : ''}
+        ${queries ? `<button type="button" class="qb-note query qb-query"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10H9l-5 4v-14Z"/></svg><span>${queries} question${queries > 1 ? 's' : ''} waiting for a reply</span><b>Reply ›</b></button>` : ''}
+        ${window.NeoCareBits ? window.NeoCareBits.line('build', t.id) : ''}
         <div class="qb-bars">${qbBar('Assembly', buildPct)}${qbBar('QC', qcPct)}${qbBar('Stress', stressPct)}
         </div>
         <div class="qb-card-foot">
@@ -3422,7 +3435,7 @@ function openTicketModal(ticketId = null) {
       setCustomerPhoneField(ticket.customerPhone || '', false);
       document.getElementById('form-deadline').value = formatDateTimeLocal(ticket.deadline);
       document.getElementById('form-deadline').disabled = true;
-      document.getElementById('btn-change-deadline').style.display = 'block';
+      document.getElementById('btn-change-deadline').style.display = hasQcRole('lead') ? 'block' : 'none';
       document.getElementById('form-ticket-type').value = ticket.type;
 
       // v2.0.0 — load saved sales-exec owner + build priority (keep the saved
@@ -4754,14 +4767,15 @@ async function handleTicketFormSubmit(e) {
   const ticketType = document.getElementById('form-ticket-type').value;
   const customerName = document.getElementById('form-customer-name').value;
   const deadlineVal = document.getElementById('form-deadline').value;
-  // Ensure deadline is saved as a clean UTC ISO string - append Z if not present
+  // The field is this PC's time; it is saved as the moment it means.
   let deadline;
-  if (deadlineVal) {
-    const rawDate = new Date(deadlineVal + (deadlineVal.endsWith('Z') ? '' : ':00.000Z'));
-    deadline = isNaN(rawDate.getTime()) ? new Date(deadlineVal).toISOString() : rawDate.toISOString();
-  } else {
-    deadline = new Date().toISOString();
-  }
+  const rawDeadline = deadlineVal ? new Date(deadlineVal) : null;
+  if (rawDeadline && !isNaN(rawDeadline.getTime())) deadline = rawDeadline.toISOString();
+  else deadline = new Date().toISOString();
+  // An existing build's deadline is changed by QC leads only. The field holds
+  // minutes, so an untouched one must not cut the seconds off the saved value.
+  const beforeEdit = editingTicketId ? appState.tickets.find(t => t.id === editingTicketId) : null;
+  if (beforeEdit && beforeEdit.deadline && (!hasQcRole('lead') || formatDateTimeLocal(beforeEdit.deadline) === deadlineVal)) deadline = beforeEdit.deadline;
   // v1.11 — who builds it is SERVER-OWNED (the work queue). Saving the form
   // never changes it: technician and the queue/offer fields are carried from
   // the ticket as it stands (refreshed from the server), and a new build has
@@ -5075,7 +5089,8 @@ async function handleTicketFormSubmit(e) {
   }
 
   // === EVENT LOG ENTRIES ===
-  const techName = appState.settings.shopName || 'Admin';
+  // 1.19: the history names the person, not the shop.
+  const techName = (currentProfile && currentProfile.full_name) || appState.settings.shopName || 'Admin';
   if (!editingTicketId) {
     // New ticket creation
     addEventLog(updatedTicket, `Ticket created for ${customerName} (${ticketType === 'build' ? 'New PC Build' : 'Service Repair'})`, techName);
@@ -5094,7 +5109,7 @@ async function handleTicketFormSubmit(e) {
       if (tsMs(existingTicket.deadline) !== tsMs(updatedTicket.deadline)) {
         const oldDate = formatDateShort(existingTicket.deadline);
         const newDate = formatDateShort(updatedTicket.deadline);
-        addEventLog(updatedTicket, `Deadline changed: ${oldDate} → ${newDate} UTC`, techName);
+        addEventLog(updatedTicket, `Deadline changed: ${oldDate} → ${newDate}`, techName);
       }
       if (!existingTicket.missingComponentsToggle && updatedTicket.missingComponentsToggle && updatedTicket.missingComponents) {
         addEventLog(updatedTicket, `Awaiting parts: "${formatMissingComponentsHuman(updatedTicket.missingComponents)}"`, techName);
@@ -6839,17 +6854,17 @@ function setupEventListeners() {
     });
   }
 
-  // Password-protected ticket deadline unlock
+  // 1.19: QC leads change a deadline (owner, 30 Nov 2026). It used to ask for
+  // a password in window.prompt(), which Electron does not have, so it never
+  // worked. The change is written in the build's history with who made it.
   const btnChangeDeadline = document.getElementById('btn-change-deadline');
   if (btnChangeDeadline) {
     btnChangeDeadline.addEventListener('click', () => {
-      const pw = prompt("Enter administrator password to edit deadline:");
-      if (pw === 'neoadmin') {
-        document.getElementById('form-deadline').disabled = false;
-        showToast("Deadline unlocked. You can now modify the target date.", 'success');
-      } else {
-        showToast("Incorrect password. Deadline locked.", 'error');
-      }
+      if (!hasQcRole('lead')) { showToast('Only a QC lead can change a deadline.', 'warning'); return; }
+      const f = document.getElementById('form-deadline');
+      f.disabled = false;
+      f.focus();
+      try { f.showPicker(); } catch (e) { /* typing works too */ }
     });
   }
 
@@ -7907,6 +7922,9 @@ function mapDbRowToTicket(dbRow) {
     serials: dbRow.serials,
     specs: dbRow.specs,
     specPrices: specs.__prices || null,
+    // 1.19: when the customer collected it (server columns; the upsert never sends them).
+    handedOverAt: dbRow.handed_over_at || null,
+    handedOverBy: dbRow.handed_over_by || null,
     detectedSpecs: dbRow.detectedSpecs || specs.__detected || null,
     customerSupplied: specs.__customerSupplied || [],
     damagedComponents: dbRow.damagedComponents || specs.__damaged || null,
@@ -9167,8 +9185,8 @@ function formatDateTimeLocal(isoString) {
     const d = new Date(isoString);
     if (isNaN(d.getTime())) return '';
     const pad = (n) => String(n).padStart(2, '0');
-    // Use UTC methods to avoid local timezone offset shifting the date when displayed
-    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+    // The field shows and takes this PC's time (see formatDateShort).
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   } catch (e) {
     return '';
   }
@@ -9213,8 +9231,7 @@ function renderEventLog(ticket) {
   // Render in reverse chronological order (newest first)
   const sorted = [...events].reverse();
   container.innerHTML = sorted.map((entry, i) => {
-    const d = new Date(entry.timestamp);
-    const timeStr = `${d.getUTCDate()}/${d.getUTCMonth()+1} ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`;
+    const timeStr = formatDateShort(entry.timestamp);
     const isRecent = i === 0;
     return `
       <div class="event-log-item${isRecent ? ' event-log-recent' : ''}">
@@ -9223,7 +9240,7 @@ function renderEventLog(ticket) {
           <div class="event-log-event">${escapeHtmlLite(entry.event)}</div>
           <div class="event-log-meta">
             <span class="event-log-user">${escapeHtmlLite(entry.user || 'System')}</span>
-            <span class="event-log-time">${timeStr} UTC</span>
+            <span class="event-log-time">${timeStr}</span>
           </div>
         </div>
       </div>
@@ -9557,7 +9574,7 @@ async function submitTechAnswer(id) {
   try {
     const { error } = await supabaseClient
       .from('ticket_queries')
-      .update({ answer, status: 'answered' })
+      .update({ answer, status: 'answered', answered_by: (currentProfile && currentProfile.full_name) || null, answered_at: new Date().toISOString() })
       .eq('id', id);
     if (error) throw error;
     if (editingTicketId) loadTicketQueries(editingTicketId);

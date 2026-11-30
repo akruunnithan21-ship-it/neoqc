@@ -951,6 +951,7 @@
       '</div>' +
       '<label class="sv-mine" title="Only tickets assigned to you"><input type="checkbox" id="sv-mine"> Mine only</label>' +
       '<input type="search" id="sv-search" class="sv-search" placeholder="Search name, phone, code or serial" autocomplete="off" spellcheck="false" aria-label="Search tickets">' +
+      '<button type="button" class="hist-btn" data-history="service" title="Finished work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 8.800"/><path d="M4.500 4.800v4h4"/><path d="M12 8v4.300l2.800 1.700"/></svg>History</button>' +
       '<button type="button" id="sv-new" class="primary-pink-btn">+ New ticket</button>';
   }
   function syncToolbar() {
@@ -1506,6 +1507,7 @@
         (sub ? '<span class="sv2-sb-sub">' + esc(sub) + '</span>' : '') + '</div>' +
       '<div class="sv2-sb-meta">' + tech + '</div>' +
       (when.length ? '<div class="sv2-sb-meta sv2-sb-when">' + when.join('<span class="sv2-sb-sep" aria-hidden="true">·</span>') + '</div>' : '') +
+      (window.NeoCareBits && job.stage !== 'closed' ? window.NeoCareBits.line('service', job.id) : '') +
       '<div class="sv2-sb-foot"><span class="sv2-sb-code">' + esc(job.public_code || '') + '</span>' +
         (tags ? '<span class="sv2-sb-tags">' + tags + '</span>' : '') + '</div>' +
     '</div>';
@@ -2604,10 +2606,10 @@
     if (!open) { toast(stageLabel(to) + ' isn’t open from here. Use “Another move…”.', 'warning'); showMoveBox(); return; }
     sel.value = to;
     sel.dispatchEvent(new Event('change', { bubbles: true }));
-    if (ask) {
+    if (ask || needsDate(jobById(jobId), to)) {
       await showMoveBox();
       var ex = byId('sv-m-extra');
-      var first = ex && ex.querySelector('select, input, textarea');
+      var first = ex && ex.querySelector('select, input:not([type="hidden"]), textarea, button');
       if (first) first.focus();
       setStatus('sv-m-status', 'Fill this in, then press Move.', '');
       return;
@@ -3244,6 +3246,32 @@
     var p = visitPrefill(job);
     return { start: p.start, end: p.end };
   }
+  // 1.19 (owner, 30 Nov 2026): once the fault is known, moving a shop ticket on
+  // asks for the date the customer is promised, or an honest "can't say yet"
+  // (which asks again at the next step). Waiting on a quote is the customer's
+  // turn, so it is not asked for there.
+  var ASK_DATE_AT = { approved: 1, parts_to_order: 1, parts_on_order: 1, in_service: 1, verifying: 1 };
+  function needsDate(job, to) { return !!job && typeOf(job) === 'in_store' && !job.promised_at && ASK_DATE_AT[to] === 1; }
+  function dayAfter(n) { var d = new Date(midnight(n)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function askDateHtml() {
+    return '<div class="sv2-askdate" id="sv-m-askdate"><div class="sv2-askdate-l">When do we promise it for?</div><div class="cd-days">' +
+      [[1, 'Tomorrow'], [2, 'In 2 days'], [4, 'In 4 days'], [7, 'In a week']].map(function (x) { return '<button type="button" class="cd-day" data-askday="' + dayAfter(x[0]) + '">' + x[1] + '</button>'; }).join('') +
+      '<input type="date" id="sv-m-promised" min="' + dayAfter(0) + '" aria-label="Another day"><button type="button" class="cd-day" data-askday="none">Can’t say yet</button></div>' +
+      '<input type="hidden" id="sv-m-cantsay" value=""><p class="sv-hint">The customer and the Customers screen see this date. “Can’t say yet” asks again at the next step.</p></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('#sv-m-askdate [data-askday]') : null;
+    if (!b) return;
+    var v = b.getAttribute('data-askday'), inp = byId('sv-m-promised'), no = byId('sv-m-cantsay');
+    if (inp) inp.value = v === 'none' ? '' : v;
+    if (no) no.value = v === 'none' ? '1' : '';
+    Array.prototype.forEach.call(document.querySelectorAll('#sv-m-askdate [data-askday]'), function (x) { x.classList.toggle('on', x === b); });
+  });
+  document.addEventListener('input', function (e) {
+    if (!e.target || e.target.id !== 'sv-m-promised' || !byId('sv-m-askdate')) return;
+    if (byId('sv-m-cantsay')) byId('sv-m-cantsay').value = '';
+    Array.prototype.forEach.call(document.querySelectorAll('#sv-m-askdate [data-askday]'), function (x) { x.classList.toggle('on', x.getAttribute('data-askday') === e.target.value); });
+  });
   function moveExtras(job, to) {
     var out = '';
     if (to === 'at_vendor' || to === 'parts_on_order') {
@@ -3262,9 +3290,8 @@
       out += selectField('Outcome', 'sv-m-outcome', [{ value: '', label: '— What happened? —' }].concat(oopts), keep,
                          keep ? { wide: true, hint: 'Recorded when it went to Ready. Change it only if that was wrong.' } : { wide: true });
     }
-    if ((to === 'quoted' || to === 'approved' || to === 'in_service') && !job.promised_at) {
-      out += field('Promise a date now (optional)', 'sv-m-promised', '', { type: 'date', wide: true });
-    }
+    if (needsDate(job, to)) out += askDateHtml(job);
+    else if (to === 'quoted' && !job.promised_at) out += field('Promise a date now (optional)', 'sv-m-promised', '', { type: 'date', wide: true });
     if (to === 'scheduled' || to === 'session_booked') {
       var v = visitDefaults(job);
       out += field(to === 'session_booked' ? 'Session starts' : 'Visit starts', 'sv-m-vstart', v.start, { type: 'datetime-local' });
@@ -3331,6 +3358,7 @@
       if (oc) extra.outcome = oc;
     }
     var pr = val('sv-m-promised');
+    if (needsDate(job, to) && !pr && val('sv-m-cantsay') !== '1') return err('Choose the date we promise it for, or “Can’t say yet”.');
     if (pr) {
       var pIso = dayToIso(pr);
       if (!pIso) return err('That promised date is not valid.');

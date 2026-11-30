@@ -19,7 +19,7 @@
 }
 
 /* The service tab hides the builds parts of the screen. */
-#staff-screen.qc-show-service .dashboard-container > :not(.qc-tabs):not(#qc-service-root) { display: none !important; }
+#staff-screen.qc-show-service .dashboard-container > :not(.qc-tabrow):not(#qc-service-root) { display: none !important; }
 #staff-screen:not(.qc-show-service) #qc-service-root { display: none; }
 #qc-service-root { flex: none; }
 
