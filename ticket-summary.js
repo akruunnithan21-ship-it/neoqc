@@ -198,11 +198,13 @@
     }).join('') + '</ol>';
   }
   // 1.18: what the Customer desk last told them (contact log, server v2.15).
+  // An opened WhatsApp may never have been sent, so it is not told (care-model.js).
   function lastTold(kind, id) {
     var d = D();
+    var K = window.NeoCareModel;   // the one rule for "told"
     var list = d && typeof d.contactsOf === 'function' ? d.contactsOf(kind, id) : [];
     for (var i = 0; i < list.length; i++) {
-      if (list[i].outcome === 'no_answer') continue;
+      if (!K || !K.isTold(list[i])) continue;
       return fmtDateTime(list[i].at) + (list[i].by_name ? ' by ' + list[i].by_name : '') + (list[i].stage_label ? ' · ' + list[i].stage_label : '');
     }
     return '';

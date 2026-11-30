@@ -303,6 +303,8 @@
       '<div class="cd-say-row"><p class="cd-say-t">' + esc(c.say) + '</p>' +
         '<button type="button" class="cd-iconbtn" data-cd="copy" data-k="' + esc(k) + '" title="Copy this sentence" aria-label="Copy this sentence">' + svg('copy') + '</button></div>' +
       (when ? '<p class="cd-say-w' + (c.late ? ' late' : '') + '">' + esc(when) + '</p>' : '') +
+      (c.open && c.openedAt != null ? '<p class="cd-say-w">WhatsApp was opened ' + esc(K.fmtAgo(now - c.openedAt)) + ' ago. Nobody has said it was sent.' +
+        (logOff ? '' : ' <button type="button" class="cd-link" data-cd="log" data-ch="whatsapp" data-k="' + esc(k) + '">It was sent, log it</button>') + '</p>' : '') +
       (c.open ? '<div class="cd-acts">' +
         '<button type="button" class="primary-pink-btn" data-cd="wa" data-k="' + esc(k) + '"' + (c.phoneNorm ? '' : ' disabled title="There is no valid mobile number on this ticket"') + '>' + svg('wa') + 'Send on WhatsApp</button>' +
         '<button type="button" class="secondary-btn" data-cd="log" data-k="' + esc(k) + '"' + (logOff ? ' disabled title="' + (logState() === 'off' ? 'The contact log is not on the server yet' : 'Loading the contact log') + '"' : '') + '>Log a call</button>' +
@@ -318,7 +320,7 @@
         : c.promised == null && c.visit == null && !c.noPromise ? cell('Came in', K.fmtAgo(now - (c.cameIn || now)) + ' ago', K.fmtDate(c.cameIn, now))
         : cell(c.promiseKind === 'collect' ? 'Collect by' : c.promiseKind === 'expected' ? 'Expected back' : 'Promised', c.promised != null ? K.fmtDate(c.promised, now) : c.visit != null ? K.fmtDate(c.visit, now) : 'No date yet',
             c.late ? K.daysOver(c.promised, now) + (K.daysOver(c.promised, now) === 1 ? ' day' : ' days') + ' over' : c.visit != null && c.promised == null ? K.fmtTime(c.visit) : '', c.late ? 'bad' : c.noPromise ? 'warn' : '')) +
-      cell('Last told', lt ? K.fmtAgo(now - K.ms(lt.at)) + ' ago' : logState() === 'on' ? 'Never' : 'Not known', lt ? [lt.by_name, lt.outcome === 'opened' ? 'not confirmed sent' : lt.stage_label].filter(Boolean).join(', ') : '', lt || logState() !== 'on' ? '' : 'warn') +
+      cell('Last told', lt ? K.fmtAgo(now - K.ms(lt.at)) + ' ago' : logState() === 'on' ? 'Never' : 'Not known', lt ? [lt.by_name, lt.stage_label].filter(Boolean).join(', ') : '', lt || logState() !== 'on' ? '' : 'warn') +
       cell('Next update', c.nextUpdate != null ? K.fmtDate(c.nextUpdate, now) : 'Not agreed', c.nextUpdate != null && c.nextUpdate <= now ? 'due now' : '', c.nextUpdate != null && c.nextUpdate <= now ? 'bad' : '') +
     '</dl>';
 
@@ -622,7 +624,7 @@
     if (act === 'open-job') { if (window.NeoTicketSummary) window.NeoTicketSummary.openJob(a.getAttribute('data-id')); return; }
     if (!c) return;
     if (act === 'wa') waDialog(c);
-    else if (act === 'log') { var all = (customerOf(c) || { openCases: [c] }).openCases; logDialog(all.indexOf(c) === -1 ? [c] : [c].concat(all.filter(function (x) { return x !== c; })), { main: c }); }
+    else if (act === 'log') { var all = (customerOf(c) || { openCases: [c] }).openCases; logDialog(all.indexOf(c) === -1 ? [c] : [c].concat(all.filter(function (x) { return x !== c; })), { main: c, channel: a.getAttribute('data-ch') || '' }); }
     else if (act === 'copy') copy(c.say, 'Copied what to say.');
     else if (act === 'date') dateDialog(c);
     else if (act === 'ask') ask(c, a);

@@ -110,6 +110,50 @@ test('talking about the ticket does not clear the part being late', function () 
     units: [unit({ service_job_id: 'j1', holds_ticket: true, stage: 'with_vendor', submitted_at: ago(9 * D), vendor_accepted_at: ago(8 * D), expected_back_at: ago(3 * D), check_result: 'fault_confirmed', verified_at: ago(10 * D) })] });
   assert.deepStrictEqual(keys(r.cases.filter(function (x) { return x.kind === 'rma'; })[0]), ['late']);
 });
+// 1.18.0 took an opened WhatsApp for told, so a ready PC left the list although
+// nothing may have been sent (found 30 Nov 2026).
+test('WhatsApp opened is not told: every reason to call stays', function () {
+  function opened(o) { return contact(Object.assign({ channel: 'whatsapp', outcome: 'opened', at: ago(H) }, o)); }
+  var ready = one({ jobs: [job({ stage: 'ready' })], contacts: [opened({ stage_key: 'ready' })] });
+  assert.deepStrictEqual(keys(ready), ['ready']);
+  assert.strictEqual(ready.reasons[0].rank, 100);
+  assert.strictEqual(ready.lastTold, null);
+  assert.deepStrictEqual(keys(one({ jobs: [job()], contacts: [opened()] })), ['never']);
+  assert.ok(/No update logged/.test(one({ jobs: [job()], contacts: [opened()] }).reasons[0].text));
+  assert.deepStrictEqual(keys(one({ jobs: [job({ stage: 'in_service' })], contacts: [opened({ stage_key: 'in_service' }), contact({ at: ago(5 * H) })] })), ['moved']);
+  assert.deepStrictEqual(keys(one({ jobs: [job({ stage: 'quoted' })], contacts: [opened({ stage_key: 'quoted' }), contact({ at: ago(5 * H) })] })), ['answer', 'moved']);
+  assert.deepStrictEqual(keys(one({ jobs: [job()], contacts: [opened(), contact({ at: ago(3 * D) })] })), ['quiet']);
+  assert.deepStrictEqual(keys(one({ jobs: [job({ promised_at: ago(D) })], contacts: [opened(), contact({ at: ago(30 * H) })] })), ['late']);
+});
+test('WhatsApp opened does not keep a promise to update them', function () {
+  var c = one({ jobs: [job()], contacts: [contact({ outcome: 'opened', channel: 'whatsapp', at: ago(H) }), contact({ at: ago(D), next_update_at: ago(2 * H) })] });
+  assert.deepStrictEqual(keys(c), ['follow_up']);
+});
+test('an unconfirmed WhatsApp is shown until it is logged as told', function () {
+  var o = contact({ outcome: 'opened', channel: 'whatsapp', stage_key: 'ready', at: ago(H) });
+  var c = one({ jobs: [job({ stage: 'ready' })], contacts: [o] });
+  assert.strictEqual(c.openedAt, NOW - H);
+  var after = one({ jobs: [job({ stage: 'ready' })], contacts: [contact({ stage_key: 'ready', at: ago(H / 2) }), o] });
+  assert.strictEqual(after.openedAt, null);
+  assert.deepStrictEqual(keys(after), []);
+  // A no-answer call after it changes nothing; it is still unconfirmed.
+  assert.strictEqual(one({ jobs: [job({ stage: 'ready' })], contacts: [contact({ outcome: 'no_answer', at: ago(H / 2) }), o] }).openedAt, NOW - H);
+});
+test('an unsent WhatsApp about the ticket does not cover its part', function () {
+  var r = run({ jobs: [job({ stage: 'at_vendor', stage_since: ago(40 * H) })], contacts: [contact({ outcome: 'opened', channel: 'whatsapp', stage_key: 'at_vendor', at: ago(5 * H) })],
+    units: [unit({ service_job_id: 'j1', holds_ticket: true, stage: 'with_vendor', submitted_at: ago(40 * H), check_result: 'fault_confirmed', verified_at: ago(50 * H) })] });
+  assert.deepStrictEqual(keys(r.cases.filter(function (x) { return x.kind === 'rma'; })[0]), ['never']);
+});
+test('an unsent WhatsApp does not turn the ready message into a reminder', function () {
+  var c = one({ jobs: [job({ stage: 'ready', ready_at: ago(D) })], contacts: [contact({ outcome: 'opened', channel: 'whatsapp', stage_key: 'ready' })] });
+  assert.strictEqual(K.message(c, C, NOW), C.WA_TEMPLATES.ready(c.row));
+});
+test('they contacted us counts as told: the dialog asks what we told them', function () {
+  assert.deepStrictEqual(keys(one({ jobs: [job({ stage: 'ready' })], contacts: [contact({ outcome: 'asked', stage_key: 'ready' })] })), []);
+});
+test('an unknown outcome from a newer server is never taken for told', function () {
+  assert.deepStrictEqual(keys(one({ jobs: [job({ stage: 'ready' })], contacts: [contact({ outcome: 'delivered_later', stage_key: 'ready' })] })), ['ready']);
+});
 test('waiting for the quote answer', function () {
   var c = one({ jobs: [job({ stage: 'quoted' })], contacts: [contact()] });
   assert.strictEqual(c.reasons[0].key, 'answer');

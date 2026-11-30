@@ -20,6 +20,7 @@
   Every reason says why in words; nothing is on the list without one.
 
   What was told comes from the contact log (server v2.15, customer_contacts).
+  A WhatsApp that was opened does not count: it may never have been sent.
   A contact stores the step the case was at (`stage_key`), so "moved on since"
   compares steps and never guesses from dates.
 
@@ -105,7 +106,20 @@
     Object.keys(by).forEach(function (k) { by[k].sort(function (a, b) { return (ms(b.at) || 0) - (ms(a.at) || 0); }); });
     return by;
   }
-  function isTold(c) { return !!c && c.outcome !== 'no_answer'; }
+  // "They contacted us" is told too: the dialog asks what we told them. An opened
+  // WhatsApp is not (1.18.0 took it for told): it may never have been sent. Nor
+  // is an outcome we don't know: dropping someone off the list is the worse mistake.
+  var TOLD = { told: true, asked: true };
+  function isTold(c) { return !!c && has(TOLD, c.outcome); }
+  // WhatsApp opened since they were last told: the newest, or null.
+  function openedSince(list, toldAt) {
+    for (var i = 0; i < list.length; i++) {
+      var at = ms(list[i].at) || 0;
+      if (toldAt != null && at <= toldAt) return null;
+      if (list[i].outcome === 'opened') return at;
+    }
+    return null;
+  }
 
   // ── SERVICE ───────────────────────────────────────────────────────────────
   // Steps the customer already knows about (they said yes; they are watching
@@ -419,6 +433,7 @@
     var toldAt = other ? ms(other.at) : told ? ms(told.at) : null;
     // Heard through the ticket since this step began: they are up to date.
     var viaCurrent = !!other && c.since != null && toldAt >= c.since;
+    c.openedAt = openedSince(list, toldAt);  // WhatsApp opened, and nobody said it was sent
     var agreed = null;                       // the next update we promised
     for (i = 0; i < list.length; i++) { if (list[i].next_update_at) { agreed = ms(list[i].next_update_at); break; } if (isTold(list[i])) break; }
     c.nextUpdate = agreed;
@@ -460,7 +475,7 @@
         if (!c.ready && !c.quiet && !c.atStart && c.since != null && now - c.since < DAY) add('reached', 45, 'pink', 'Reached ' + c.stageLabel + ' ' + fmtAgo(now - c.since) + ' ago');
       } else {
       if (c.moved && !c.ready) add('moved', 70, 'pink', 'Moved on since you told them: ' + (c.movedFrom ? c.movedFrom + ' → ' : 'now ') + c.stageLabel);
-      if (toldAt == null && !c.ready && !(fresh && c.atStart)) add('never', 65, 'pink', (last ? 'Not reached yet since it came in (' : 'No update logged since it came in (') + fmtAgo(now - (c.cameIn || now)) + ')');
+      if (toldAt == null && !c.ready && !(fresh && c.atStart)) add('never', 65, 'pink', (list.some(function (x) { return x.outcome === 'no_answer'; }) ? 'Not reached yet since it came in (' : 'No update logged since it came in (') + fmtAgo(now - (c.cameIn || now)) + ')');
       if (!c.ready && !c.moved && overQuiet && !waitAgreed && !c.answer) add('quiet', 50, 'amber', 'Nothing said for ' + fmtAgo(now - toldAt));
       }
     }
@@ -732,7 +747,7 @@
     RULE: RULE, CHANNELS: CHANNELS, OUTCOMES: OUTCOMES, BUILD_STEPS: BUILD_STEPS,
     BUCKETS: BUCKETS, bucketOf: bucketOf, kindWord: kindWord, shortWhat: shortWhat,
     build: build, filter: filter, applyContacts: applyContacts, indexContacts: indexContacts, refKey: refKey,
-    feed: feed, stepTimes: stepTimes, sinceTold: sinceTold, whenLine: whenLine, message: message,
+    feed: feed, stepTimes: stepTimes, sinceTold: sinceTold, isTold: isTold, whenLine: whenLine, message: message,
     dayEnd: dayEnd, buildDayEnd: buildDayEnd, daysOver: daysOver, spoken: spoken, fmtDate: fmtDate, fmtTime: fmtTime, fmtWhen: fmtWhen, fmtAgo: fmtAgo, ms: ms
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
