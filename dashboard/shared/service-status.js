@@ -264,7 +264,7 @@
   // roles can never be shown to a customer — the database refuses it too.
   var MEDIA_ROLES = {
     condition:        'Condition',
-    serial_label:     'Serial label',
+    serial_label:     'Serial number',
     invoice:          'Invoice',
     damage:           'Damage',
     packing:          'Packing',
@@ -1313,8 +1313,12 @@
         if (u.check_result !== 'fault_confirmed') out.push('Check the part first and confirm the fault is real.');
         if (!u.verified_at || u.verify_problem) out.push('Verify the bill and the part first: warranty date, no physical damage.');
       }
-      if (!trim(u.serial)) out.push('Add the serial number (as printed on the label).');
-      if (mediaKnown && !roles.serial_label) out.push('Add a photo of the serial label.');
+      // 1.20 (v2.18): a photo of the serial number, confirmed. Only for parts
+      // created since the rule (serial_rule); older ones are let past.
+      if (u.serial_rule === true) {
+        if (mediaKnown && !roles.serial_label) out.push('Add a clear photo of the serial number.');
+        else if (!u.serial_method) out.push('Confirm the serial number in the photo.');
+      }
       if (!u.purchase_source || u.purchase_source === 'unknown') {
         out.push('Say where it was bought: Neo Tokyo or elsewhere.');
       }

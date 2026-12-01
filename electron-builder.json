@@ -53,6 +53,7 @@
   ],
   "asarUnpack": [
     "assets/diagnostics/**",
+    "assets/ocr/**",
     "*.py",
     "assets/benchmarks/**"
   ],

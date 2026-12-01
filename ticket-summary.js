@@ -433,6 +433,9 @@
 
     var part = facts([
       ['Serial', u.serial],
+      // 1.20 (v2.18)
+      ['Serial photo', u.serial_method ? (u.serial_method === 'none' ? 'No serial number on it' + (u.serial_note ? ': ' + u.serial_note : '') : ((window.NeoSerialBox && window.NeoSerialBox.HOW[u.serial_method]) || 'Confirmed') + (u.serial_by_name ? ' by ' + u.serial_by_name : '') + (u.serial_cross_at ? ', cross-checked by ' + (u.serial_cross_name || u.serial_cross_by) : '')) : u.serial_rule && u.stage !== 'closed' ? 'Needed' : ''],
+      ['Given by', it && it.handed_by ? it.handed_by + (it.handed_at ? ', ' + fmtDateTime(it.handed_at) : '') + (it.handed_to ? ' (to ' + it.handed_to + ')' : '') : ''],
       ['The complaint', u.fault],
       ['Our check', u.check_result ? lbl(m.RMA_CHECK_RESULTS, u.check_result) + (u.checked_by ? ' · ' + u.checked_by : '') + (u.checked_at ? ', ' + fmtDate(u.checked_at) : '') : ''],
       ['What we found', u.our_finding, 'tk-strong'],
@@ -468,6 +471,7 @@
     if (rs.failed >= 0) flags.push(['red', rs.why, 'The claim stopped at “' + rs.steps[rs.failed].label + '”']);
     if (risk === 2) flags.push(['red', 'Late at this step', u.stage === 'with_vendor' && u.vendor_ready_at && u.vendor_ready_via === 'collect' ? 'Not collected within ' + (m.RMA_COLLECT_DAYS || 2) + ' days' : '']);
     if (u.holds_ticket && u.stage !== 'closed') flags.push(['blue', 'The service ticket waits for this part', job ? job.public_code : '']);
+    if (window.NeoSerialBox && window.NeoSerialBox.missing(u)) flags.push(['amber', 'Serial photo needed', 'Before it goes to the service centre']);
     var feeOpen = u.fee_status && ['n_a', 'paid', 'waived'].indexOf(u.fee_status) === -1;
     if (feeOpen) flags.push(['amber', 'Handling fee ' + (lbl(m.FEE_STATUSES, u.fee_status) || u.fee_status).toLowerCase(), u.handling_fee != null ? inr(u.handling_fee) : '']);
     if ((u.kind === 'ssd' || u.kind === 'hdd') && !u.data_handling) flags.push(['amber', 'Drive data not recorded', 'Needed before it goes to the centre']);

@@ -868,6 +868,125 @@ ipcMain.handle('invoice:ocr-images', async (event, images) => {
   }
 });
 
+// IPC Handler (1.20): read the text in photos of a part's label. Two engines,
+// both offline: the OCR built into Windows (assets/ocr/win-ocr.ps1, kept open
+// for two minutes between photos), and tesseract.js limited to the characters a
+// serial can have. The renderer (serial-reader.js) sends PNGs and picks the
+// serial out of what comes back.
+let serialTess = null;         // { worker, idle }
+async function serialTesseract() {
+  if (serialTess) { clearTimeout(serialTess.idle); return serialTess.worker; }
+  const { createWorker } = require('tesseract.js');
+  const worker = await createWorker('eng', 1, { cachePath: ocrAssetDir(), cacheMethod: 'readOnly', gzip: false, logger: () => {} });
+  await worker.setParameters({ tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/:.#() ', preserve_interword_spaces: '1' });
+  serialTess = { worker, idle: null };
+  return worker;
+}
+function serialTessRest() {
+  if (!serialTess) return;
+  clearTimeout(serialTess.idle);
+  serialTess.idle = setTimeout(() => { const w = serialTess && serialTess.worker; serialTess = null; if (w) w.terminate().catch(() => {}); }, 120000);
+}
+let serialWin = null;          // { ps, ready, wait: {name: fn}, idle, dead }
+let serialSeq = 0;
+function serialWindows() {
+  if (serialWin && !serialWin.dead) { clearTimeout(serialWin.idle); return serialWin; }
+  const ps = require('child_process').spawn('powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(ocrAssetDir(), 'win-ocr.ps1')], { windowsHide: true });
+  const w = { ps, wait: {}, idle: null, dead: false, err: '' };
+  let buf = '', settle = null;
+  w.ready = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+  w.ready.catch(() => {});
+  const bootTimer = setTimeout(() => { end(new Error('Windows text reading did not start.')); }, 25000);
+  function end(e) {
+    if (w.dead) return;
+    w.dead = true;
+    clearTimeout(bootTimer); clearTimeout(w.idle);
+    try { ps.kill(); } catch (x) { /* gone */ }
+    settle.reject(e);
+    Object.keys(w.wait).forEach(k => { const f = w.wait[k]; delete w.wait[k]; f(null); });
+  }
+  ps.stdout.setEncoding('utf8');
+  ps.stdout.on('data', d => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) !== -1) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line) continue;
+      let o = null;
+      try { o = JSON.parse(line); } catch (e) { continue; }
+      if (o.ready === true) { clearTimeout(bootTimer); settle.resolve(); }
+      else if (o.ready === false) end(new Error(o.error || 'Windows text reading is not available.'));
+      else if (o.file && w.wait[o.file]) { const f = w.wait[o.file]; delete w.wait[o.file]; f(o); }
+    }
+  });
+  ps.stderr.on('data', d => { w.err = (w.err + d).slice(-300); });
+  ps.stdin.on('error', () => {});
+  ps.on('error', end);
+  ps.on('close', () => end(new Error((w.err || 'Windows text reading stopped.').trim().slice(0, 200))));
+  serialWin = w;
+  return w;
+}
+function serialWinRest(w) {
+  if (!w || w.dead) return;
+  clearTimeout(w.idle);
+  w.idle = setTimeout(() => { if (!Object.keys(w.wait).length) { w.dead = true; try { w.ps.stdin.end(); w.ps.kill(); } catch (e) { /* gone */ } } }, 120000);
+}
+ipcMain.handle('serial:ocr', async (event, opts) => {
+  const images = (opts && Array.isArray(opts.images) ? opts.images : []).slice(0, 8);
+  const engine = opts && opts.engine === 'tesseract' ? 'tesseract' : 'windows';
+  if (!images.length) return { ok: false, error: 'No images.' };
+  const big = images.reduce((s, b) => s + (b ? b.length || b.byteLength || 0 : 0), 0);
+  if (big > 160 * 1024 * 1024) return { ok: false, error: 'The images are too large.' };
+  if (engine === 'tesseract') {
+    try {
+      const worker = await serialTesseract();
+      const out = [];
+      for (const img of images) {
+        await worker.setParameters({ tessedit_pageseg_mode: opts.psm === 'line' ? '7' : '11' });
+        const r = await worker.recognize(Buffer.from(img));
+        out.push({ ok: true, lines: ((r.data && r.data.lines) || []).map(l => ({
+          text: String(l.text || '').trim(), conf: (Number(l.confidence) || 0) / 100,
+          x: l.bbox.x0, y: l.bbox.y0, w: l.bbox.x1 - l.bbox.x0, h: l.bbox.y1 - l.bbox.y0 })).filter(l => l.text) });
+      }
+      return { ok: true, engine, images: out };
+    } catch (err) {
+      log.error('serial:ocr tesseract failed:', err);
+      if (serialTess) { const w = serialTess.worker; serialTess = null; w.terminate().catch(() => {}); }
+      return { ok: false, engine, error: err.message };
+    } finally { serialTessRest(); }
+  }
+  const fsp = require('fs').promises;
+  let dir = null, w = null;
+  try {
+    w = serialWindows();
+    await w.ready;
+    dir = await fsp.mkdtemp(path.join(require('os').tmpdir(), 'neo-serial-'));
+    const out = [];
+    for (const img of images) {
+      const name = 's' + (++serialSeq) + '.png', f = path.join(dir, name);
+      await fsp.writeFile(f, Buffer.from(img));
+      if (w.dead) throw new Error('Windows text reading stopped.');
+      const r = await new Promise(resolve => {
+        const t = setTimeout(() => { delete w.wait[name]; resolve(null); }, 20000);
+        w.wait[name] = o => { clearTimeout(t); resolve(o); };
+        w.ps.stdin.write(f + '\n');
+      });
+      out.push(r && r.ok ? { ok: true, lines: [].concat(r.lines || []).filter(l => l && l.text).map(l => ({ text: String(l.text), conf: null, x: l.x, y: l.y, w: l.w, h: l.h })) }
+        : { ok: false, lines: [], error: (r && r.error) || 'No answer.' });
+    }
+    if (!out.some(o => o.ok)) throw new Error(out[0].error);
+    return { ok: true, engine, images: out };
+  } catch (err) {
+    log.warn('serial:ocr windows failed:', err && err.message);
+    return { ok: false, engine, error: err.message };
+  } finally {
+    serialWinRest(w);
+    if (dir) fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+app.on('will-quit', () => { try { if (serialWin && !serialWin.dead) { serialWin.dead = true; serialWin.ps.kill(); } } catch (e) { /* gone */ } });
+
 // IPC Handler: Auto-Detect System Specs via native Windows PowerShell commands (Dependency-Free!)
 ipcMain.handle('sys:detect-hw', () => {
   // v1.4.5 rewrite — was nested callbacks with no timeouts; a single hung

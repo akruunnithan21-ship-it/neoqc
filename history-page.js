@@ -207,6 +207,7 @@
     root.setAttribute('aria-labelledby', 'hp-title');
     root.innerHTML = '<div class="hp-sheet"><header class="hp-head"><div class="hp-head-m"><h2 id="hp-title">History</h2><p id="hp-count"></p></div>' +
       '<label class="hp-search">' + svg('search') + '<input type="search" id="hp-q" placeholder="Name, phone, code, device or serial" autocomplete="off" spellcheck="false" aria-label="Search finished work"></label>' +
+      '<button type="button" class="secondary-btn sv2-small hidden" id="hp-deleted" data-hp="deleted">Deleted</button>' +
       '<button type="button" class="hp-x" data-hp="close" aria-label="Close" title="Close (Esc)">&times;</button></header>' +
       '<div class="hp-filters"><div id="hp-kinds" class="hp-chips" role="group" aria-label="Kind of work"></div><div id="hp-ranges" class="hp-chips" role="group" aria-label="When"></div>' +
       '<select id="hp-result" class="hp-select" aria-label="Result">' + RESULTS.map(function (x) { return '<option value="' + x[0] + '">' + esc(x[1]) + '</option>'; }).join('') + '</select></div>' +
@@ -232,6 +233,10 @@
   function open(scope) {
     ensureRoot();
     st = fresh(scope || 'all');
+    // 1.20: the owner's list of deleted RMA tickets
+    var delBtn = root.querySelector('#hp-deleted'), dd = D();
+    delBtn.classList.add('hidden');
+    if (dd && dd.deleteAccess && window.NeoTicketDelete) dd.deleteAccess().then(function (a) { delBtn.classList.toggle('hidden', !(a && a.owner)); }, function () { /* no button */ });
     if (!st.ok.length) { toast('There is no finished work you can open.', 'info'); return; }
     lastFocus = document.activeElement;
     root.querySelector('#hp-q').value = '';
@@ -268,6 +273,7 @@
     if (a === 'close') close();
     else if (a === 'retry') load(false);
     else if (a === 'more') load(true);
+    else if (a === 'deleted' && window.NeoTicketDelete) window.NeoTicketDelete.openList();
   }
 
   document.addEventListener('click', function (e) {

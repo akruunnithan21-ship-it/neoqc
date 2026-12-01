@@ -2499,6 +2499,7 @@ async function neoLogout() {
   // open ticket (or a webcam) must not wait for it.
   closeSessionOverlays();
   resetSessionCaches();
+  resetAdminLockState();
   // v1.11 — scope 'local' ends THIS PC's session only. supabase-js@2's
   // signOut() defaults to 'global', which revokes every refresh token of the
   // account: the same person's NeoHR phone (which now signs in with this
@@ -5755,73 +5756,117 @@ async function triggerSavePdf(ticketId) {
 // ==========================================================================
 // SETTINGS SCREEN ACTIONS
 // ==========================================================================
+// The cloud database address and key (Settings → Advanced). 1.19.1: only the
+// owner (tier 5) unlocks them, with their own PIN, checked by the server and
+// never stored. The old box asked for a password written in this file, in
+// window.prompt(), which Electron does not have, so it never opened.
 let isAdminUnlocked = false;
+const ADMIN_FIELDS = ['settings-supabase-url', 'settings-supabase-key', 'btn-toggle-key-visibility', 'btn-test-db-connection'];
+function isOwnerSignedIn() { return !!(currentProfile && Number(currentProfile.tier) >= 5); }
 
-function resetAdminLockState() {
-  isAdminUnlocked = false;
-  
+function paintAdminLock() {
   const lockBadge = document.getElementById('admin-lock-badge');
   const unlockPrompt = document.getElementById('admin-unlock-prompt');
   const sensitiveFields = document.getElementById('admin-sensitive-fields');
-  
+  const unlockBtn = document.getElementById('btn-unlock-admin');
+  const note = document.getElementById('admin-unlock-note');
   if (lockBadge) {
-    lockBadge.textContent = "🔒 Locked";
-    lockBadge.className = "badge red";
+    lockBadge.textContent = isAdminUnlocked ? 'Unlocked' : 'Locked';
+    lockBadge.className = isAdminUnlocked ? 'badge green' : 'badge red';
   }
-  if (unlockPrompt) unlockPrompt.classList.remove('hidden');
-  if (sensitiveFields) sensitiveFields.classList.add('hidden');
-  
-  const inputsToDisable = [
-    'settings-supabase-url',
-    'settings-supabase-key',
-    'btn-toggle-key-visibility',
-    'btn-test-db-connection'
-  ];
-  inputsToDisable.forEach(id => {
+  if (unlockPrompt) unlockPrompt.classList.toggle('hidden', isAdminUnlocked);
+  if (sensitiveFields) sensitiveFields.classList.toggle('hidden', !isAdminUnlocked);
+  if (unlockBtn) unlockBtn.classList.toggle('hidden', !isOwnerSignedIn());
+  if (note) note.classList.toggle('hidden', isOwnerSignedIn());
+  ADMIN_FIELDS.forEach(id => {
     const el = document.getElementById(id);
-    if (el) {
-      el.setAttribute('disabled', 'true');
-    }
+    if (!el) return;
+    if (isAdminUnlocked) el.removeAttribute('disabled'); else el.setAttribute('disabled', 'true');
   });
+}
 
+function resetAdminLockState() {
+  isAdminUnlocked = false;
+  paintAdminLock();
+  setDbStatus('', '');
   const keyInput = document.getElementById('settings-supabase-key');
   if (keyInput) keyInput.type = 'password';
   const toggleBtn = document.getElementById('btn-toggle-key-visibility');
   if (toggleBtn) toggleBtn.textContent = '👁️';
 }
 
-function unlockAdminSettings() {
-  const passcode = prompt("Enter administrator password to edit database configurations:");
-  if (passcode === 'neoadmin') {
-    isAdminUnlocked = true;
-    
-    const lockBadge = document.getElementById('admin-lock-badge');
-    const unlockPrompt = document.getElementById('admin-unlock-prompt');
-    const sensitiveFields = document.getElementById('admin-sensitive-fields');
-    
-    if (lockBadge) {
-      lockBadge.textContent = "🔓 Unlocked";
-      lockBadge.className = "badge green";
-    }
-    if (unlockPrompt) unlockPrompt.classList.add('hidden');
-    if (sensitiveFields) sensitiveFields.classList.remove('hidden');
-    
-    const inputsToEnable = [
-      'settings-supabase-url',
-      'settings-supabase-key',
-      'btn-toggle-key-visibility',
-      'btn-test-db-connection'
-    ];
-    inputsToEnable.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.removeAttribute('disabled');
+async function unlockAdminSettings() {
+  const u = window.NeoQcUI;
+  const me = currentProfile;
+  if (!isOwnerSignedIn() || !u || !u.dialog) { showToast('Only the owner can unlock this.', 'warning'); return; }
+  const ok = await u.dialog({
+    title: 'Unlock the database settings',
+    sub: me.email,
+    okText: 'Unlock',
+    body: '<label class="ops-field"><span>Your PIN</span><input type="password" id="admin-unlock-pin" autocomplete="current-password" maxlength="72"></label>' +
+      '<p class="cd-muted" style="margin-top: 12px;">It is checked with the server and not kept. The settings lock again when you close Settings.</p>',
+    onOk: async (root) => {
+      const pin = root.querySelector('#admin-unlock-pin');
+      const v = pin.value;
+      if (!v) return 'Type your PIN.';
+      if (!supabaseClient || !supabaseClient.auth) return 'Not connected. Try again when you are online.';
+      let r;
+      try { r = await supabaseClient.auth.signInWithPassword({ email: me.email, password: v }); } catch (e) { r = { error: e }; }
+      pin.value = '';
+      if (!r || r.error || !r.data || !r.data.user) {
+        pin.focus();
+        return /invalid|credentials/i.test(String(r && r.error && r.error.message)) ? 'That PIN is not right.' : 'Could not check the PIN. Try again.';
       }
-    });
-    showToast("Admin settings unlocked.", 'success');
-  } else {
-    showToast("Incorrect passcode. Access denied.", 'error');
-  }
+      // Signed out, or someone else signed in, while the box was open.
+      if (!isOwnerSignedIn() || currentProfile.id !== me.id || r.data.user.id !== me.id) return 'Sign in again, then unlock.';
+    }
+  });
+  if (!ok || !isOwnerSignedIn()) return;
+  isAdminUnlocked = true;
+  paintAdminLock();
+  const f = document.getElementById('settings-supabase-url');
+  if (f) f.focus();
+}
+
+// ── checking a database address and key before it is kept ─────────────────
+function setDbStatus(text, tone) {
+  const el = document.getElementById('db-connection-status');
+  if (!el) return;
+  el.textContent = text || '';
+  el.style.color = tone === 'ok' ? 'var(--nt-success-text)' : tone === 'bad' ? 'var(--nt-danger-text)' : 'var(--text-muted)';
+}
+// '' when the address and key reach Neo Service's database, else why not.
+async function checkDatabase(url, key) {
+  if (!url || !key) return 'Fill in both the address and the key.';
+  let u;
+  try { u = new URL(url); } catch (e) { return 'That address is not a valid link.'; }
+  if (u.protocol !== 'https:') return 'The address must start with https://';
+  if (u.pathname !== '/' || u.search || u.hash) return 'Use only the address, with nothing after it: ' + u.origin;
+  const ask = async (path) => {
+    const c = new AbortController();
+    const t = setTimeout(() => c.abort(), 10000);
+    try { return await fetch(u.origin + path, { headers: { apikey: key }, signal: c.signal, cache: 'no-store' }); }
+    finally { clearTimeout(t); }
+  };
+  try {
+    const auth = await ask('/auth/v1/settings');
+    if (auth.status === 401 || auth.status === 403) return 'The address answers, but the key is not right.';
+    if (!auth.ok) return 'That address is not a Supabase project (it answered ' + auth.status + ').';
+    const table = await ask('/rest/v1/component_prices?select=sku&limit=1');
+    if (table.status === 404) return 'It is a Supabase project, but not Neo Service’s database.';
+    if (!table.ok && table.status !== 401 && table.status !== 403) return 'The database answered ' + table.status + '. Try again.';
+  } catch (e) { return 'Could not reach that address. Check it and the connection.'; }
+  return '';
+}
+async function testDbConnection() {
+  const btn = document.getElementById('btn-test-db-connection');
+  const url = document.getElementById('settings-supabase-url').value.trim();
+  const key = document.getElementById('settings-supabase-key').value.trim();
+  if (btn) btn.disabled = true;
+  setDbStatus('Checking…', '');
+  const why = await checkDatabase(url, key);
+  if (btn) btn.disabled = !isAdminUnlocked;
+  setDbStatus(why || 'Connected.', why ? 'bad' : 'ok');
 }
 
 function openSettingsModal() {
@@ -6612,9 +6657,29 @@ async function deleteOpsPreset(p, D) {
   }
 }
 
+let savingSettings = false;
 async function handleSaveSettings() {
-  appState.settings.supabaseUrl = document.getElementById('settings-supabase-url').value.trim();
-  appState.settings.supabaseAnonKey = document.getElementById('settings-supabase-key').value.trim();
+  if (savingSettings) return;
+  savingSettings = true;
+  try { await saveSettingsNow(); } finally { savingSettings = false; }
+}
+async function saveSettingsNow() {
+  // 1.19.1: the database is changed only by the owner after unlocking, and only
+  // to one that answers. A wrong address would stop anyone signing in here.
+  const newUrl = document.getElementById('settings-supabase-url').value.trim().replace(/\/+$/, '');
+  const newKey = document.getElementById('settings-supabase-key').value.trim();
+  const dbChanged = isAdminUnlocked && isOwnerSignedIn() &&
+    (newUrl !== (appState.settings.supabaseUrl || '') || newKey !== (appState.settings.supabaseAnonKey || ''));
+  if (dbChanged) {
+    setDbStatus('Checking…', '');
+    const why = await checkDatabase(newUrl, newKey);
+    setDbStatus(why || 'Connected.', why ? 'bad' : 'ok');
+    if (why) { showToast('Settings were not saved. ' + why, 'error', 8000); return; }
+    const yes = await showConfirm('Connect this PC to ' + newUrl + '? It is used the next time Neo Service starts.', { title: 'Change the database', okText: 'Change it', danger: true });
+    if (!yes || !isAdminUnlocked || !isOwnerSignedIn()) return;
+    appState.settings.supabaseUrl = newUrl;
+    appState.settings.supabaseAnonKey = newKey;
+  }
   appState.settings.pathHwInfo = document.getElementById('settings-path-hwinfo').value.trim();
   appState.settings.pathCinebench = document.getElementById('settings-path-cinebench').value.trim();
   appState.settings.pathFurmark = document.getElementById('settings-path-furmark').value.trim();
@@ -6642,7 +6707,9 @@ async function handleSaveSettings() {
 
   await saveDatabase();
   document.getElementById('settings-modal').classList.remove('active');
-  
+  resetAdminLockState();
+  if (dbChanged) showToast('Saved. Restart Neo Service to use the new database.', 'info', 8000);
+
   if (currentMode === 'staff') {
     renderDashboard();
   } else if (currentMode === 'client' || currentMode === 'client-console') {
@@ -6767,6 +6834,7 @@ function setupEventListeners() {
   document.getElementById('btn-show-settings').addEventListener('click', openSettingsModal);
   document.getElementById('btn-close-settings').addEventListener('click', () => {
     document.getElementById('settings-modal').classList.remove('active');
+    resetAdminLockState();
   });
   document.getElementById('btn-save-settings').addEventListener('click', handleSaveSettings);
 
@@ -6775,6 +6843,12 @@ function setupEventListeners() {
   if (btnUnlockAdmin) {
     btnUnlockAdmin.addEventListener('click', unlockAdminSettings);
   }
+  const btnTestDb = document.getElementById('btn-test-db-connection');
+  if (btnTestDb) btnTestDb.addEventListener('click', testDbConnection);
+  ['settings-supabase-url', 'settings-supabase-key'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', () => setDbStatus('', ''));   // the old answer was for the old text
+  });
 
   // Admin database key visibility toggle
   const btnToggleVisibility = document.getElementById('btn-toggle-key-visibility');
@@ -10634,26 +10708,65 @@ async function catEditorDelete(sku, row) {
   } catch (e) { catEditorStatus('Delete failed: ' + e.message, true); }
 }
 
+// 1.19.1: one box instead of three window.prompt()s (Electron has none, so
+// "+ Add new" did nothing). A part that is already there is never overwritten.
+const CAT_EDITOR_LABELS = { cpu: 'Processor', gpu: 'Graphics card', ram: 'RAM', storage: 'Storage', psu: 'Power supply', motherboard: 'Motherboard', cooler: 'Cooler', case: 'Cabinet', other: 'Other' };
 async function catEditorAdd() {
+  const u = window.NeoQcUI;
   if (!supabaseClient) { catEditorStatus('Cloud catalogue not connected.', true); return; }
-  const name = prompt('New component name (e.g. "MSI B850M Gaming Pro WiFi"):');
-  if (!name || !name.trim()) return;
-  const category = (prompt('Category (cpu/gpu/ram/storage/psu/motherboard/cooler/case/other):', 'other') || 'other').trim().toLowerCase();
-  const priceRaw = prompt('Price ₹ (blank if unknown):', '');
-  const price_inr = priceRaw && priceRaw.trim() !== '' ? parseFloat(priceRaw) : null;
-  const sku = 'MANUAL-' + name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70);
-  catEditorStatus('Adding…');
-  try {
-    const now = new Date().toISOString();
-    const { error } = await supabaseClient.from('component_prices').upsert({
-      sku, name: name.trim(), category: CAT_EDITOR_CATEGORIES.indexOf(category) >= 0 ? category : 'other',
-      price_inr, source: 'admin-edit', source_method: 'catalogue-editor', fetched_at: now, updated_at: now, needs_review: false
-    }, { onConflict: 'sku' });
-    if (error) throw error;
-    if (catalogMatcher && catalogMatcher.addEntry) catalogMatcher.addEntry({ sku, name: name.trim(), category, price_inr });
-    catEditorStatus('Added “' + name.trim() + '”.');
-    catEditorSearch(name.trim());
-  } catch (e) { catEditorStatus('Add failed: ' + e.message, true); }
+  if (!currentProfile) { catEditorStatus('Sign in to add a part.', true); return; }
+  if (!u || !u.dialog) return;
+  const typed = (document.getElementById('cat-editor-search').value || '').trim();
+  let added = '', existing = '';
+  await u.dialog({
+    title: 'Add a part',
+    sub: 'It goes into the catalogue every PC uses',
+    okText: 'Add part',
+    body: '<div class="cat-add">' +
+      '<label class="ops-field"><span>Name</span><input type="text" id="cat-add-name" maxlength="200" autocomplete="off" placeholder="MSI B850M Gaming Pro WiFi" value="' + escapeHtmlLite(typed) + '"></label>' +
+      '<label class="ops-field"><span>Category</span><select id="cat-add-cat"><option value="">Choose</option>' +
+        CAT_EDITOR_CATEGORIES.map(c => '<option value="' + c + '">' + (CAT_EDITOR_LABELS[c] || c) + '</option>').join('') + '</select></label>' +
+      '<label class="ops-field"><span>Price in ₹ (leave empty if not known)</span><input type="number" id="cat-add-price" min="0" step="1" inputmode="numeric"></label>' +
+      '</div>',
+    onOk: async (root) => {
+      const name = root.querySelector('#cat-add-name').value.replace(/\s+/g, ' ').trim();
+      const category = root.querySelector('#cat-add-cat').value;
+      const priceEl = root.querySelector('#cat-add-price');
+      const priceRaw = priceEl.value.trim();
+      if (name.length < 3) return 'Write the part’s name.';
+      if (CAT_EDITOR_CATEGORIES.indexOf(category) === -1) return 'Choose a category.';
+      const price_inr = priceRaw === '' ? null : Number(priceRaw);
+      if ((priceEl.validity && priceEl.validity.badInput) || (price_inr !== null && !isFinite(price_inr))) return 'The price must be a number, or empty.';
+      if (price_inr !== null && price_inr < 0) return 'The price can’t be below zero.';
+      const client = supabaseClient;
+      if (!client) return 'Not connected. Try again when you are online.';
+      let slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70);
+      if (!slug) slug = Date.now().toString(36);
+      const sku = 'MANUAL-' + slug;
+      const now = new Date().toISOString();
+      try {
+        // the same name, whatever its case (% _ and \ are the pattern's own signs)
+        const same = await client.from('component_prices').select('sku, name').ilike('name', name.replace(/[\\%_]/g, '\\$&')).limit(1);
+        if (same.error) throw same.error;
+        if (same.data && same.data.length) { existing = same.data[0].name; return 'It is already in the catalogue: ' + existing + '.'; }
+        const { error } = await client.from('component_prices').insert({
+          sku, name, category, price_inr, source: 'admin-edit', source_method: 'catalogue-editor', fetched_at: now, updated_at: now, needs_review: false
+        });
+        if (error) {
+          if (error.code === '23505') return 'A part with nearly the same name is already in the catalogue. Search for it and edit that one.';
+          throw error;
+        }
+      } catch (e) { return 'It was not added: ' + (u.errText ? u.errText(e) : e.message); }
+      if (catalogMatcher && catalogMatcher.addEntry) catalogMatcher.addEntry({ sku, name, category, price_inr });
+      added = name;
+    }
+  });
+  const box = document.getElementById('cat-editor-search');
+  const show = added || existing;
+  if (!show) return;
+  if (box) box.value = show;
+  await catEditorSearch(show);
+  if (added) catEditorStatus('Added “' + added + '”.');
 }
 
 document.addEventListener('DOMContentLoaded', () => {

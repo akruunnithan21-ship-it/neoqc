@@ -48,6 +48,7 @@
   <link rel="stylesheet" href="care.css">
   <link rel="stylesheet" href="account-menu.css">
   <link rel="stylesheet" href="history-page.css">
+  <link rel="stylesheet" href="serial-box.css">
 </head>
 <body class="light-mode">
   
@@ -2119,11 +2120,12 @@
             <div class="settings-section sensitive-config-card" id="admin-credentials-card">
               <div class="settings-section-title-row">
                 <div class="settings-section-title">Cloud Database</div>
-                <span class="badge red" id="admin-lock-badge">🔒 Locked</span>
+                <span class="badge red" id="admin-lock-badge">Locked</span>
               </div>
-              <p class="settings-section-desc">Supabase credentials are admin-locked to prevent accidental changes.</p>
+              <p class="settings-section-desc">Which database this PC uses. It is locked so it is never changed by accident.</p>
               <div id="admin-unlock-prompt" class="unlock-prompt-container">
-                <button type="button" id="btn-unlock-admin" class="secondary-btn text-pink">🔑 Unlock Admin Credentials</button>
+                <button type="button" id="btn-unlock-admin" class="secondary-btn text-pink">Unlock with your PIN</button>
+                <p id="admin-unlock-note" class="settings-field-note hidden" style="margin:0;">Only the owner can unlock this, signed in on this PC.</p>
               </div>
               <div id="admin-sensitive-fields" class="hidden sensitive-locked-overlay">
                 <div class="settings-field margin-top">
@@ -2138,8 +2140,8 @@
                   </div>
                 </div>
                 <div class="margin-top">
-                  <button type="button" id="btn-test-db-connection" class="secondary-btn" disabled>Check Supabase Connection</button>
-                  <span id="db-connection-status" class="status-msg"></span>
+                  <button type="button" id="btn-test-db-connection" class="secondary-btn" disabled>Check the connection</button>
+                  <span id="db-connection-status" class="status-msg" role="status" style="margin-left: 10px; font-size: 0.9rem;"></span>
                 </div>
               </div>
             </div>
@@ -2728,25 +2730,24 @@
     <div class="glass-slab modal-card" style="max-width: 650px; width: 100%; padding: 30px; border-radius: 20px;">
       <div class="modal-header" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 20px;">
         <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO SERVICE UPDATED</h2>
-        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.19.0</span>
+        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.20.0</span>
       </div>
       <div class="modal-body" style="font-size: 0.92rem; line-height: 1.6; color: var(--text-dark); max-height: 420px; overflow-y: auto; padding-right: 5px;">
-        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.19.0</strong>:</p>
+        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.20.0</strong>:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <li><strong>Deadlines show the time that was set.</strong> A 6:00 pm deadline no longer reads 12:30. A QC lead can change a deadline with the Change button, and the build&rsquo;s history keeps the old and new date.</li>
-          <li><strong>History, in every tab.</strong> Finished new PCs, repairs and warranty parts by month, with search and filters. A row opens the full ticket.</li>
-          <li><strong>Customer questions reach the workshop.</strong> They show on the card and on the ticket page, where you answer them. The answer goes back to the Customers screen.</li>
-          <li><strong>What the customer was told and promised</strong> shows on every QC, Service and RMA card.</li>
-          <li><strong>A date, early.</strong> Moving a shop repair on after the diagnosis asks for the date to promise, or &ldquo;Can&rsquo;t say yet&rdquo;.</li>
-          <li><strong>Mark handed over</strong> on a finished PC records who handed it over and when.</li>
-          <li><strong>Your name opens your account:</strong> your work today, theme and size, change your PIN, your account on the website, updates and sign out.</li>
-          <li style="list-style: none; margin-left: -20px; font-weight: 700;">New in 1.18</li>
-          <li><strong>Customers, a new screen for customer success.</strong> It lists who to contact and why, and gives the one sentence to say.</li>
-          <li><strong>Calls and messages are logged.</strong> Opening WhatsApp counts as told only when the message is logged as sent.</li>
+          <li><strong>RMA tickets that were stuck can move on.</strong> Tickets made before this update no longer need a serial label photo.</li>
+          <li><strong>The serial number is read from its photo.</strong> New RMA tickets need one clear photo of the serial number. The app reads the barcode or the print, and you confirm it. Hard to read? Mark it on the photo, or type it twice. Someone else can cross-check it.</li>
+          <li><strong>Who gave it to the QC lead, and when.</strong> Asked on a new RMA when the part did not come from the customer.</li>
+          <li><strong>Delete an RMA ticket</strong> from its edit page, with a reason, for the people who are allowed.</li>
+          <li><strong>Add a part to the catalogue</strong> works again, and it never replaces a part that is already there.</li>
+          <li style="list-style: none; margin-left: -20px; font-weight: 700;">New in 1.19</li>
+          <li>Deadlines show the time that was set, and a QC lead can change one.</li>
+          <li>History in every tab. Customer questions, and what the customer was told, on every card.</li>
+          <li>Your name opens your account: your work today, theme and size, your PIN.</li>
         </ul>
       </div>
       <div class="modal-footer" style="border-top: 1px solid var(--glass-border); padding-top: 15px; display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.19.0</button>
+        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.20.0</button>
       </div>
     </div>
   </div>
@@ -2788,6 +2789,12 @@
   <script src="ops-ui.js"></script>
   <script src="ops-data.js"></script>
   <script src="photo-tray.js"></script>
+  <!-- 1.20 the serial photo: barcode engine, model, reader, box; deleting a ticket. -->
+  <script src="assets/ocr/zxing_reader.js"></script>
+  <script src="serial-model.js"></script>
+  <script src="serial-reader.js"></script>
+  <script src="serial-box.js"></script>
+  <script src="ticket-delete.js"></script>
   <script src="service-intake.js"></script>
   <script src="service.js"></script>
   <script src="rma.js"></script>

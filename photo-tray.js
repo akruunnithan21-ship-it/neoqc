@@ -43,7 +43,7 @@
 
   var ROLE_LABELS = {
     condition: 'Condition',
-    serial_label: 'Serial label',
+    serial_label: 'Serial number',
     invoice: 'Invoice',
     damage: 'Damage',
     packing: 'Packing',

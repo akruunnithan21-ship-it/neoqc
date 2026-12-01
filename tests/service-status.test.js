@@ -802,22 +802,30 @@ test('rmaGateProblems → ready_to_ship / with_vendor', function () {
   // 1.15 (v2.11): steps 2 and 3 come first; the rest below have them done.
   var bare = { stage: 'testing', purchase_source: 'unknown', fee_status: 'n_a' };
   var p = S.rmaGateProblems(bare, 'ready_to_ship', []);
-  assert.strictEqual(p.length, 6, JSON.stringify(p));
+  // 1.20 (v2.18): a part created before the serial rule is let past it…
+  assert.strictEqual(p.length, 4, JSON.stringify(p));
+  assert.ok(!p.some(function (s) { return /serial/i.test(s); }), JSON.stringify(p));
+  // …a new one needs a photo of the serial number, confirmed.
+  var ruled = Object.assign({ serial_rule: true }, bare);
+  p = S.rmaGateProblems(ruled, 'ready_to_ship', []);
+  assert.strictEqual(p.length, 5, JSON.stringify(p));
   assert.ok(/check the part first/i.test(p[0]) && /verify the bill/i.test(p[1]), JSON.stringify(p));
-  assert.strictEqual(S.rmaGateProblems(Object.assign({ skipSteps: true }, bare), 'ready_to_ship', []).length, 4, 'skipSteps leaves the rest');
-  assert.ok(p.some(function (s) { return /serial number/i.test(s); }));
-  assert.ok(p.some(function (s) { return /serial label/i.test(s); }));
+  assert.strictEqual(S.rmaGateProblems(Object.assign({ skipSteps: true }, ruled), 'ready_to_ship', []).length, 3, 'skipSteps leaves the rest');
+  assert.ok(p.some(function (s) { return s === 'Add a clear photo of the serial number.'; }));
   assert.ok(p.some(function (s) { return /where it was bought/i.test(s); }));
   assert.ok(p.some(function (s) { return /service centre/i.test(s); }));
 
-  var ok = { check_result: 'fault_confirmed', verified_at: 'x', stage: 'testing', serial: 'ABC123', purchase_source: 'neo_tokyo', vendor_id: 7, fee_status: 'n_a' };
+  var ok = { check_result: 'fault_confirmed', verified_at: 'x', stage: 'testing', serial: 'ABC123', purchase_source: 'neo_tokyo', vendor_id: 7, fee_status: 'n_a', serial_rule: true, serial_method: 'barcode' };
   assert.deepStrictEqual(S.rmaGateProblems(ok, 'ready_to_ship', ['serial_label']), []);
+  var unread = Object.assign({}, ok, { serial_method: null });
+  assert.deepStrictEqual(S.rmaGateProblems(unread, 'ready_to_ship', ['serial_label']), ['Confirm the serial number in the photo.']);
+  assert.deepStrictEqual(S.rmaGateProblems(unread, 'ready_to_ship', null), ['Confirm the serial number in the photo.'], 'known without the media');
+  assert.deepStrictEqual(S.rmaGateProblems(Object.assign({}, ok, { serial: '', serial_method: 'none' }), 'ready_to_ship', ['serial_label']), [], 'no serial on the part, recorded');
+  assert.deepStrictEqual(S.rmaGateProblems(Object.assign({}, ok, { serial_rule: false, serial_method: null, serial: '' }), 'ready_to_ship', []), [], 'created before the rule');
   assert.deepStrictEqual(S.rmaGateProblems(ok, 'ready_to_ship', [{ role: 'serial_label' }]), [], 'media rows accepted');
   assert.deepStrictEqual(S.rmaGateProblems(ok, 'ready_to_ship', { serial_label: 2 }), [], 'role counts accepted');
   assert.deepStrictEqual(S.rmaGateProblems(ok, 'ready_to_ship', null), [], 'media not loaded: photo checks skipped');
   assert.strictEqual(S.rmaGateProblems(ok, 'ready_to_ship', []).length, 1, 'known empty media: photo missing');
-  assert.strictEqual(S.rmaGateProblems({ check_result: 'fault_confirmed', verified_at: 'x', stage: 'testing', serial: '   ', purchase_source: 'neo_tokyo', vendor_id: 7 },
-                                       'ready_to_ship', ['serial_label']).length, 1, 'blank serial');
 
   var els = { check_result: 'fault_confirmed', verified_at: 'x', stage: 'awaiting_docs', serial: 'X', purchase_source: 'elsewhere', vendor_id: 7, fee_status: 'quoted' };
   var pe = S.rmaGateProblems(els, 'ready_to_ship', ['serial_label']);
@@ -832,7 +840,7 @@ test('rmaGateProblems → ready_to_ship / with_vendor', function () {
   assert.ok(/quote the handling fee/i.test(S.rmaGateProblems(els, 'ready_to_ship', ['serial_label', 'invoice'])[0]));
 
   // Dispatch re-checks the same gates from ready_to_ship.
-  var rts = { check_result: 'fault_confirmed', verified_at: 'x', stage: 'ready_to_ship', serial: 'X', purchase_source: 'neo_tokyo', vendor_id: 3 };
+  var rts = { check_result: 'fault_confirmed', verified_at: 'x', stage: 'ready_to_ship', serial: 'X', purchase_source: 'neo_tokyo', vendor_id: 3, serial_rule: true, serial_method: 'text' };
   assert.deepStrictEqual(S.rmaGateProblems(rts, 'with_vendor', ['serial_label']), []);
   assert.strictEqual(S.rmaGateProblems(rts, 'with_vendor', []).length, 1);
   assert.deepStrictEqual(S.rmaGateProblems(rts, 'ready_to_ship', ['serial_label']), [], 're-check in place');
@@ -875,7 +883,7 @@ test('A8 and A10 gates: with_tech moves, and the vendor shipping straight to the
   var wt = { check_result: 'fault_confirmed', verified_at: 'x', stage: 'with_tech', kind: 'psu', serial: 'X', purchase_source: 'neo_tokyo', vendor_id: 3 };
   assert.deepStrictEqual(S.rmaGateProblems(wt, 'received', []), [], 'bringing it in has no gate');
   assert.deepStrictEqual(S.rmaGateProblems(wt, 'ready_to_ship', ['serial_label']), [], 'hand delivery straight from the field');
-  assert.strictEqual(S.rmaGateProblems(Object.assign({}, wt, { serial: '' }), 'ready_to_ship', ['serial_label']).length, 1,
+  assert.strictEqual(S.rmaGateProblems(Object.assign({}, wt, { serial_rule: true }), 'ready_to_ship', ['serial_label']).length, 1,
                      'the shipping gates still apply');
   assert.deepStrictEqual(S.rmaGateProblems(Object.assign({}, wt, { disposition: 'withdrawn' }), 'closed'), []);
   assert.strictEqual(S.rmaGateProblems(Object.assign({}, wt, { disposition: 'replaced' }), 'closed').length, 1, 'withdrawn only');

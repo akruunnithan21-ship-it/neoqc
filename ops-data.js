@@ -2424,6 +2424,66 @@
     return afterRmaWrite(res, [id]);
   }
 
+  // ── 1.20 (v2.18): the serial photo, the handover, deleting ────────────────
+  async function setSerial(id, p) {
+    writable();
+    requireId(id, 'RMA part');
+    var q = { method: p.method, serial: clean(p.serial), again: clean(p.again), note: clean(p.note) };
+    if (p.mediaId != null) q.media_id = Number(p.mediaId);
+    var res = await rpc('rma_serial', { p_case_id: id, p: q });
+    return afterRmaWrite(res, [id]);
+  }
+  // → true when the second person read the same serial.
+  async function crossSerial(id, serial) {
+    writable();
+    requireId(id, 'RMA part');
+    var res = await rpc('rma_serial_cross', { p_case_id: id, p_serial: need(serial, 'Type the serial number you read on the part.') });
+    await afterRmaWrite(res, [id]);
+    return !!(res && res.match);
+  }
+  async function setHandover(intakeId, p) {
+    writable();
+    requireId(intakeId, 'RMA arrival');
+    var res = await rpc('rma_handover', { p_intake_id: intakeId, p: { handed_by: clean(p.by), handed_to: clean(p.to), handed_at: p.at } });
+    if (res && res.id) { mergeIntake(res); emit('intakes'); emit('units'); }
+    return res;
+  }
+  // Who may delete a ticket: { can, owner }. A server without v2.18: nobody.
+  var deleteAcc = null, deleteAccFor = '';
+  async function deleteAccess(fresh) {
+    var me = who();
+    if (demoFlag || !client() || !me) return { can: false, owner: false };
+    if (deleteAcc && deleteAccFor === me && !fresh) return deleteAcc;
+    try {
+      var r = await rpc('rma_can_delete', {}, READ_MS);
+      if (who() !== me) return { can: false, owner: false };
+      deleteAcc = { can: !!(r && r.can), owner: !!(r && r.owner) };
+      deleteAccFor = me;
+    } catch (e) { return { can: false, owner: false }; }
+    return deleteAcc;
+  }
+  async function deleteRma(id, reason) {
+    writable();
+    requireId(id, 'RMA part');
+    var u = unitById[id];
+    var res = await rpc('rma_delete', { p_case_id: id, p_reason: clean(reason) });
+    if (unitById[id]) { delete unitById[id]; unitsList = null; emit('units'); }
+    if (u && u.service_job_id) { try { await fetchJobsInto([String(u.service_job_id)], true); } catch (e) { quiet('jobs')(e); } }
+    return res;
+  }
+  async function deletedRmas() {
+    if (demoFlag) return [];
+    readable();
+    var r = await rpc('rma_deleted_list', {}, READ_MS);
+    return Array.isArray(r) ? r : [];
+  }
+  async function restoreRma(deletedId) {
+    writable();
+    var res = await rpc('rma_restore', { p_id: Number(deletedId) });
+    if (res && res.id) { try { await refreshUnits([String(res.id)]); } catch (e) { quiet('units')(e); } }
+    return res;
+  }
+
   // 1.15: the centre directory. Plain table writes under RLS (rma desk), like
   // addVendor; the database checks the shapes.
   function rowOrThrow(r, what) {
@@ -2715,7 +2775,7 @@
   // Longest side ≤ 2048 px, JPEG q 0.85. Re-encoding also drops EXIF (a
   // phone photo's GPS position). Any failure → null, and the original is
   // uploaded unchanged.
-  async function shrinkImage(file) {
+  async function shrinkImage(file, side) {
     var bmp = null, url = null;
     try {
       var src, w, h;
@@ -2728,7 +2788,7 @@
         src = await loadImageEl(url); w = src.naturalWidth; h = src.naturalHeight;
       }
       if (!w || !h) return null;
-      var scale = Math.min(1, MAX_SIDE / Math.max(w, h));
+      var scale = Math.min(1, (side || MAX_SIDE) / Math.max(w, h));
       var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
       var canvas = document.createElement('canvas');
       canvas.width = cw; canvas.height = ch;
@@ -2785,7 +2845,7 @@
 
     var body = file, mime = info.mime, ext = info.ext;
     if (info.resize) {
-      var small = await shrinkImage(file);
+      var small = await shrinkImage(file, r === 'serial_label' ? Math.max(MAX_SIDE, 2600) : 0);
       if (small && small.size <= MAX_FILE) { body = small; mime = 'image/jpeg'; ext = 'jpg'; }
     }
 
@@ -3929,6 +3989,8 @@
     addVendor: addVendor,
     // 1.15 (v2.11): the RMA steps and the centre directory
     rmaStep: rmaStep,
+    setSerial: setSerial, crossSerial: crossSerial, setHandover: setHandover,
+    deleteAccess: deleteAccess, deleteRma: deleteRma, deletedRmas: deletedRmas, restoreRma: restoreRma,
     brands: brands,
     routes: routes,
     saveBrand: saveBrand,

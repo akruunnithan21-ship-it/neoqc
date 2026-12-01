@@ -84,6 +84,7 @@
   <link rel="stylesheet" href="../care.css">
   <link rel="stylesheet" href="../account-menu.css">
   <link rel="stylesheet" href="../history-page.css">
+  <link rel="stylesheet" href="../serial-box.css">
   <style>
     /* Harness chrome only. The bar sits where the app's titlebar sits (32 px),
        so the rail and every screen are offset exactly as in the app. */
@@ -1279,6 +1280,12 @@ function switchScreen(mode) {
 })();
   </script>
   <script src="../photo-tray.js"></script>
+  <!-- 1.20 the serial photo: barcode engine, model, reader, box; deleting a ticket. -->
+  <script src="../assets/ocr/zxing_reader.js"></script>
+  <script src="../serial-model.js"></script>
+  <script src="../serial-reader.js"></script>
+  <script src="../serial-box.js"></script>
+  <script src="../ticket-delete.js"></script>
   <script src="../service-intake.js"></script>
   <script src="../service.js"></script>
   <script src="../rma.js"></script>

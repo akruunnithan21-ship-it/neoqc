@@ -54,7 +54,7 @@ var ITEM_COLS =['id', 'job_id', 'sort', 'is_primary', 'kind', 'label', 'serial',
   'invoice_no', 'purchase_date', 'condition_remarks', 'accessories', 'powers_on', 'returned_at', 'created_at', 'created_by'];
 var INTAKE_COLS = ['id', 'source', 'service_job_id', 'sender_kind', 'sender_name', 'sender_phone', 'sender_customer_id',
   'inbound_courier', 'inbound_awb', 'received_at', 'return_method', 'return_address', 'notes', 'created_at', 'created_by_email',
-  'created_by_name', 'client_request_id'];
+  'created_by_name', 'client_request_id', 'handed_by', 'handed_to', 'handed_at'];
 var UNIT_COLS = ['id', 'public_code', 'intake_id', 'service_job_id', 'service_item_id', 'holds_ticket', 'kind', 'brand', 'model',
   'serial', 'serial_norm', 'fault', 'diagnosed_by', 'our_finding', 'owner_name', 'owner_phone', 'purchase_source', 'invoice_no',
   'purchase_date', 'build_ticket_id', 'vendor_id', 'vendor_rma_no', 'expected_back_at', 'vendor_result', 'vendor_reason',
@@ -64,7 +64,9 @@ var UNIT_COLS = ['id', 'public_code', 'intake_id', 'service_job_id', 'service_it
   'data_handling' /* A11 */, 'replacement_serial_norm' /* A15, generated */, 'intake_seq' /* order in the create payload */,
   // 1.15 (sql/service-v2.11.sql): the RMA step facts
   'check_result', 'checked_at', 'checked_by', 'warranty_until', 'verify_problem', 'verified_at', 'verified_by',
-  'submitted_at', 'submitted_by', 'vendor_accepted_at', 'vendor_progress', 'vendor_ready_at', 'vendor_ready_via', 'return_confirmed'];
+  'submitted_at', 'submitted_by', 'vendor_accepted_at', 'vendor_progress', 'vendor_ready_at', 'vendor_ready_via', 'return_confirmed',
+  'serial_rule', 'serial_method', 'serial_media_id', 'serial_at', 'serial_by', 'serial_by_name', 'serial_note',
+  'serial_cross_at', 'serial_cross_by', 'serial_cross_name'];
 var SHIPMENT_COLS = ['id', 'direction', 'vendor_id', 'courier', 'awb', 'cost', 'notes', 'dispatched_at', 'delivered_at',
   'created_at', 'created_by_email', 'mode' /* A9 */, 'carried_by' /* A9 */];
 var SHIPMENT_ITEM_COLS = ['shipment_id', 'case_id'];

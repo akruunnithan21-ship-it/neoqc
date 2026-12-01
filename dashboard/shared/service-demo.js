@@ -382,7 +382,9 @@
         sender_kind: 'customer', sender_name: null, sender_phone: null, sender_customer_id: null,
         inbound_courier: null, inbound_awb: null, received_at: null,
         return_method: 'collect', return_address: null, notes: null,
-        created_at: null, created_by_email: null, created_by_name: null, client_request_id: null
+        created_at: null, created_by_email: null, created_by_name: null, client_request_id: null,
+        // 1.20 (v2.18): who gave it to the QC lead, and when.
+        handed_by: null, handed_to: null, handed_at: null
       }, o);
       I[key] = row;
       intakes.push(row);
@@ -413,7 +415,10 @@
         check_result: null, checked_at: null, checked_by: null, warranty_until: null, verify_problem: null,
         verified_at: null, verified_by: null, submitted_at: null, submitted_by: null,
         vendor_accepted_at: null, vendor_progress: null, vendor_ready_at: null, vendor_ready_via: null,
-        return_confirmed: true
+        return_confirmed: true,
+        // 1.20 (v2.18): the serial photo.
+        serial_rule: false, serial_method: null, serial_media_id: null, serial_at: null, serial_by: null, serial_by_name: null,
+        serial_note: null, serial_cross_at: null, serial_cross_by: null, serial_cross_name: null
       }, o);
       // Generated columns in the database (A15 adds the replacement's).
       row.serial_norm = serialNorm(row.serial);

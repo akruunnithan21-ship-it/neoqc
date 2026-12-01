@@ -388,3 +388,5 @@ button.ops-kpi:active { transform: translateY(1px); }
 @media (prefers-reduced-motion: reduce) {
   .ops-chip, .ops-kpi { transition: none; }
 }
+/* Settings → add a part to the catalogue (1.19.1) */
+.cat-add { display: grid; gap: 14px; }

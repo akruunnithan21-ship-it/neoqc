@@ -1773,7 +1773,7 @@
       if (rolesPartial(u.id)) {
         // Said, not enforced: the ticket's photos may well have it (rolesFor).
         var seen = rolesSeen(u.id), lack = [];
-        if (seen.indexOf('serial_label') === -1) lack.push('a photo of the serial label');
+        if (u.serial_rule && seen.indexOf('serial_label') === -1) lack.push('a photo of the serial number');
         if (u.purchase_source === 'elsewhere' && seen.indexOf('invoice') === -1 && seen.indexOf('vendor_doc') === -1) {
           lack.push('the customer’s invoice (or a warranty-check screenshot)');
         }
@@ -1907,6 +1907,8 @@
       push('step-check', 'Check again');
     }
     if (u.check_result === 'fault_confirmed' && (st === 'with_tech' || st === 'received' || st === 'testing' || st === 'awaiting_docs')) {
+      // 1.20: a new part needs its serial photo before the warranty check can pass.
+      if (serialBox() && serialBox().missing(u)) push('serial-photo', 'Add the serial photo');
       push('step-verify', st === 'awaiting_docs' ? 'Invoice is here — verify' : 'Verify bill and part');
       if (st !== 'awaiting_docs') push('step-check', 'Check again');
     }
@@ -1974,6 +1976,7 @@
       case 'return-part': dlgToCustomer(); break;
       case 'to-customer': dlgToCustomer(); break;
       case 'add-delivery-docs': switchTab('photos'); break;
+      case 'serial-photo': openSerial(); break;
       default: break;
     }
   }
@@ -2141,9 +2144,14 @@
         var probs = out === 'ok' ? gateCheck(Object.assign(augment(u), { vendor_id: vid || null, skipSteps: true }), 'ready_to_ship', rolesFor(unitId)) : [];
         needs.hidden = !probs.length;
         needs.innerHTML = probs.length ? '<div class="rma-gates-title">Also needed before it can go to the centre</div><ul>' +
-          probs.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : '';
+          probs.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
+          (serialBox() && serialBox().missing(u) ? '<button type="button" class="secondary-btn sv2-small" data-serial-now>Add the serial photo</button>' : '') : '';
       }
     };
+    body.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-serial-now]')) return;
+      openSerial(function () { u = unitById(unitId) || u; sync(); });
+    });
     var onDates = function (e) {
       var k = e.target && e.target.getAttribute('data-f');
       if (k !== 'pdate' && k !== 'months') return;
@@ -2443,8 +2451,11 @@
       fetchTicketOnce(u);
     } else {
       body.innerHTML = detailsHtml(u);
+      paintSerial();
+      paintHanded();
       paintFee();
       paintMoveBox();
+      paintDelete();
     }
   }
 
@@ -2545,6 +2556,102 @@
     return '<div class="sv-f"><span class="sv-f-k">' + esc(k) + '</span><span class="sv-f-v">' + esc(v) + '</span></div>';
   }
 
+  // 1.20 (v2.18): the serial photo. Painted on its own, so a save or someone
+  // else's change never touches what is being typed below it.
+  function serialBox() { return window.NeoSerialBox || null; }
+  function paintSerial() {
+    var host = el('rma-u-serial'), u = unitById(openUnitId), b = serialBox();
+    if (!host) return;
+    var html = u && b ? b.panel(u, canDesk() && u.stage !== 'closed') : '';
+    if (host.innerHTML !== html) host.innerHTML = html;
+  }
+  function openSerial(then) {
+    var unitId = openUnitId, g = sessionGen, u = unitById(unitId), b = serialBox();
+    if (!u || !b) return;
+    b.open(u, { onDone: function () {
+      if (isStale(g)) return;
+      forgetRoles(unitId);
+      loadRoles(unitId).then(function () {
+        if (isStale(g)) return;
+        if (openUnitId === unitId) {
+          var sn = el(fid('serial')), live = unitById(unitId);
+          // the serial just confirmed, unless something else was being typed
+          if (sn && live && unitBase && unitBase.id === unitId && (sn.value.trim() === (unitBase.u.serial || ''))) { sn.value = live.serial || ''; }
+          if (live && unitBase && unitBase.id === unitId) unitBase.u.serial = live.serial || '';
+          repaintAfterWrite(unitId);
+        }
+        if (then) then();
+      });
+    } });
+  }
+  // Who gave the part to the QC lead, and when (the arrival's, so every part of it).
+  function qcLead() {
+    var d = data(), list = [];
+    try { list = (d && d.staff && d.staff()) || []; } catch (e) { list = []; }
+    var leads = list.filter(function (p) { return p && p.active !== false && /QC\s*Lead/i.test(String(p.designation || '')); });
+    return leads.length === 1 ? leads[0].full_name : '';
+  }
+  function handedHtml(by, at) {
+    return '<div class="sv-grid">' +
+      '<label class="sv-field"><span>Given by</span><input type="text" data-hand="by" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Name of the person who gave it" value="' + esc(by || '') + '"></label>' +
+      '<label class="sv-field"><span>Date and time given</span><input type="datetime-local" data-hand="at" value="' + esc(at || localNow()) + '"></label>' +
+    '</div>';
+  }
+  function localNow() { var d = new Date(); d.setSeconds(0, 0); return localInput(d); }
+  function localInput(d) {
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  // { by, at } or the sentence that says what is wrong with it.
+  function readHanded(root) {
+    var by = String((root.querySelector('[data-hand="by"]') || {}).value || '').replace(/\s+/g, ' ').trim();
+    var raw = String((root.querySelector('[data-hand="at"]') || {}).value || '');
+    if (!by) return 'Write who gave it to ' + (qcLead() || 'the QC lead') + '.';
+    var t = raw ? new Date(raw) : null;
+    if (!t || isNaN(t.getTime())) return 'Add the date and time it was given.';
+    if (t.getTime() > Date.now() + 5 * 60000) return 'The date and time it was given is in the future.';
+    return { by: by, at: t.toISOString() };
+  }
+  function handedLine(it) {
+    return it.handed_by ? it.handed_by + (it.handed_at ? ', ' + fmtDateTime(it.handed_at) : '') + (it.handed_to ? ' (to ' + it.handed_to + ')' : '') : '';
+  }
+  async function dlgHandover() {
+    var g = sessionGen, unitId = openUnitId, u = unitById(unitId), it = u && intakeOf(u);
+    if (!it) return;
+    var body = dlgBody(handedHtml(it.handed_by || '', it.handed_at ? localInput(new Date(it.handed_at)) : ''));
+    var ok = await openDialog({ title: 'Who gave it to ' + (qcLead() || 'the QC lead') + '?', body: body, okText: 'Save', onOk: async function () {
+      var h = readHanded(body);
+      if (typeof h === 'string') return h;
+      try { await data().setHandover(it.id, { by: h.by, at: h.at, to: qcLead() || null }); } catch (e) { return failText(e); }
+      return true;
+    } });
+    if (!ok || isStale(g)) return;
+    toast('Saved.', 'success', 2500);
+    if (openUnitId === unitId && unitTab === 'details') paintHanded();
+  }
+  function paintHanded() {
+    var host = el('rma-u-handed'), u = unitById(openUnitId), it = u && intakeOf(u);
+    if (!host) return;
+    if (!it || it.handed_by === undefined || (it.sender_kind === 'customer' && !it.handed_by) || sourceOf(u) === 'stock') { host.innerHTML = ''; return; }
+    host.innerHTML = '<div class="sb-card"><div class="sb-card-m"><div class="sb-card-t">' + esc('Given to ' + (it.handed_to || qcLead() || 'the QC lead') + ' by') + '</div><div class="sb-card-s">' +
+      esc(handedLine(it) || 'Not written yet') + '</div></div><div class="sb-card-a">' +
+      (canDesk() && u.stage !== 'closed' ? '<button type="button" class="secondary-btn sv2-small" data-act="handover">' + (it.handed_by ? 'Change' : 'Write it') + '</button>' : '') + '</div></div>';
+  }
+  // Delete: the owner, and the people the owner named (the server checks).
+  var delAcc = null;
+  function paintDelete() {
+    var host = el('rma-u-delete'), u = unitById(openUnitId), d = data();
+    if (!host || !u || !d || !d.deleteAccess || !window.NeoTicketDelete) return;
+    var draw = function () {
+      var h = el('rma-u-delete');
+      if (!h || !delAcc || !delAcc.can) return;
+      h.innerHTML = '<button type="button" class="secondary-btn sv2-small" data-act="delete-ticket">Delete this ticket</button><p class="sv-hint">' +
+        (delAcc.owner ? 'You can restore it from History.' : 'You will be asked why. The owner sees it and can restore it.') + '</p>';
+    };
+    if (delAcc) draw();
+    d.deleteAccess().then(function (a) { delAcc = a; draw(); }, function () { /* no button */ });
+  }
+
   function detailsHtml(u) {
     var it = intakeOf(u);
     var job = jobOf(u);
@@ -2611,12 +2718,13 @@
 
     return linked +
       '<div class="sv-fields rma-facts">' + facts.join('') + '</div>' +
+      '<div id="rma-u-serial"></div><div id="rma-u-handed"></div>' +
       '<fieldset class="rma-fs"' + (ro ? ' disabled' : '') + '>' +
       '<h4 class="rma-sec-title">The part</h4>' +
       '<div class="sv-grid">' +
         ufield('Brand', fid('brand'), B.brand, { placeholder: 'e.g. ASUS' }) +
         ufield('Model', fid('model'), B.model, { placeholder: 'e.g. TUF RTX 4070 Ti' }) +
-        ufield('Serial (as printed on the label)', fid('serial'), B.serial, { wide: true, placeholder: 'Needed before it can ship' }) +
+        ufield('Serial number', fid('serial'), B.serial, { wide: true, placeholder: u.serial_rule ? 'Read from the photo above, or type it' : '' }) +
         '<div id="rma-u-buildhint" class="sv-span2 rma-hint-slot"></div>' +
         ufield('Fault', fid('fault'), B.fault, { textarea: true, wide: true }) +
         uselect('Who found the fault?', fid('diagnosed_by'), B.diagnosed_by || 'customer', DIAG_OPTIONS) +
@@ -2660,7 +2768,8 @@
         '<div class="sv-actions"><button type="button" id="rma-u-save" class="primary-pink-btn">Save changes</button>' +
         '<span id="rma-u-status" class="sv-status"></span></div>') +
       '<div id="rma-u-fee"></div>' +
-      '<div id="rma-u-movebox"></div>';
+      '<div id="rma-u-movebox"></div>' +
+      '<div id="rma-u-delete" class="rma-delete"></div>';
   }
 
   // A quiet check as the serial is typed: is it one of our builds?
@@ -2958,7 +3067,7 @@
     } else if (to === 'awaiting_docs') {
       out += '<p class="sv-hint sv-span2">Say in the note what we need — an invoice, a photo, their go-ahead. The customer reads it on their tracking page.</p>';
     } else if (to === 'ready_to_ship') {
-      out += '<p class="sv-hint sv-span2">It needs a serial, a photo of the serial label, where it was bought and a vendor' +
+      out += '<p class="sv-hint sv-span2">It needs ' + (u.serial_rule ? 'a photo of the serial number, ' : '') + 'where it was bought and a vendor' +
              (isDrive(u.kind) ? ', what happened to the data on the drive' : '') +
              ' — and, if bought elsewhere, the invoice (or a warranty-check screenshot) and an agreed fee.</p>';
     }
@@ -3085,7 +3194,7 @@
         '<div id="rma-u-tray" class="rma-tray-host"></div>' +
         '<div class="sv-actions"><button type="button" id="rma-u-upload" class="primary-pink-btn">Upload</button>' +
         '<span id="rma-u-upstatus" class="sv-status"></span></div>' +
-        '<p class="sv-hint">Photos are private. The serial label photo and, for parts bought elsewhere, the invoice (a PDF is fine) or a warranty-check screenshot are what let a part ship. Invoices, serial labels and vendor documents are never shown to the customer.</p>' +
+        '<p class="sv-hint">Photos are private. The serial number photo is added on the Details tab. For parts bought elsewhere, the invoice (a PDF is fine) or a warranty-check screenshot lets a part ship. Invoices, serial numbers and vendor documents are never shown to the customer.</p>' +
       '</div>' : '') +
       '<div id="rma-u-gallery" class="rma-gallery"><div class="sv-empty">Loading…</div></div>' +
       // Always drawn (hidden until there are rows): the part may be linked to
@@ -3416,6 +3525,10 @@
         case 'add-vendor-pick': addVendorIntoSelect(); break;
         case 'open-ticket': openTicket(u.service_job_id); break;
         case 'open-followup': openTicket(u.followup_job_id); break;
+        case 'serial-photo': openSerial(); break;
+        case 'serial-cross': if (serialBox()) serialBox().cross(u, { onDone: function () { repaintAfterWrite(u.id); } }); break;
+        case 'handover': dlgHandover(); break;
+        case 'delete-ticket': deleteThis(); break;
         default: break;
       }
     });
@@ -3434,6 +3547,15 @@
       if (e.target && e.target.id === fid('serial')) onDetailsSerialInput();
     });
     root.addEventListener('keydown', enterGuard);
+  }
+
+  async function deleteThis() {
+    var unitId = openUnitId, g = sessionGen, u = unitById(unitId), it = u && intakeOf(u);
+    if (!u || !window.NeoTicketDelete) return;
+    var gone = await window.NeoTicketDelete.open(u, { owner: !!(delAcc && delAcc.owner), customer: u.owner_name || (it && it.sender_name) || '', label: kindLabel(u.kind) + ' · ' + brandModel(u), stage: staffStage(u.stage) });
+    if (!gone || isStale(g)) return;
+    if (openUnitId === unitId) closeUnit(true);
+    if (screenActive()) renderView();
   }
 
   async function addVendorIntoSelect() {
@@ -3466,6 +3588,8 @@
     paintActions();
     paintTabs();
     if (unitTab === 'details') {
+      paintSerial();
+      paintHanded();
       paintFee();
       if (moveBoxPristine()) paintMoveBox();
     } else if (unitTab === 'ticket') {
@@ -3502,10 +3626,13 @@
     var c = catalog();
     var condOpts = ((c && c.CONDITION_CHIPS) || ['No visible damage', 'Scratches', 'Dents', 'Seal broken']).map(function (x) { return { value: x, label: x }; });
     var received = false, tray = null;
+    // 1.20: a part that did not come from the customer says who gave it to the QC lead.
+    var itR = intakeOf(u), needHand = !!itR && itR.handed_by === null && itR.sender_kind !== 'customer' && sourceOf(u) !== 'stock', handDone = false;
     var body = dlgBody(
       '<p>Mark <strong>' + esc(u.public_code || '') + '</strong> (' + esc(kindLabel(u.kind) + ' · ' + brandModel(u)) + ') as received at the shop.</p>' +
       '<div class="sv-field"><span>Condition on arrival</span>' + chipsHtml('cond', condOpts, [], { multi: true, label: 'Condition on arrival' }) + '</div>' +
       dfield('Note (optional)', 'note', '', { textarea: true, wide: true, placeholder: 'e.g. Box arrived sealed, part wrapped in bubble wrap' }) +
+      (needHand ? '<div class="rma-handed"><h4>' + esc('Who gave it to ' + (qcLead() || 'the QC lead') + '?') + '</h4>' + handedHtml('', '') + '</div>' : '') +
       '<div class="rma-dlg-tray"></div>');
     var ok = await openDialog({
       title: 'Mark received', body: body, okText: 'Mark received', wide: true,
@@ -3521,6 +3648,8 @@
         if (!received) {
           var live = unitById(unitId);
           if (!live || live.stage !== fromStage) return 'This part has moved on since — close this and look again.';
+          var hand = needHand ? readHanded(body) : null;
+          if (typeof hand === 'string') return hand;
           var noPhotos = !photoCount(tray);
           if (noPhotos) {
             var go = await confirmBox('No photos of the part. Photos are the proof of how it arrived. Accept without photos?',
@@ -3537,6 +3666,7 @@
           catch (e) { return isStale(g) ? false : failText(e); }
           received = true;
           if (isStale(g)) return false;           // signed out meanwhile: no more writes
+          if (hand && !handDone) { try { await data().setHandover(itR.id, { by: hand.by, at: hand.at, to: qcLead() || null }); handDone = true; } catch (e) { toast('Received. Who gave it was not saved: ' + failText(e), 'warning'); } if (isStale(g)) return false; }
           var cond = readChip(body, 'cond') || [];
           var notes = [];
           if (cond.length) notes.push('Condition on arrival: ' + cond.join(', ') + '.');
@@ -4215,6 +4345,8 @@
             '<label class="sv-field"><span>Phone</span><input type="text" id="rma-in-phone" inputmode="tel" autocomplete="off" spellcheck="false" maxlength="20" placeholder="10-digit mobile, or with the country code"></label>' +
           '</div>' +
           '<div id="rma-in-lookup" class="rma-in-lookup" aria-live="polite"></div>' +
+          // 1.20 (owner): when it did not come from the customer.
+          '<div id="rma-in-handed" class="rma-handed hidden"><h4>' + esc('Who gave it to ' + (qcLead() || 'the QC lead') + '?') + '</h4>' + handedHtml('', '') + '</div>' +
         '</section>' +
         '<section class="rma-in-sec" id="rma-in-courier"><h3 class="rma-in-h">The box</h3>' +
           chipsHtml('inhand', [{ value: 'now', label: 'Box arrived now' }, { value: 'expected', label: 'Expected — not here yet' }], f.inHand ? 'now' : 'expected', { label: 'Is the part in hand' }) +
@@ -4254,7 +4386,8 @@
         '<label class="sv-field"><span>What is it?</span><select data-f="kind" class="settings-select"><option value="">Choose…</option>' + kinds + '</select></label>' +
         dfield('Brand', 'brand', '', { placeholder: 'e.g. ASUS', attrs: ' list="rma-brand-list"' }) +
         dfield('Model', 'model', '', { placeholder: 'e.g. TUF RTX 4070 Ti' }) +
-        dfield('Serial (as printed on the label)', 'serial', '', { placeholder: 'Optional now — needed before it ships' }) +
+        '<div class="rma-in-snwrap"><div class="rma-in-snrow">' + dfield('Serial number', 'serial', '', { placeholder: 'Read it from a photo, or type it' }) +
+          '<button type="button" class="secondary-btn rma-small" data-act="read-serial">Read from a photo</button></div><p class="rma-in-snok" data-slot="sn"></p></div>' +
         '<div class="sv-span2 rma-hint-slot" data-slot="build"></div>' +
         '<input type="hidden" data-f="build_ticket_id" value="">' +
         dfield('Fault', 'fault', '', { textarea: true, wide: true, placeholder: 'What is wrong with it, in the sender’s words' }) +
@@ -4383,7 +4516,7 @@
     if (T && typeof T.create === 'function' && th) {
       try {
         rec.tray = T.create(th, { roles: ['condition', 'serial_label', 'invoice'], defaultRole: 'condition', allowPdf: true, minPhotos: 0,
-                                  label: 'Photos of this part — a photo of the serial label is needed before it ships' });
+                                  label: 'Photos of this part' });
         if (rec.tray && typeof rec.tray.onChange === 'function') rec.tray.onChange(function () { if (form === f) f.touched = true; });
       } catch (e) {
         rec.tray = null;
@@ -4441,6 +4574,8 @@
     });
     show(el('rma-in-sender'), !stock);
     show(el('rma-in-courier'), courier);
+    var hb = el('rma-in-handed');
+    if (hb) hb.classList.toggle('hidden', !handNeeded(f));
     show(el('rma-in-return'), !stock);
     show(el('rma-in-addr-wrap'), !stock && f.ret === 'courier');
     var boxOn = courier && f.inHand;
@@ -4482,6 +4617,9 @@
     var create = el('rma-in-create');
     if (create && !f.busy && !f.done) create.textContent = (courier && !f.inHand) ? 'Log expected box' : 'Create RMA';
   }
+
+  // 1.20: asked when the part is here and did not come from the customer.
+  function handNeeded(f) { return f.source !== 'stock' && f.senderKind !== 'customer' && (f.source !== 'courier' || f.inHand); }
 
   // A name the lookup filled in belongs to the number it was looked up for.
   // Once the number changes (a typo fixed, or no longer a valid number) that
@@ -4572,7 +4710,29 @@
     syncIntake(f);
   }
 
+  // 1.20: the serial read out of a photo, which goes into the part's photos.
+  async function readCardSerial(f, rec) {
+    var b = serialBox();
+    if (!rec || !b) return;
+    var r = await b.capture({ brand: fval(rec.el, 'brand'), kind: fval(rec.el, 'kind'), modelName: fval(rec.el, 'model'), known: [] });
+    if (!r || form !== f || f.done || f.busy || f.units.indexOf(rec) === -1) return;
+    var sn = fel(rec.el, 'serial');
+    if (sn && r.method !== 'none') sn.value = r.serial;
+    if (r.file && rec.tray) { try { rec.tray.addFiles([r.file], 'serial_label'); } catch (e) { toast('The photo could not be added: ' + errMsg(e), 'warning'); } }
+    rec.serialCheck = { method: r.method, serial: r.serial || '', again: r.again || '', note: r.note || '' };
+    f.touched = true;
+    paintCardSerial(rec);
+    onCardSerial(f, rec);
+  }
+  function snNorm(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function paintCardSerial(rec) {
+    var slot = rec.el.querySelector('[data-slot="sn"]'), c = rec.serialCheck;
+    if (!slot) return;
+    if (c && c.method !== 'none' && snNorm(fval(rec.el, 'serial')) !== snNorm(c.serial)) { rec.serialCheck = c = null; }
+    slot.textContent = !c ? '' : c.method === 'none' ? 'No serial number on it: ' + c.note : 'Confirmed: ' + (serialBox().HOW[c.method] || '') + '.';
+  }
   function onCardSerial(f, rec) {
+    paintCardSerial(rec);
     clearTimeout(rec.serialTimer);
     var slot = rec.el.querySelector('[data-slot="build"]');
     var hid = fel(rec.el, 'build_ticket_id');
@@ -4600,6 +4760,10 @@
       if (f.senderKind !== 'our_tech' && !validPhone(rawPhone)) return { msg: 'Enter the sender’s mobile number (10 digits, or with the country code) — it is how they track the claim.', focus: el('rma-in-phone') };
       if (rawPhone && !validPhone(rawPhone)) return { msg: 'That phone number does not look like a mobile number.', focus: el('rma-in-phone') };
       if (f.ret === 'courier' && !String((el('rma-in-addr') || {}).value || '').trim()) return { msg: 'A courier return needs a return address.', focus: el('rma-in-addr') };
+      if (handNeeded(f)) {
+        var hr = el('rma-in-handed'), hv = readHanded(hr);
+        if (typeof hv === 'string') return { msg: hv, focus: hr.querySelector(/who gave/i.test(hv) ? '[data-hand="by"]' : '[data-hand="at"]') };
+      }
     }
     for (var i = 0; i < f.units.length; i++) {
       var c = f.units[i].el, n = 'Part ' + (i + 1) + ': ';
@@ -4634,8 +4798,12 @@
     var rawPhone = String((el('rma-in-phone') || {}).value || '').trim();
     var name = String((el('rma-in-name') || {}).value || '').trim();
     var courier = f.source === 'courier';
+    var hand = handNeeded(f) ? readHanded(el('rma-in-handed')) : null;
+    if (typeof hand === 'string') hand = null;
     return {
       client_request_id: f.crid,
+      // 1.20 (v2.18): who gave it to the QC lead, and when.
+      handed_by: hand ? hand.by : null, handed_at: hand ? hand.at : null, handed_to: hand ? (qcLead() || null) : null,
       source: f.source,
       sender_kind: stock ? 'shop' : f.senderKind,
       // SPEC-GAP: shop stock has no outside sender; the intake still needs a
@@ -4702,7 +4870,7 @@
     var photos = f.units.reduce(function (s, r) { return s + photoCount(r.tray); }, 0) + photoCount(f.boxTray);
     f.noPhotos = false;
     if (payload.in_hand && !photos) {
-      var go = await confirmBox('No photos of the parts. A photo of the serial label is needed before anything ships, and condition photos protect us if a part was already damaged. Accept without photos?',
+      var go = await confirmBox('No photos of the parts. A clear photo of the serial number is needed before anything goes to the service centre, and condition photos protect us if a part was already damaged. Accept without photos?',
         { title: 'No photos', okText: 'Accept without photos' });
       if (!go || form !== f || f.busy || f.done) return;
       f.noPhotos = true;
@@ -4796,6 +4964,19 @@
         forgetRoles(j.unit.id);
       }
     }
+    // 1.20: the serials confirmed on the form, once their photos are up.
+    for (var si = 0; si < f.units.length && !isStale(g); si++) {
+      var sc = f.units[si].serialCheck, su = f.doneUnits[si];
+      if (!sc || !su) continue;
+      if (form === f) inStatus('Saving the serial number of part ' + (si + 1) + '…', '');
+      try {
+        var mrows = await data().media({ caseId: su.id });
+        var mrow = (mrows || []).filter(function (m) { return m.role === 'serial_label' && !m.from_item; })[0];
+        if (!mrow) throw new Error('Its photo did not upload. Add the serial photo from the part.');
+        await data().setSerial(su.id, { method: sc.method, serial: sc.serial, again: sc.again, note: sc.note, mediaId: mrow.id });
+      } catch (e) { if (!isStale(g)) f.failures.push({ job: { label: 'the serial number check', unit: su, tray: null, serial: true }, count: 0, error: failText(e) }); }
+      forgetRoles(su.id);
+    }
     f.busy = false;
     if (isStale(g)) { destroyFormTrays(f); return; }
     if (screenActive()) renderView();
@@ -4818,7 +4999,7 @@
         var what = x.job.tray ? ((x.count ? x.count + ' photo' + (x.count === 1 ? '' : 's') : 'Photos') + ' for ' + x.job.label) : x.job.label;
         return '<div class="rma-in-failrow">' + esc(what + ' (' + (x.job.unit.public_code || '') + ')' + (x.error ? ' — ' + x.error : '')) +
           (x.job.tray ? ' <button type="button" class="secondary-btn rma-small" data-retry="' + i + '">Retry</button>'
-                      : ' <span class="rma-muted">Set it in the part’s Details tab.</span>') + '</div>';
+                      : ' <span class="rma-muted">' + (x.job.serial ? 'Open the part and press “Add the serial photo”.' : 'Set it in the part’s Details tab.') + '</span>') + '</div>';
       }).join('') + '</div>' : '';
     body.innerHTML = '<div class="rma-in-done">' +
       '<div class="rma-in-done-h">Logged ' + f.doneUnits.length + ' part' + (many ? 's' : '') + '</div>' +
@@ -4898,6 +5079,8 @@
         syncIntake(f);
         return;
       }
+      var rs = t.closest('[data-act="read-serial"]');
+      if (rs && !f.done && !f.busy) { readCardSerial(f, recOfCard(f, rs.closest('.rma-in-unit'))); return; }
       var rm = t.closest('[data-act="remove-unit"]');
       if (rm) { var uc = rm.closest('.rma-in-unit'); if (uc) removeUnitCard(f, uc.getAttribute('data-ukey')); return; }
       var lb = t.closest('[data-link-build]');
