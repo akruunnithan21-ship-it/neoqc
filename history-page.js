@@ -233,7 +233,7 @@
   function open(scope) {
     ensureRoot();
     st = fresh(scope || 'all');
-    // 1.20: the owner's list of deleted RMA tickets
+    // 1.20: the owner's list of deleted tickets
     var delBtn = root.querySelector('#hp-deleted'), dd = D();
     delBtn.classList.add('hidden');
     if (dd && dd.deleteAccess && window.NeoTicketDelete) dd.deleteAccess().then(function (a) { delBtn.classList.toggle('hidden', !(a && a.owner)); }, function () { /* no button */ });

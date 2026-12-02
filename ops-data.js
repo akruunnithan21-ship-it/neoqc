@@ -2448,18 +2448,19 @@
     if (res && res.id) { mergeIntake(res); emit('intakes'); emit('units'); }
     return res;
   }
-  // Who may delete a ticket: { can, owner }. A server without v2.18: nobody.
+  // Who may delete a ticket: { can, owner, service }. A server without v2.18:
+  // nobody; without v2.19: RMA tickets only.
   var deleteAcc = null, deleteAccFor = '';
   async function deleteAccess(fresh) {
     var me = who();
-    if (demoFlag || !client() || !me) return { can: false, owner: false };
+    if (demoFlag || !client() || !me) return { can: false, owner: false, service: false };
     if (deleteAcc && deleteAccFor === me && !fresh) return deleteAcc;
     try {
       var r = await rpc('rma_can_delete', {}, READ_MS);
-      if (who() !== me) return { can: false, owner: false };
-      deleteAcc = { can: !!(r && r.can), owner: !!(r && r.owner) };
+      if (who() !== me) return { can: false, owner: false, service: false };
+      deleteAcc = { can: !!(r && r.can), owner: !!(r && r.owner), service: !!(r && r.service) };
       deleteAccFor = me;
-    } catch (e) { return { can: false, owner: false }; }
+    } catch (e) { return { can: false, owner: false, service: false }; }
     return deleteAcc;
   }
   async function deleteRma(id, reason) {
@@ -2471,16 +2472,30 @@
     if (u && u.service_job_id) { try { await fetchJobsInto([String(u.service_job_id)], true); } catch (e) { quiet('jobs')(e); } }
     return res;
   }
-  async function deletedRmas() {
+  async function deleteJob(id, reason) {
+    writable();
+    requireId(id, 'ticket');
+    var units = unitsOfJob(id).map(function (u) { return u.id; });
+    var res = await rpc('service_delete', { p_job_id: id, p_reason: clean(reason) });
+    delete pinnedJobs[String(id)];
+    if (dropJob(String(id))) { emit('jobs'); emit('items'); }
+    if (units.length) { try { await refreshUnits(units); } catch (e) { quiet('units')(e); } }
+    return res;
+  }
+  // Both kinds, newest first: the server keeps one list.
+  async function deletedTickets() {
     if (demoFlag) return [];
     readable();
     var r = await rpc('rma_deleted_list', {}, READ_MS);
     return Array.isArray(r) ? r : [];
   }
-  async function restoreRma(deletedId) {
+  async function restoreTicket(deletedId) {
     writable();
     var res = await rpc('rma_restore', { p_id: Number(deletedId) });
-    if (res && res.id) { try { await refreshUnits([String(res.id)]); } catch (e) { quiet('units')(e); } }
+    if (res && res.id) {
+      try { await (res.kind === 'service' ? fetchJobsInto([String(res.id)], true) : refreshUnits([String(res.id)])); }
+      catch (e) { quiet(res.kind === 'service' ? 'jobs' : 'units')(e); }
+    }
     return res;
   }
 
@@ -3990,7 +4005,7 @@
     // 1.15 (v2.11): the RMA steps and the centre directory
     rmaStep: rmaStep,
     setSerial: setSerial, crossSerial: crossSerial, setHandover: setHandover,
-    deleteAccess: deleteAccess, deleteRma: deleteRma, deletedRmas: deletedRmas, restoreRma: restoreRma,
+    deleteAccess: deleteAccess, deleteRma: deleteRma, deleteJob: deleteJob, deletedTickets: deletedTickets, restoreTicket: restoreTicket,
     brands: brands,
     routes: routes,
     saveBrand: saveBrand,

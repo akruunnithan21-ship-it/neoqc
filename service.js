@@ -2089,6 +2089,7 @@
       body.innerHTML = detailsHtml(job);
       paintQuotes(job.id); loadQuotes(job.id);
       paintHandover(job.id); if (job.stage === 'closed' && job.bill_total != null) loadPayments(job.id);
+      paintDelete();
     }
     else if (jobTab === 'items') { body.innerHTML = itemsTabHtml(job); loadItemPhotoCounts(job.id); }
     else if (jobTab === 'visit') { body.innerHTML = visitTabHtml(job); loadFieldActivity(job.id); }
@@ -2346,12 +2347,45 @@
     html += '<div id="sv2-handover-sec"></div>';
     html += '<div id="sv2-quote-sec"></div>';
     html += '<div id="sv2-movebox">' + moveBoxHtml(job) + '</div>';
+    html += '<div id="sv2-delete" class="rma-delete"></div>';
 
     // Snapshot exactly what the form is being painted from. saveDetails diffs
     // against this and sends ONLY what the user actually changed.
     formBase = { id: job.id, stage: job.stage, type: t, hidden: hidden, fields: fields, values: {} };
     fields.forEach(function (f) { formBase.values[f.col] = baseValueOf(job, f); });
     return html;
+  }
+
+  // 1.20.1 — Delete: the owner, and the people the owner named (the server checks).
+  function paintDelete() {
+    var d = D(), jobId = openJobId;
+    if (!byId('sv2-delete') || !d || typeof d.deleteAccess !== 'function' || !window.NeoTicketDelete) return;
+    d.deleteAccess().then(function (a) {
+      var host = byId('sv2-delete');
+      if (!host || openJobId !== jobId || !a || !a.can || !a.service) return;
+      host.innerHTML = '<button type="button" class="secondary-btn sv2-small" data-dact="delete-ticket">Delete this ticket</button><p class="sv-hint">' +
+        (a.owner ? 'You can restore it from History.' : 'You will be asked why. The owner sees it and can restore it.') + '</p>';
+    }, function () { /* no button */ });
+  }
+  async function deleteThis() {
+    var jobId = openJobId, epoch = closeEpoch, d = D(), job = jobById(jobId);
+    if (!job || !window.NeoTicketDelete) return;
+    var acc = await d.deleteAccess();
+    if (openJobId !== jobId || !acc.can) return;
+    var warn = [];
+    if (job.stage === 'en_route') warn.push('A technician is on the way to the customer now.');
+    if (job.stage === 'on_site' || job.stage === 'in_session') warn.push('A technician is working on it with the customer now.');
+    if (job.stage === 'verifying') warn.push('It is being tested now.');
+    if (job.has_device_password) warn.push('The saved device password can’t be brought back.');
+    var paid = cachedPaid(jobId);
+    if (paid > 0) warn.push(money(paid) + ' was paid on this ticket.');
+    var gone = await window.NeoTicketDelete.open(job, { kind: 'service', owner: !!acc.owner, customer: titleName(job), label: job.device_label || typeLabel(typeOf(job)), stage: stageLabel(job.stage), warn: warn });
+    if (!gone || closeEpoch !== epoch) return;
+    if (openJobId === jobId) closePanelNow();
+  }
+  function cachedPaid(jobId) {
+    var d = D();
+    return (d && typeof d.cachedPayments === 'function' ? d.cachedPayments(jobId) : []).reduce(function (t, p) { return t + (Number(p.amount) || 0); }, 0);
   }
 
   function validateDetails(job, patch) {
@@ -5858,6 +5892,7 @@
       else if (a === 'pw-copy') copyPassword();
       else if (a === 'pw-set') passwordDialog();
       else if (a === 'pw-remove') removePassword();
+      else if (a === 'delete-ticket') deleteThis();
       return;
     }
     var ma = t.closest('[data-mact]');
