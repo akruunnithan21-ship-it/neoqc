@@ -388,6 +388,12 @@
   .neo-confirm-ok:hover { background: var(--primary-pink-hover); }
   .neo-confirm-ok.danger { background: var(--status-urgent); }
   .neo-confirm-ok.danger:hover { background: #dc2626; }
+  /* 1.22 — askChoice(): up to three answers, an optional date-time box */
+  .neo-choice-box { width: min(500px, 100%); }
+  .neo-choice-actions { flex-wrap: wrap; }
+  .neo-choice-when { display: flex; flex-direction: column; gap: 6px; margin: -6px 0 16px; font-size: 0.78rem; font-weight: 700; color: var(--text-muted); }
+  .neo-choice-when input { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--glass-border); background: var(--nt-surface, rgba(255,255,255,0.6)); color: var(--text-dark); font: inherit; font-size: 0.9rem; font-weight: 600; }
+  .neo-choice-note { margin: -8px 0 16px; font-size: 0.78rem; color: var(--text-muted); }
 
   /* ---- Staff login + tier notice (v2.0.0 P1) ---- */
   /* Centre the card, like #splash-screen (the generic .screen.active is

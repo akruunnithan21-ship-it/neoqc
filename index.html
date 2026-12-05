@@ -37,6 +37,10 @@
        purpose: it re-tokens every sheet above. -->
   <link rel="stylesheet" href="neo-theme.css">
   <link rel="stylesheet" href="bench.css">
+  <!-- 1.21 Neo Forge on the bench; the build ticket's timeline and notes; the parts search. -->
+  <link rel="stylesheet" href="neo-forge.css">
+  <link rel="stylesheet" href="build-journal.css">
+  <link rel="stylesheet" href="spec-form.css">
   <link rel="stylesheet" href="overview.css">
   <!-- 1.16 QC after a service. -->
   <link rel="stylesheet" href="qc-service.css">
@@ -583,11 +587,11 @@
           <div class="ticket-association-panel bc-ticket">
             <label class="bc-ticket-label" for="client-ticket-select">Connected build</label>
             <div class="bc-ticket-row">
-              <select id="client-ticket-select" class="large-select" style="flex-grow: 1; padding: 8px 12px; border-radius: 6px; background: rgba(0,0,0,0.25); border: 1px solid var(--glass-border); color: white; font-size: 0.85rem; outline: none; transition: border-color 0.2s;" onfocus="this.style.borderColor='var(--primary-pink)'" onblur="this.style.borderColor='var(--glass-border)'">
+              <select id="client-ticket-select" class="large-select" style="flex-grow: 1; padding: 8px 12px; border-radius: 6px; background: rgba(0,0,0,0.25); border: 1px solid var(--glass-border); color: white; font-size: 0.85rem; outline: none; transition: border-color 0.2s;">
                 <option value="">-- Choose Ticket --</option>
               </select>
               <span class="bc-or">or</span>
-              <input type="text" id="client-ticket-input" placeholder="Ticket ID, e.g. #AB12CD" class="large-select" style="flex-grow: 1; padding: 8px 12px; background: rgba(0,0,0,0.25); border: 1px solid var(--glass-border); color: white; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; outline: none; transition: border-color 0.2s;" onfocus="this.style.borderColor='var(--primary-pink)'" onblur="this.style.borderColor='var(--glass-border)'">
+              <input type="text" id="client-ticket-input" placeholder="Ticket ID, e.g. #AB12CD" class="large-select" style="flex-grow: 1; padding: 8px 12px; background: rgba(0,0,0,0.25); border: 1px solid var(--glass-border); color: white; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; outline: none; transition: border-color 0.2s;">
             </div>
           </div>
         </section>
@@ -852,6 +856,8 @@
                 <button type="button" id="c-btn-tortured-enough" class="stress-btn">😈 I have tortured this PC enough</button>
               </div>
             </div>
+            <!-- 1.21 Neo Forge: test one part at a time (neo-forge.js, forge-main.js). -->
+            <section id="neo-forge" class="nf bc-card" aria-label="Neo Forge"></section>
             <!-- telemetry hud grid: the live tiles, then the two benchmark scores -->
             <div class="bc-section-head">
               <span class="bc-section-title">Live telemetry</span>
@@ -1191,6 +1197,9 @@
             </div>
           </div>
 
+          <!-- 1.21 — the build's journey, its activity and notes (build-journal.js). -->
+          <div class="form-section bj hidden" id="build-journal"></div>
+
           <!-- SALES QUERIES — questions raised by the sales team; technician answers here -->
           <div class="form-section tq-section" id="modal-queries-section" style="display:none;">
             <h3>💬 Sales Queries <span id="modal-queries-count" class="tq-count"></span></h3>
@@ -1201,10 +1210,18 @@
           <div class="form-section margin-top">
             <div class="section-header">
               <h3>⚙️ Target Build Specifications</h3>
-              <button type="button" id="btn-import-invoice" class="primary-pink-btn section-action-btn">📎 Auto-Fill from Invoice</button>
             </div>
-            <p class="panel-info-text">Type each component to search the catalog, or attach the customer invoice (PDF) to auto-fill and match the whole build automatically.</p>
-            <div id="invoice-import-status" class="invoice-import-status hidden"></div>
+            <!-- 1.21 — the invoice auto-fill as one clear drop area and a summary card (app.js). -->
+            <div class="iv-drop" id="invoice-drop">
+              <div class="iv-drop-ico" aria-hidden="true">📄</div>
+              <div class="iv-drop-text">
+                <b>Fill every part from the invoice</b>
+                <span>Drop the customer’s invoice (PDF) here, or choose it. Each part is matched to the parts list with its price — check them before saving.</span>
+              </div>
+              <button type="button" id="btn-import-invoice" class="primary-pink-btn section-action-btn">📎 Choose invoice</button>
+            </div>
+            <div id="invoice-import-status" class="invoice-import-status hidden" aria-live="polite"></div>
+            <p class="panel-info-text">Or type each part: the list searches the parts list, and the shops online when a part isn’t in it.</p>
             <div class="form-grid-2">
               <div class="form-group autocomplete-container">
                 <label for="form-spec-mobo">Motherboard *</label>
@@ -2258,6 +2275,11 @@
         <div class="pst-label">Thermal Headroom</div>
         <div class="pst-sub" id="print-tile-thermal-sub"></div>
       </div>
+      <div class="print-score-tile" id="print-tile-result-box">
+        <div class="pst-value" id="print-tile-result">--</div>
+        <div class="pst-label">QC Result</div>
+        <div class="pst-sub" id="print-tile-result-sub"></div>
+      </div>
     </div>
 
     <hr class="print-divider">
@@ -2295,7 +2317,7 @@
         </thead>
         <tbody>
           <tr><td><strong>Processor (CPU)</strong></td><td id="print-spec-cpu">--</td><td id="print-serial-cpu">—</td></tr>
-          <tr><td><strong>Integrated Graphics (iGPU)</strong></td><td id="print-spec-igpu">--</td><td>—</td></tr>
+          <tr id="print-spec-igpu-row"><td><strong>Integrated Graphics (iGPU)</strong></td><td id="print-spec-igpu">--</td><td id="print-serial-igpu">—</td></tr>
           <tr><td><strong>Discrete GPU</strong></td><td id="print-spec-gpu">--</td><td id="print-serial-gpu">—</td></tr>
           <tr><td><strong>System Memory (RAM)</strong></td><td id="print-spec-ram">--</td><td id="print-serial-ram">—</td></tr>
           <tr><td><strong>Solid State Drive (SSD)</strong></td><td id="print-spec-storage">--</td><td id="print-serial-ssd">—</td></tr>
@@ -2363,76 +2385,20 @@
       <span class="print-page-ref">Ticket #<span class="print-ticket-id-echo">--</span> · NEO TOKYO QA</span>
     </div>
 
-    <!-- ── THERMAL & STRESS TEST RESULTS ── -->
+    <!-- 1.22 — when the last run happened, how long, who ran it, on which PC -->
+    <div id="print-run-line" class="print-run-line hidden"></div>
+
+    <!-- ── THERMAL & STRESS TEST RESULTS ── (rows built by print-render.js) -->
     <div class="print-section">
       <h3>Thermal &amp; Stress Test Results</h3>
       <table class="print-metric-table">
         <thead>
-          <tr><th>Test</th><th>Min</th><th>Avg (Real Load)</th><th>Max</th><th>Threshold</th><th>Result</th></tr>
+          <tr><th style="width:30%;">Test</th><th style="width:13%;">Min</th><th style="width:13%;">Avg</th><th style="width:13%;">Max</th><th style="width:12%;">QC limit</th><th style="width:12%;">Result</th></tr>
         </thead>
-        <tbody>
-          <tr>
-            <td><strong>CPU Temperature — Cinebench R23 Load</strong></td>
-            <td id="print-cpu-min">--</td>
-            <td id="print-cpu-avg">--</td>
-            <td id="print-cpu-max">--</td>
-            <td id="print-cpu-thresh">≤ 85 °C</td>
-            <td id="print-cpu-result">--</td>
-          </tr>
-          <tr>
-            <td><strong>GPU Temperature — FurMark Stress Load</strong></td>
-            <td id="print-gpu-min">--</td>
-            <td id="print-gpu-avg">--</td>
-            <td id="print-gpu-max">--</td>
-            <td id="print-gpu-thresh">≤ 80 °C</td>
-            <td id="print-gpu-result">--</td>
-          </tr>
-          <tr id="print-cpu-clock-row" class="hidden">
-            <td><strong>CPU Clock Under Load (fastest core)</strong></td>
-            <td id="print-cpu-clock-min">--</td>
-            <td id="print-cpu-clock-avg">--</td>
-            <td id="print-cpu-clock-max">--</td>
-            <td>Informational</td>
-            <td>—</td>
-          </tr>
-          <tr id="print-gpu-clock-row" class="hidden">
-            <td><strong>GPU Core Clock Under Load</strong></td>
-            <td id="print-gpu-clock-min">--</td>
-            <td id="print-gpu-clock-avg">--</td>
-            <td id="print-gpu-clock-max">--</td>
-            <td>Informational</td>
-            <td>—</td>
-          </tr>
-          <tr>
-            <td><strong>RAM Stress Test (80% Allocation)</strong></td>
-            <td colspan="3" id="print-ram-detail">--</td>
-            <td>Must Pass</td>
-            <td id="print-ram-result">--</td>
-          </tr>
-        </tbody>
+        <tbody id="print-thermal-body"></tbody>
       </table>
-      <div id="print-sparklines" class="print-sparklines hidden">
-        <div class="print-sparkline-row">
-          <span class="print-sparkline-label">CPU °C over test duration →</span>
-          <span id="print-cpu-sparkline"></span>
-          <span id="print-cpu-sparkline-stats" class="print-sparkline-stats"></span>
-        </div>
-        <div class="print-sparkline-row">
-          <span class="print-sparkline-label">GPU °C over test duration →</span>
-          <span id="print-gpu-sparkline"></span>
-          <span id="print-gpu-sparkline-stats" class="print-sparkline-stats"></span>
-        </div>
-        <div class="print-sparkline-row" id="print-cpu-load-row" style="display:none;">
-          <span class="print-sparkline-label">CPU % load — was it actually pinned? →</span>
-          <span id="print-cpu-load-sparkline"></span>
-          <span id="print-cpu-load-stats" class="print-sparkline-stats"></span>
-        </div>
-        <div class="print-sparkline-row" id="print-gpu-load-row" style="display:none;">
-          <span class="print-sparkline-label">GPU % load during FurMark →</span>
-          <span id="print-gpu-load-sparkline"></span>
-          <span id="print-gpu-load-stats" class="print-sparkline-stats"></span>
-        </div>
-      </div>
+      <!-- the whole run as a chart: temperatures, then load, with its phases -->
+      <div id="print-run-chart" class="print-run-chart hidden"></div>
     </div>
 
     <!-- ── BENCHMARK PERFORMANCE ── -->
@@ -2440,53 +2406,10 @@
       <h3>Performance Benchmark Results</h3>
       <table class="print-bench-table">
         <thead>
-          <tr><th>Benchmark</th><th>Score Achieved</th><th>Min. Threshold</th><th>Result</th></tr>
+          <tr><th style="width:31%;">Benchmark</th><th>Measured</th><th>QC minimum</th><th>Margin</th><th style="width:11%;">Result</th></tr>
         </thead>
-        <tbody>
-          <tr>
-            <td><strong>Cinebench R23 — CPU Multi/Single Core</strong></td>
-            <td id="print-score-cb">-- pts</td>
-            <td id="print-thresh-cb">≥ 10,000 pts</td>
-            <td id="print-result-cb">--</td>
-          </tr>
-          <tr>
-            <td><strong>FurMark — GPU Stress Benchmark</strong></td>
-            <td id="print-score-fm">-- pts</td>
-            <td id="print-thresh-fm">≥ 5,000 pts</td>
-            <td id="print-result-fm">--</td>
-          </tr>
-          <tr>
-            <td><strong>SSD Sequential Read Speed</strong></td>
-            <td id="print-score-read">-- MB/s</td>
-            <td id="print-thresh-read">≥ 3,000 MB/s</td>
-            <td id="print-result-read">--</td>
-          </tr>
-          <tr>
-            <td><strong>SSD Sequential Write Speed</strong></td>
-            <td id="print-score-write">-- MB/s</td>
-            <td id="print-thresh-write">≥ 2,500 MB/s</td>
-            <td id="print-result-write">--</td>
-          </tr>
-        </tbody>
+        <tbody id="print-bench-body"></tbody>
       </table>
-      <!-- Ghosted reference-vs-measured bars (populated by print-render.js) -->
-      <div id="print-bench-bars" class="print-bars hidden"></div>
-    </div>
-
-    <!-- ── PRIME95 TORTURE TEST ── -->
-    <div id="print-prime95-section" class="print-section hidden">
-      <h3>Stability Torture Test (Prime95 Blend — CPU + RAM)</h3>
-      <table class="print-table-fields">
-        <tr>
-          <td><strong>Result</strong></td><td id="print-p95-result">--</td>
-          <td><strong>Duration</strong></td><td id="print-p95-duration">--</td>
-        </tr>
-        <tr>
-          <td><strong>Workers</strong></td><td id="print-p95-workers">--</td>
-          <td><strong>Errors / Warnings</strong></td><td id="print-p95-errors">--</td>
-        </tr>
-      </table>
-      <div id="print-p95-error-lines" style="font-size:7.5pt;color:#333;"></div>
     </div>
 
     <div class="print-page-footline">
@@ -2530,7 +2453,7 @@
           <table class="print-table-fields print-table-tight">
             <tr><td>Class</td><td id="print-ssd-class">--</td></tr>
             <tr><td>PCIe Link</td><td id="print-ssd-pcie">--</td></tr>
-            <tr><td>Expected Peak</td><td id="print-ssd-expected">--</td></tr>
+            <tr><td>Link limit</td><td id="print-ssd-expected">--</td></tr>
             <tr><td>Measured Read</td><td id="print-ssd-mread">--</td></tr>
             <tr><td>Measured Write</td><td id="print-ssd-mwrite">--</td></tr>
           </table>
@@ -2605,7 +2528,7 @@
     <div id="print-ports-section" class="print-section hidden">
       <h3>Port &amp; Connectivity — Recognised by Windows</h3>
       <table class="print-event-table">
-        <thead><tr><th>Interface</th><th>Detected</th><th>Detail</th></tr></thead>
+        <thead><tr><th style="width:17%;">Interface</th><th style="width:33%;">What Windows sees</th><th style="width:17%;">Interface</th><th>What Windows sees</th></tr></thead>
         <tbody id="print-ports-body"></tbody>
       </table>
     </div>
@@ -2619,16 +2542,23 @@
     <!-- ═══ PAGE 4 — ACTIVITY & PROVENANCE ═══ -->
     <div class="print-page" id="print-page-3">
     <div class="print-page-subheader">
-      <span class="print-page-subtitle">ACTIVITY LOG &amp; REPORT PROVENANCE</span>
+      <span class="print-page-subtitle">QC RESULT &amp; TEST RECORD</span>
       <span class="print-page-ref">Ticket #<span class="print-ticket-id-echo">--</span> · NEO TOKYO QA</span>
     </div>
 
-    <!-- ── ACTIVITY LOG ── -->
-    <div id="print-event-log-section" class="print-section hidden">
-      <h3>Build &amp; Service Activity Log</h3>
+    <!-- 1.22 — the QC result: what failed and how to fix it, so QC can run the
+         test again (owner, 4 Dec 2026). Built by print-render.js. -->
+    <div class="print-section">
+      <h3>QC Result</h3>
+      <div id="print-qc-result" class="print-qc-result"></div>
+    </div>
+
+    <!-- ── WHEN EACH TEST RAN ── -->
+    <div id="print-record-section" class="print-section hidden">
+      <h3>When Each Test Ran</h3>
       <table class="print-event-table">
-        <thead><tr><th>Timestamp (IST)</th><th>Event</th><th>By</th></tr></thead>
-        <tbody id="print-event-log-body"></tbody>
+        <thead><tr><th style="width:16%;">When</th><th style="width:30%;">Test</th><th>Result</th><th style="width:22%;">Run by</th></tr></thead>
+        <tbody id="print-record-body"></tbody>
       </table>
     </div>
 
@@ -2650,7 +2580,6 @@
     <!-- ── FOOTER ── -->
     <div class="print-footer">
       <div class="signature-line">
-        <br>
         <p>______________________________________</p>
         <p><strong>Technician Signature</strong></p>
         <p id="print-footer-tech" style="color:#333;"></p>
@@ -2670,7 +2599,7 @@
     </div>
 
     <div class="print-page-footline">
-      <span>NEO TOKYO — Activity Log &amp; Report Provenance</span>
+      <span>NEO TOKYO — QC Result &amp; Test Record</span>
       
     </div>
     </div><!-- /print-page-3 -->
@@ -2730,22 +2659,23 @@
     <div class="glass-slab modal-card" style="max-width: 650px; width: 100%; padding: 30px; border-radius: 20px;">
       <div class="modal-header" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 20px;">
         <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO SERVICE UPDATED</h2>
-        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.20.1</span>
+        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.22.0</span>
       </div>
       <div class="modal-body" style="font-size: 0.92rem; line-height: 1.6; color: var(--text-dark); max-height: 420px; overflow-y: auto; padding-right: 5px;">
-        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.20.1</strong>:</p>
+        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.22.0</strong>:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <li><strong>Delete a Service ticket</strong> from the bottom of its Details tab, with a reason, for the people who are allowed. It can be restored.</li>
-          <li style="list-style: none; margin-left: -20px; font-weight: 700;">New in 1.20</li>
-          <li>RMA tickets that were stuck can move on. Tickets made before 1.20 no longer need a serial label photo.</li>
-          <li>The serial number is read from its photo. New RMA tickets need one clear photo of the serial number. The app reads the barcode or the print, and you confirm it.</li>
-          <li>Who gave a part to the QC lead, and when, is asked on a new RMA when it did not come from the customer.</li>
-          <li>Delete an RMA ticket from its edit page, with a reason, for the people who are allowed.</li>
-          <li>Add a part to the catalogue works again, and it never replaces a part that is already there.</li>
+          <li><strong>QC report: the GPU readings are the graphics card's.</strong> On a Ryzen PC they came from the CPU's built-in graphics. Older reports with such readings now say "re-test".</li>
+          <li><strong>QC report:</strong> the iGPU line says if the PC can run without a graphics card; a chart of the whole run; the last page lists each failed test, why, and how to fix it before running it again; four pages.</li>
+          <li><strong>Build timer:</strong> closing or saving a ticket with the timer still on asks you to stop or pause it. A timer that ran over 12 hours asks when the build really finished.</li>
+          <li><strong>Bench:</strong> the SSD speed test runs on its own; only checks a test can prove are ticked by it; port results say what to do (a full pendrive is not a bad port).</li>
+          <li><strong>Neo Forge:</strong> test one part at a time in every mode: CPU, GPU, RAM, SSD or the whole PC. FurMark runs at 1920×1080.</li>
+          <li><strong>Nothing lost:</strong> a test keeps running if the window reloads, finished parts are kept if the app stops, and crashes are written down and sent.</li>
+          <li><strong>Build ticket:</strong> notes and a timeline; the parts search finds products in the shops online and adds them; drop an invoice PDF to fill the parts.</li>
+          <li><strong>Activity log for the owner:</strong> who signed in, on which PC, and what they opened, saved, tested and printed (account menu → Activity log).</li>
         </ul>
       </div>
       <div class="modal-footer" style="border-top: 1px solid var(--glass-border); padding-top: 15px; display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.20.1</button>
+        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.22.0</button>
       </div>
     </div>
   </div>
@@ -2812,6 +2742,11 @@
   <!-- 1.16 the QC screen's "After service" tab, and its bench test. -->
   <script src="build-summary.js"></script>
   <script src="qc-bench.js"></script>
+  <!-- 1.21 Neo Forge (one part at a time) and the build ticket's timeline and notes. -->
+  <script src="neo-forge.js"></script>
+  <script src="build-journal.js"></script>
+  <script src="activity-log.js"></script>
+  <script src="activity-view.js"></script>
   <script src="qc-service.js"></script>
   <script src="queue.js"></script>
   <script src="vendor/leaflet/leaflet.js"></script>

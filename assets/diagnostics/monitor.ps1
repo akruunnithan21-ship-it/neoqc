@@ -74,6 +74,48 @@ function Get-PerfCounterCpuTemp {
     return $null
 }
 
+# 1.22 — WHICH graphics chip to watch. LibreHardwareMonitor lists AMD graphics
+# before NVIDIA, and a Ryzen 7000/9000 CPU has a small Radeon chip of its own.
+# The old loop took the first chip it met, so on a Ryzen + RTX PC every "GPU"
+# reading came from the CPU's built-in graphics (owner's ticket NDLNZ9: the RTX
+# 5070 Ti "ran" FurMark at a flat 600 MHz and 52 C; the numbers were the idle
+# Radeon's). Now the graphics CARD is chosen: NVIDIA first, then any AMD/Intel
+# chip that is not built into the CPU; built-in graphics only when the PC has
+# nothing else (a build without a graphics card).
+$igpuName = 'Radeon\s*(\(TM\))?\s*Graphics$|Radeon\s*(\(TM\))?\s*(Vega|\d{3,4}M)\b|Vega \d+ Graphics|Intel.*(UHD|Iris|HD Graphics)|^Intel\(R\) Graphics$|Arc\s*(\(TM\))?\s*Graphics$'
+function Test-IntegratedGpu($hw) {
+    if ($hw.HardwareType -match 'Nvidia') { return $false }
+    $n = [string]$hw.Name
+    if ($n -match $igpuName) { return $true }
+    # A graphics card has 2 GB or more of its own memory; built-in graphics borrow a little.
+    foreach ($s in $hw.Sensors) {
+        if ($s.SensorType -eq 'SmallData' -and $s.Name -match 'D3D Dedicated Memory Total|GPU Memory Total' -and $null -ne $s.Value -and $s.Value -gt 0 -and $s.Value -lt 2000) { return $true }
+    }
+    return $false
+}
+function Get-GpuRank($hw) {
+    if (Test-IntegratedGpu $hw) { return 0 }
+    if ($hw.HardwareType -match 'Nvidia') { return 3 }
+    return 2
+}
+
+# nvidia-smi ships with every NVIDIA driver. Used only when LibreHardwareMonitor
+# sees the NVIDIA card but cannot read its temperature or clock.
+$script:nvsmi = $null
+foreach ($p in @("$env:SystemRoot\System32\nvidia-smi.exe", "$env:ProgramFiles\NVIDIA Corporation\NVSMI\nvidia-smi.exe")) {
+    if ($p -and (Test-Path -LiteralPath $p)) { $script:nvsmi = $p; break }
+}
+function Get-NvidiaSmi {
+    if (-not $script:nvsmi) { return $null }
+    try {
+        $line = & $script:nvsmi --query-gpu=temperature.gpu,clocks.gr,utilization.gpu,power.draw --format=csv,noheader,nounits 2>$null | Select-Object -First 1
+        if (-not $line) { return $null }
+        $f = $line -split ','
+        $num = { param($x) $v = 0.0; if ([double]::TryParse(($x.Trim()), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$v)) { $v } else { $null } }
+        return @{ temp = (& $num $f[0]); clock = (& $num $f[1]); load = (& $num $f[2]); power = (& $num $f[3]) }
+    } catch { $script:nvsmi = $null; return $null }
+}
+
 function Pick-Sensor {
     param($sensors, [string[]]$priority, [string]$sensorType)
     foreach ($name in $priority) {
@@ -102,6 +144,18 @@ foreach ($hw in $computer.Hardware) {
 }
 Write-Output ('{"inventory":"' + ($inventory -join '|') + '"}')
 
+# The graphics chip every GPU reading comes from, said once so the run's log
+# and the report can name it.
+$mainGpu = $null; $mainRank = -1; $gpuList = @()
+foreach ($hw in $computer.Hardware) {
+    if ($hw.HardwareType -notmatch 'Gpu') { continue }
+    $r = Get-GpuRank $hw
+    $gpuList += [ordered]@{ name = [string]$hw.Name; type = [string]$hw.HardwareType; integrated = ($r -eq 0) }
+    if ($r -gt $mainRank) { $mainGpu = $hw; $mainRank = $r }
+}
+$gpuPick = if ($mainGpu) { [ordered]@{ name = [string]$mainGpu.Name; type = [string]$mainGpu.HardwareType; integrated = ($mainRank -eq 0) } } else { $null }
+Write-Output (([ordered]@{ gpuPick = $gpuPick; gpus = $gpuList; nvidiaSmi = [bool]$script:nvsmi }) | ConvertTo-Json -Compress -Depth 4)
+
 $startTime = Get-Date
 try {
     while ($true) {
@@ -114,6 +168,7 @@ try {
 
         $cpuTemp = $null; $gpuTemp = $null; $cpuLoad = $null; $gpuLoad = $null
         $cpuClock = $null; $gpuClock = $null; $tempSource = 'lhm'
+        $cpuPower = $null; $gpuPower = $null; $gpuTempName = $null; $gpuSource = $null
         foreach ($hw in $computer.Hardware) {
             if ($hw.HardwareType -eq 'Cpu') {
                 if ($null -eq $cpuTemp) {
@@ -124,6 +179,10 @@ try {
                     $s = Pick-Sensor $hw.Sensors $cpuLoadPriority 'Load'
                     if ($null -ne $s) { $cpuLoad = $s.Value }
                 }
+                if ($null -eq $cpuPower) {
+                    $s = Pick-Sensor $hw.Sensors @('Package', 'CPU Package') 'Power'
+                    if ($null -ne $s) { $cpuPower = $s.Value }
+                }
                 # Fastest core clock this tick = the effective boost clock.
                 foreach ($s in $hw.Sensors) {
                     if ($s.SensorType -eq 'Clock' -and $s.Name -notmatch 'Bus' -and $null -ne $s.Value) {
@@ -131,18 +190,26 @@ try {
                     }
                 }
             }
-            if ($hw.HardwareType -match 'Gpu') {
-                if ($null -eq $gpuTemp) {
-                    $s = Pick-Sensor $hw.Sensors $gpuTempPriority 'Temperature'
-                    if ($null -ne $s) { $gpuTemp = $s.Value }
-                }
-                if ($null -eq $gpuLoad) {
-                    $s = Pick-Sensor $hw.Sensors $gpuLoadPriority 'Load'
-                    if ($null -ne $s) { $gpuLoad = $s.Value }
-                }
-                if ($null -eq $gpuClock) {
-                    $s = Pick-Sensor $hw.Sensors $gpuClockPriority 'Clock'
-                    if ($null -ne $s) { $gpuClock = $s.Value }
+        }
+        # Every GPU reading comes from the one chip chosen above, never a mix.
+        if ($mainGpu) {
+            $s = Pick-Sensor $mainGpu.Sensors $gpuTempPriority 'Temperature'
+            if ($null -ne $s) { $gpuTemp = $s.Value; $gpuTempName = [string]$s.Name }
+            $s = Pick-Sensor $mainGpu.Sensors $gpuLoadPriority 'Load'
+            if ($null -ne $s) { $gpuLoad = $s.Value }
+            $s = Pick-Sensor $mainGpu.Sensors $gpuClockPriority 'Clock'
+            if ($null -ne $s) { $gpuClock = $s.Value }
+            $s = Pick-Sensor $mainGpu.Sensors @('GPU Package', 'GPU Power', 'Board', 'GPU Core') 'Power'
+            if ($null -ne $s) { $gpuPower = $s.Value }
+            $gpuSource = 'lhm'
+            if ($mainGpu.HardwareType -match 'Nvidia' -and ($null -eq $gpuTemp -or $null -eq $gpuClock)) {
+                $nv = Get-NvidiaSmi
+                if ($nv) {
+                    if ($null -eq $gpuTemp -and $null -ne $nv.temp) { $gpuTemp = $nv.temp; $gpuTempName = 'GPU Core' }
+                    if ($null -eq $gpuClock) { $gpuClock = $nv.clock }
+                    if ($null -eq $gpuLoad) { $gpuLoad = $nv.load }
+                    if ($null -eq $gpuPower) { $gpuPower = $nv.power }
+                    $gpuSource = 'nvidia-smi'
                 }
             }
         }
@@ -177,6 +244,10 @@ try {
             gpuLoad = if ($null -ne $gpuLoad) { [Math]::Round($gpuLoad, 1) } else { $null }
             cpuClock = if ($null -ne $cpuClock) { [Math]::Round($cpuClock, 0) } else { $null }
             gpuClock = if ($null -ne $gpuClock) { [Math]::Round($gpuClock, 0) } else { $null }
+            cpuPower = if ($null -ne $cpuPower -and $cpuPower -gt 0) { [Math]::Round($cpuPower, 0) } else { $null }
+            gpuPower = if ($null -ne $gpuPower -and $gpuPower -gt 0) { [Math]::Round($gpuPower, 0) } else { $null }
+            gpuTempName = $gpuTempName
+            gpuSource = $gpuSource
             tempSource = $tempSource
         }
         Write-Output ($output | ConvertTo-Json -Compress)

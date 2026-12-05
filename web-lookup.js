@@ -103,25 +103,34 @@
 
   // ─── Search all fallback sites, return flat listings ──────────────────
 
+  // 1.21 — every site is asked at the same time (it was one after another, so
+  // a search took up to 30 s and the technician gave up). Each site's listings
+  // keep their order; a site that fails just adds nothing.
   async function searchFallbackSites(query, category, fetchUrl) {
+    var perSite = await Promise.all(FALLBACK_SITES.map(function (site) {
+      return searchOneSite(site, query, category, fetchUrl).catch(function () { return []; });
+    }));
+    return [].concat.apply([], perSite);
+  }
+
+  async function searchOneSite(site, query, category, fetchUrl) {
     var listings = [];
-    for (var i = 0; i < FALLBACK_SITES.length; i++) {
-      var site = FALLBACK_SITES[i];
+    {
       var url = site.searchUrl.replace('{q}', encodeURIComponent(query));
       var res;
       try {
         res = await fetchUrl(url);
       } catch (e) {
-        continue;
+        return listings;
       }
-      if (!res || !res.ok || res.status !== 200 || !res.body) continue;
+      if (!res || !res.ok || res.status !== 200 || !res.body) return listings;
 
       if (site.type === 'shopify-suggest') {
         var products = [];
         try {
           var data = JSON.parse(res.body);
           products = ((data.resources || {}).results || {}).products || [];
-        } catch (e) { continue; }
+        } catch (e) { return listings; }
         for (var p = 0; p < products.length; p++) {
           var prod = products[p];
           var pname = (prod.title || '').trim();
@@ -135,13 +144,13 @@
             source: site.name
           });
         }
-        continue;
+        return listings;
       }
 
       var doc;
       try {
         doc = new DOMParser().parseFromString(res.body, 'text/html');
-      } catch (e) { continue; }
+      } catch (e) { return listings; }
       var cards = Array.prototype.slice.call(doc.querySelectorAll(site.resultSel), 0, 10);
       for (var c = 0; c < cards.length; c++) {
         var card = cards[c];
@@ -247,7 +256,67 @@
     };
   }
 
-  var api = { lookup: lookup, searchFallbackSites: searchFallbackSites, parsePrice: parsePrice, FALLBACK_SITES: FALLBACK_SITES };
+  // 1.21 — every product the shops list for the query, for the technician to
+  // PICK from (the old lookup kept only the single best and nothing could be
+  // chosen). Listings of the same product on several shops are one row, with
+  // each shop's price. Sorted by how well the name fits what was typed; the
+  // weaker fits are kept too (marked) so there is always something to choose.
+  // → { groups: [{ name, score, strong, listings: [{source, url, price_inr}],
+  //      price_inr (average of the priced ones), price_sample_size }],
+  //      total, sites: { name: count } }
+  function groupKey(name) { return String(name).toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  async function searchGrouped(query, category, fetchUrl) {
+    var M = global.NeoQcMatcher;
+    if (!M || !M.score || !M.tokenize) return { groups: [], total: 0, sites: {}, error: 'matcher.js not loaded' };
+    var listings = await searchFallbackSites(query, category, fetchUrl);
+    var sites = {};
+    listings.forEach(function (l) { sites[l.source] = (sites[l.source] || 0) + 1; });
+    var qTokens = M.tokenize(query);
+    var groups = [];
+    var byKey = {};
+    listings.forEach(function (l) {
+      var s = M.score(qTokens, new Set(M.tokenize(l.name)));
+      if (s <= 0.2) return;
+      var k = groupKey(l.name);
+      // the same product written a little differently on another shop
+      var g = byKey[k] || groups.find(function (x) { return M.score(M.tokenize(x.name), new Set(M.tokenize(l.name))) >= 0.97; });
+      if (!g) { g = byKey[k] = { name: l.name, score: s, listings: [] }; groups.push(g); }
+      if (s > g.score) { g.score = s; }
+      if (!g.listings.some(function (x) { return x.source === l.source; })) g.listings.push({ source: l.source, url: l.url, price_inr: l.price_inr });
+    });
+    groups.forEach(function (g) {
+      var priced = g.listings.filter(function (x) { return x.price_inr; });
+      g.price_sample_size = priced.length;
+      g.price_inr = priced.length ? Math.round(priced.reduce(function (a, x) { return a + x.price_inr; }, 0) / priced.length) : null;
+      g.strong = g.score >= M.SUGGEST_THRESHOLD;
+      g.score = Math.round(g.score * 100) / 100;
+    });
+    groups.sort(function (a, b) { return (b.score - a.score) || (b.listings.length - a.listings.length); });
+    return { groups: groups.slice(0, 10), total: listings.length, sites: sites };
+  }
+
+  // Save the product the technician picked into the shared parts list
+  // (component_prices), marked for review like every web find.
+  async function saveGroup(group, category, supabaseClient) {
+    var now = new Date().toISOString();
+    var sku = 'WEB-' + slugify(group.name);
+    var row = {
+      sku: sku, name: group.name, category: category || null, price_inr: group.price_inr,
+      url: (group.listings[0] && group.listings[0].url) || null,
+      source: 'web-lookup', source_method: 'technician-picked', fetched_at: now, updated_at: now,
+      needs_review: true, price_sample_size: group.price_sample_size || 0,
+      price_listings: group.listings.map(function (l) { return { source: l.source, url: l.url, price_inr: l.price_inr, fetched_at: now }; })
+    };
+    if (!supabaseClient) return { sku: sku, row: row, upserted: false, error: 'Not connected to the cloud' };
+    try {
+      var resp = await supabaseClient.from('component_prices').upsert(row, { onConflict: 'sku' });
+      return { sku: sku, row: row, upserted: !resp.error, error: resp.error ? resp.error.message : null };
+    } catch (e) {
+      return { sku: sku, row: row, upserted: false, error: e.message };
+    }
+  }
+
+  var api = { lookup: lookup, searchFallbackSites: searchFallbackSites, searchGrouped: searchGrouped, saveGroup: saveGroup, parsePrice: parsePrice, FALLBACK_SITES: FALLBACK_SITES };
   // ALWAYS set the browser global when a window exists (Electron UMD gotcha
   // — see shared/matcher.js). Node require() still gets module.exports.
   if (typeof module !== 'undefined' && module.exports) {

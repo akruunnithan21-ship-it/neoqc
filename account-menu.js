@@ -37,6 +37,7 @@
     web: '<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c2.6 2.3 2.6 14.1 0 16.4M12 3.8c-2.6 2.3-2.6 14.1 0 16.4"/>',
     update: '<path d="M4.5 12a7.5 7.5 0 0 1 13-5.1L20 9.5"/><path d="M20 5v4.5h-4.5"/><path d="M19.500 12a7.500 7.500 0 0 1-13 5.100L4 14.500"/><path d="M4 19v-4.500h4.500"/>',
     news: '<path d="M12 4v3M12 17v3M4 12h3M17 12h3M6.500 6.500l2 2M15.500 15.500l2 2M17.500 6.500l-2 2M8.500 15.500l-2 2"/>',
+    log: '<path d="M6 4.500h12A1.500 1.500 0 0 1 19.500 6v12A1.500 1.500 0 0 1 18 19.500H6A1.500 1.500 0 0 1 4.500 18V6A1.500 1.500 0 0 1 6 4.500z"/><path d="M8 9h8M8 12.500h8M8 16h5"/>',
     out: '<path d="M14 4.500h-7A1.500 1.500 0 0 0 5.500 6v12A1.500 1.500 0 0 0 7 19.500h7"/><path d="M11 12h9.500M17 8.500l3.500 3.500-3.500 3.500"/>',
     go: '<path d="M8 16 16 8M9.500 8H16v6.500"/>', next: '<path d="m9.500 6.500 5.500 5.500-5.500 5.500"/>'
   };
@@ -74,6 +75,8 @@
       }).join('') + '</div></div>' +
       '<div class="am-sec">' + row('pin', 'pin', 'Change my PIN', '') +
         row('web', 'web', 'Edit my account on the website', 'Photo and mobile number', '<span class="am-end">' + svg('go') + '</span>') + '</div>' +
+      // 1.22 — the owner's activity log: who did what, on which PC.
+      (Number(p.tier) >= 5 ? '<div class="am-sec">' + row('activity', 'log', 'Activity log', 'Who did what, on which PC', '<span class="am-end">' + svg('next') + '</span>') + '</div>' : '') +
       '<div class="am-sec">' + row('update', 'update', 'Check for updates', version() ? 'You have v' + version() : '') + row('news', 'news', 'What’s new', '') + '</div>' +
       '<div class="am-sec">' + row('out', 'out', 'Sign out', '') + '</div>';
   }
@@ -154,6 +157,7 @@
     else if (act === 'pin') pinDialog();
     else if (act === 'web') { var u = U(); if (!u || !u.openExternal || u.openExternal(ACCOUNT_URL) === false) toast('Open ' + ACCOUNT_URL + ' in a browser.', 'info'); }
     else if (act === 'update') checkUpdates();
+    else if (act === 'activity') { close(); if (window.NeoActivityView) window.NeoActivityView.open(); else toast('The activity log is not loaded.', 'warning'); }
     else if (act === 'news') { var n = document.getElementById('changelog-modal'); if (n) n.classList.add('active'); else toast('What’s new shows in the app.', 'info'); }
     else if (act === 'out') { if (typeof window.confirmSignOut === 'function') window.confirmSignOut(); else toast('Sign out works in the app.', 'info'); }
   }

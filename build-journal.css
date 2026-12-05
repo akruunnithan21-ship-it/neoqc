@@ -1,0 +1,77 @@
+/* Neo Service 1.21 — the build ticket's journey, activity and notes
+   (build-journal.js). Neo Glass tokens; light and dark; any accent. */
+
+#build-journal.bj { padding-bottom: 16px; }
+#build-journal.hidden { display: none; }
+.bj-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.bj-head h3 { margin: 0; }
+.bj-count { font-size: 0.72rem; font-weight: 700; color: var(--nt-brand); background: var(--nt-brand-tint); padding: 3px 9px; border-radius: 999px; }
+.bj-toggle { margin-left: auto; border: 0; background: none; color: var(--nt-brand); font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; padding: 4px 6px; }
+.bj-toggle:focus-visible { outline: 2px solid var(--nt-focus); border-radius: 6px; }
+
+/* The journey: a line of eight steps. */
+.bj-journey {
+  list-style: none; margin: 0 0 4px; padding: 0 0 4px;
+  display: grid; grid-template-columns: repeat(8, minmax(92px, 1fr)); gap: 0;
+  overflow-x: auto;
+}
+.bj-step { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 4px; min-width: 0; }
+.bj-step::before {
+  content: ''; position: absolute; top: 14px; right: 50%; width: 100%; height: 3px; border-radius: 3px;
+  background: var(--nt-hairline); z-index: 0;
+}
+.bj-step:first-child::before { display: none; }
+.bj-step.is-done::before, .bj-step.is-now::before { background: var(--primary-pink); }
+.bj-dot {
+  position: relative; z-index: 1;
+  width: 30px; height: 30px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 0.78rem; font-weight: 800;
+  background: var(--nt-surface); color: var(--text-muted);
+  border: 2px solid var(--nt-hairline);
+}
+.bj-step.is-done .bj-dot { background: var(--primary-pink); border-color: var(--primary-pink); color: #fff; }
+.bj-step.is-now .bj-dot { border-color: var(--primary-pink); color: var(--nt-brand); box-shadow: 0 0 0 5px rgba(var(--primary-pink-rgb), 0.16); }
+.bj-name { margin-top: 6px; font-size: 0.78rem; font-weight: 800; color: var(--text-dark); }
+.bj-step.is-wait .bj-name { color: var(--text-muted); }
+.bj-when { font-size: 0.7rem; color: var(--nt-brand); font-weight: 600; min-height: 1em; }
+.bj-who { font-size: 0.7rem; color: var(--text-muted); overflow-wrap: anywhere; }
+
+/* Activity and notes, side by side. */
+.bj-cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; margin-top: 14px; }
+.bj-col { min-width: 0; }
+.bj-col-title { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px; }
+.bj-feed {
+  list-style: none; margin: 0; padding: 4px 4px 4px 0;
+  max-height: 300px; overflow-y: auto;
+  border-radius: 12px;
+}
+.bj-day { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin: 10px 0 4px; }
+.bj-day:first-child { margin-top: 0; }
+.bj-item { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--nt-hairline); }
+.bj-item:last-child { border-bottom: 0; }
+.bj-ico {
+  width: 24px; height: 24px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 0.78rem; background: var(--nt-sunken); color: var(--text-muted);
+}
+.bj-item.is-note .bj-ico { background: var(--nt-brand-tint); }
+.bj-item.is-stress .bj-ico { background: var(--nt-warning-tint); }
+.bj-item.is-forge.v-fail .bj-ico { background: var(--nt-danger-tint); }
+.bj-item.is-forge.v-pass .bj-ico { background: var(--nt-success-tint); }
+.bj-body p { margin: 0; font-size: 0.8rem; color: var(--text-dark); line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.bj-item.is-note .bj-body p { font-weight: 600; }
+.bj-body small { font-size: 0.7rem; color: var(--text-muted); }
+.bj-del { border: 0; background: none; color: var(--nt-danger-text); font: inherit; font-size: 0.72rem; font-weight: 700; cursor: pointer; padding: 2px 4px; white-space: nowrap; }
+.bj-empty { font-size: 0.8rem; color: var(--text-muted); margin: 0; }
+
+.bj-note-box { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 12px; background: var(--nt-sunken); }
+.bj-note-box.is-off p { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+.bj-label { font-size: 0.78rem; font-weight: 700; color: var(--text-dark); }
+.bj-note-box textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; font: inherit; font-size: 0.84rem; }
+.bj-note-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.bj-hint { font-size: 0.7rem; color: var(--text-muted); flex: 1 1 180px; }
+.bj-add { padding: 7px 16px; font-size: 0.82rem; }
+
+@media (max-width: 900px) {
+  .bj-cols { grid-template-columns: minmax(0, 1fr); }
+}

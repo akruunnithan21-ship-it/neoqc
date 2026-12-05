@@ -56,10 +56,20 @@
   .print-page {
     page-break-after: auto;
   }
-  .print-section, .print-verdict-banner, .print-footer, .print-score-strip,
-  .print-page-subheader, .inv-print-table, .print-drivebench-card {
+  /* 1.22 — sections may run on over a page break (a whole section pushed to
+     the next sheet left half a page blank); what must not split is a row, a
+     card, a chart or the result box, and a heading stays with what follows. */
+  .print-verdict-banner, .print-footer, .print-score-strip, .print-page-subheader,
+  .print-drivebench-card, .print-ssd-grid, .print-ssd-verdict, .print-run-chart,
+  .print-qc-result .pqr-head, .print-warranty-grid, .print-track, .print-thanks,
+  #print-report-container tr {
     page-break-inside: avoid;
+    break-inside: avoid;
   }
+  #print-report-container .print-section h3 { page-break-after: avoid; break-after: avoid; }
+  #print-report-container thead { display: table-header-group; }
+  /* The certificate is one sheet of its own; everything after it flows. */
+  #print-page-1 { page-break-after: always; break-after: page; }
   /* Keep a heading glued to the content it introduces. */
   .print-page-subheader {
     page-break-after: avoid;
@@ -738,3 +748,95 @@
 #print-report-container .print-section:empty { display: none; }
 /* remove the trailing gap under the last visible section before the footer */
 #print-report-container .print-footer { margin-top: 10px; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   1.22 — the lab data, the QC result and a tighter certificate
+   (owner, 4 Dec 2026: "make the report more beautiful and use the blank
+   spaces efficiently").
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Page 1 fits one sheet: a little less air between its blocks. */
+#print-page-1 .print-section { margin-bottom: 8px; }
+#print-page-1 .print-spec-table td { padding: 3px 8px; }
+#print-page-1 .print-spec-table th { padding: 4px 9px; }
+#print-page-1 .print-table-fields td { padding: 3px 6px; }
+#print-page-1 .print-score-strip { grid-template-columns: repeat(4, 1fr); margin-bottom: 10px; }
+#print-report-container .print-score-tile.tile-stamp-fail .pst-value { color: #d93025; }
+#print-report-container .print-score-tile.tile-stamp-pass .pst-value { color: #0f9d58; }
+#print-report-container .print-score-tile.tile-stamp-pending .pst-value { color: #8a5a00; }
+#print-report-container #print-spec-igpu-row.is-yes td:nth-child(2) { color: #0b6b3a; }
+#print-report-container #print-serial-igpu { color: #666; font-style: italic; font-size: 8pt; }
+
+/* Checklist: an open item reads as open. */
+#print-report-container .print-chk-item { display: flex; gap: 6px; align-items: baseline; }
+#print-report-container .print-chk-item .pci-mark { flex: none; width: 12px; font-weight: 800; color: #0f9d58; }
+#print-report-container .print-chk-item.is-open .pci-mark { color: #d93025; }
+#print-report-container .print-chk-item.is-open { color: #7a1f17; }
+#print-report-container .print-chk-item em { font-style: normal; font-size: 7.5pt; color: #d93025; }
+
+/* The line under the lab-data header: when, how long, by whom, on which PC. */
+#print-report-container .print-run-line {
+  margin: -4px 0 8px; padding: 5px 10px; border-radius: 6px;
+  background: #f6f6f8; border: 1px solid #e6e6ea; font-size: 8pt; color: #333;
+}
+#print-report-container .print-run-line b { color: #000; }
+
+/* Table cells: a small grey second line, a warning, a re-test chip. */
+#print-report-container .ptm-sub { font-size: 7pt; color: #777; font-weight: 400; margin-top: 1px; line-height: 1.25; }
+#print-report-container .ptm-warn { color: #a15c00; }
+#print-report-container .print-nm-chip.is-wrong { border-color: #c77700; color: #8a5a00; background: #fff6e5; }
+#print-report-container .print-metric-table td, #print-report-container .print-bench-table td { vertical-align: middle; }
+#print-report-container .print-bench-table td b { font-family: 'Space Grotesk', sans-serif; font-size: 9pt; }
+
+/* The run chart */
+#print-report-container .print-run-chart { margin-top: 8px; padding: 8px 10px 4px; border: 1px solid #e6e6ea; border-radius: 8px; background: #fff; }
+#print-report-container .print-chart-head { display: flex; justify-content: space-between; align-items: center; font-size: 8pt; font-weight: 700; color: #222; margin-bottom: 2px; }
+#print-report-container .print-chart-head.is-sub { margin-top: 4px; font-weight: 600; color: #555; font-size: 7.5pt; }
+#print-report-container .print-chart-legend { display: flex; gap: 12px; font-weight: 500; font-size: 7.5pt; color: #555; }
+#print-report-container .print-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+#print-report-container .print-chart-legend i { display: inline-block; width: 16px; height: 2px; }
+#print-report-container .print-chart-svg { display: block; width: 100%; height: auto; }
+#print-report-container .print-chart-note { font-size: 7pt; color: #888; margin: 2px 0 2px; }
+
+/* Drive table second lines */
+#print-report-container .pdb-iops { font-size: 6.5pt; color: #777; }
+
+/* The QC result box */
+#print-report-container .print-qc-result { border-radius: 8px; border: 1px solid #ddd; overflow: hidden; }
+#print-report-container .print-qc-result:empty { display: none; }
+#print-report-container .print-qc-result .pqr-head { padding: 7px 12px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 10pt; }
+#print-report-container .print-qc-result.is-fail { border-color: #f1b6af; }
+#print-report-container .print-qc-result.is-fail .pqr-head { background: #fdecea; color: #b3261e; }
+#print-report-container .print-qc-result.is-retest { border-color: #f0d29a; }
+#print-report-container .print-qc-result.is-retest .pqr-head { background: #fff6e5; color: #8a5a00; }
+#print-report-container .print-qc-result.is-check { border-color: #f0d29a; }
+#print-report-container .print-qc-result.is-check .pqr-head { background: #fffaf0; color: #7a5200; }
+#print-report-container .print-qc-result.is-pass { border-color: #b7e6c9; }
+#print-report-container .print-qc-result.is-pass .pqr-head { background: #eafaf1; color: #0b6b3a; }
+#print-report-container .pqr-table { width: 100%; border-collapse: collapse; font-size: 7.8pt; }
+#print-report-container .pqr-table th { text-align: left; font-size: 6.8pt; text-transform: uppercase; letter-spacing: 0.06em; color: #666; padding: 4px 8px; border-bottom: 1px solid #ddd; background: #fafafa; }
+#print-report-container .pqr-table td { padding: 5px 8px; border-bottom: 1px solid #eee; vertical-align: top; line-height: 1.35; }
+#print-report-container .pqr-table tr:last-child td { border-bottom: 0; }
+#print-report-container .pqr-lv { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 6.5pt; font-weight: 800; letter-spacing: 0.04em; white-space: nowrap; }
+#print-report-container .lv-fail .pqr-lv { background: #fdecea; color: #b3261e; border: 1px solid #f5c6c0; }
+#print-report-container .lv-retest .pqr-lv { background: #fff6e5; color: #8a5a00; border: 1px solid #f0d29a; }
+#print-report-container .lv-check .pqr-lv { background: #f3f3f5; color: #555; border: 1px solid #ddd; }
+
+/* When each test ran */
+#print-report-container .pr-when { white-space: nowrap; font-family: 'JetBrains Mono', monospace; font-size: 7pt; }
+
+/* Less air around the page headers now the pages flow. */
+#print-report-container .print-page + .print-page { margin-top: 10px; padding-top: 8px; }
+
+/* 1.22 — the end of the report stays on the page it starts on */
+#print-report-container .print-ssd-verdict-badge, #print-report-container .print-pass-badge,
+#print-report-container .print-fail-badge, #print-report-container .print-nm-chip { white-space: nowrap; }
+#print-report-container .print-thanks { margin-top: 6px; padding: 6px 10px; font-size: 8pt; }
+#print-report-container .print-integrity { margin-top: 4px; }
+#print-report-container .print-footer { margin-top: 8px; }
+#print-report-container .signature-line p { font-size: 8.5pt; margin: 1px 0; }
+#print-report-container .stamp-box { padding: 7px 18px; font-size: 14pt; }
+#print-report-container .stamp-section p { margin: 2px 0 0; }
+#print-report-container .print-track { margin-top: 6px; padding-top: 6px; }
+#print-report-container .print-provenance { padding: 4px 9px; }
+#print-report-container #print-ports-section .print-event-table td { padding: 2px 6px; }

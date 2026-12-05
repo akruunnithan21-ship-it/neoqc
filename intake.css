@@ -154,6 +154,9 @@ body.dark-mode {
   font-size: 0.76rem; color: var(--text-muted);
 }
 .svi-field > span { font-weight: 600; }
+/* 1.21 — a picker's list hangs from its button: the field must not stretch to
+   a taller neighbour in the grid row, or the list opens far below the button. */
+.svi-field.svi-dd { align-self: start; }
 .svi-field em,
 .svi-q-l em {
   font-style: normal; font-weight: 700; font-size: 0.66rem;

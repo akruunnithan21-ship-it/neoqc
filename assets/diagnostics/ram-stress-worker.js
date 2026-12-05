@@ -43,6 +43,15 @@ function run() {
       } catch (e) {
         // Ran into an allocation ceiling — stop growing, test what we have.
         send('status', { message: `Allocation stopped at ${(allocated / 1048576).toFixed(0)} MB (${e.message}).` });
+        // 1.21 — that ceiling is Windows' commit limit: at that moment every
+        // other program on the PC (Neo Service's own window, FurMark, the
+        // sensor reader) can fail to get memory and crash. The owner's build
+        // hit exactly this ("Failed to allocate memory" at 16128 MB) on the day
+        // the app's window fell over. Give back about 2 GB before testing.
+        let freed = 0;
+        const giveBack = Math.max(2048 * 1048576, Math.round(allocated * 0.1));
+        while (buffers.length > 1 && freed < giveBack) { const b = buffers.pop(); freed += b.length; allocated -= b.length; }
+        if (freed) send('status', { message: `Gave ${(freed / 1048576).toFixed(0)} MB back so Windows and the other tests keep room; testing ${(allocated / 1048576).toFixed(0)} MB.` });
         break;
       }
       buffers.push(buf);

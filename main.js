@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, crashReporter } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { exec, spawn, execSync } = require('child_process');
@@ -50,6 +50,36 @@ process.on('unhandledRejection', (reason) => {
   try { log.error('Unhandled promise rejection in main process:', reason); } catch (_) {}
 });
 log.info('Neo Service launching...');
+
+// 1.21 — a bench run outlives its window (bench-journal.js), and every crash
+// is written down with what the app was doing (crash-watch.js).
+const benchJournal = require('./bench-journal')({ app, log, getWin: () => mainWindow });
+const crashWatch = require('./crash-watch')({ app, log, crashReporter, getActivity: () => benchJournal.activity() });
+crashWatch.start();
+benchJournal.boot();
+app.on('will-quit', () => { try { crashWatch.markClean(); } catch (e) { /* ignore */ } });
+ipcMain.handle('diag:active-run', () => benchJournal.active());
+ipcMain.on('diag:ack-run', (e, id) => { try { benchJournal.ack(String(id || '')); } catch (x) { log.warn('diag:ack-run failed:', x.message); } });
+ipcMain.handle('crash:pending', () => crashWatch.pending());
+ipcMain.on('crash:sent', (e, ids) => { try { crashWatch.markSent(ids); } catch (x) { /* ignore */ } });
+ipcMain.on('crash:screen', (e, s) => { try { crashWatch.setScreen(s); } catch (x) { /* ignore */ } });
+
+// 1.22 — the activity log: who did what, on which PC (activity-main.js; the
+// page sends the queue to the server, server v2.20).
+const activity = require('./activity-main')({ app, log });
+app.whenReady().then(() => {
+  try {
+    const d = activity.device();
+    activity.add({ kind: 'app-start', summary: `Neo Service ${d.version} started on ${d.pc}` + (d.windowsUser ? ` (Windows user ${d.windowsUser})` : ''),
+      detail: { os: d.os, since: d.since, crashReportsWaiting: (crashWatch.pending() || []).length } });
+  } catch (e) { log.warn('[activity] start event failed:', e.message); }
+});
+app.on('will-quit', () => { try { activity.add({ kind: 'app-quit', summary: 'Neo Service closed' }); } catch (e) { /* ignore */ } });
+ipcMain.handle('app:device', () => activity.device());
+ipcMain.on('activity:add', (e, ev) => { try { activity.add(ev); } catch (x) { log.warn('[activity] add failed:', x.message); } });
+ipcMain.handle('activity:take', (e, n) => activity.take(n));
+ipcMain.on('activity:sent', (e, ids) => { try { activity.sent(ids); } catch (x) { /* ignore */ } });
+ipcMain.handle('activity:count', () => activity.count());
 
 function checkAdminElevated() {
   try {
@@ -182,6 +212,7 @@ function createWindow() {
     const d = details || {};
     console.log(`RENDERER LOG [${d.level}]: ${d.message} (from ${path.basename(String(d.sourceId || ''))}:${d.lineNumber})`);
   });
+  crashWatch.watchWindow(mainWindow);
 
   // White-screen recovery. This is a frameless window (frame:false), so the
   // close/minimize buttons are HTML drawn by the renderer — if the renderer
@@ -215,7 +246,12 @@ function createWindow() {
       app.quit();
       return;
     }
-    setTimeout(() => { try { mainWindow.reload(); } catch (e) { log.error('Reload after crash failed:', e); } }, 300);
+    // 1.21 — the page learns it was brought back (it returns to the screen it
+    // was on and says so) instead of starting over on the home screen.
+    setTimeout(() => {
+      try { mainWindow.loadFile('index.html', { query: { recovered: String(details.reason || 'crashed') } }); }
+      catch (e) { log.error('Reload after crash failed:', e); }
+    }, 300);
   });
   mainWindow.webContents.on('unresponsive', () => {
     log.warn('Renderer became unresponsive — waiting for it to recover.');
@@ -1569,7 +1605,14 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
     return { success: false, error: msg, missing: missing };
   }
 
-  event.sender.send('sys:diag-log', "Initiating embedded diagnostics...");
+  // 1.21 — one run at a time, written down as it goes (bench-journal.js).
+  const run = benchJournal.begin({ kind: 'stress', ticketId: (config && config.ticketId) || null, mode: serviceQc ? 'service-qc' : (config && config.mode) || null });
+  if (!run) {
+    const busy = benchJournal.active();
+    return { success: false, busy: true, error: 'A test is already running on this PC.', running: busy };
+  }
+  const out = benchJournal.sender(run);
+  out.send('sys:diag-log', "Initiating embedded diagnostics...");
 
   const dismisserProc = startDialogDismisser();
 
@@ -1579,7 +1622,23 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
   // how many times the button was pressed.
   const runStartedAt = Date.now();
 
-  return new Promise(async (resolve) => {
+  return new Promise(async (resolveRun) => {
+    // Every way out goes through the journal, so a page that reloaded mid-run
+    // still gets the result (sys:diag-finished / diag:active-run).
+    const resolve = (r) => {
+      try { clearInterval(tempsTimer); } catch (e) { /* ignore */ }
+      const res = Object.assign({}, r, { runId: run.id, ticketId: run.ticketId });
+      benchJournal.finish(run, res);
+      resolveRun(res);
+    };
+    const summary = (arr) => {
+      const v = arr.filter(t => typeof t === 'number' && !isNaN(t));
+      return v.length ? { min: Math.round(Math.min(...v)), max: Math.round(Math.max(...v)), avg: Math.round(v.reduce((a, b) => a + b, 0) / v.length), n: v.length } : null;
+    };
+    // The temperatures so far, every 30 s, for a run the app does not live to finish.
+    const tempsTimer = setInterval(() => {
+      benchJournal.partial(run, 'temps', { cpu: summary(cpuTemps), gpu: summary(gpuTemps), seconds: Math.round((Date.now() - runStartedAt) / 1000) });
+    }, 30000);
     let cpuTemps = [];
     let gpuTemps = [];
     let cpuLoads = [];
@@ -1588,9 +1647,25 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
     let gpuClocks = [];   // v1.8.0 — GPU core clock per tick (MHz)
     let cpuTempSource = null; // 'lhm' | 'acpi-thermal-zone'
     let sensorInventory = null; // one-shot list of detected sensor names — invaluable if temp isn't reading
+    // 1.22 — the graphics chip the GPU readings come from (monitor.ps1 picks
+    // the graphics card, not the CPU's built-in graphics), the sensor's name,
+    // power draw, and where each phase starts and ends on the sample count, so
+    // the report can draw the run and judge the GPU over FurMark alone.
+    let gpuSensor = null, gpuList = null, gpuTempName = null, gpuSource = null;
+    let cpuPowers = [], gpuPowers = [];
+    let tick = 0;
+    const gpuTempAt = [], gpuClockAt = [], gpuLoadAt = [], gpuPowerAt = [];
+    const phases = [];
+    const phaseOpen = {};
+    const phaseStart = (name) => { phaseOpen[name] = { name, from: tick, at: new Date().toISOString() }; };
+    const phaseEnd = (name) => {
+      const p = phaseOpen[name]; if (!p) return;
+      delete phaseOpen[name];
+      phases.push({ name, from: p.from, to: tick, at: p.at, until: new Date().toISOString() });
+    };
 
     // 1. Start LibreHardwareMonitor sensor polling
-    event.sender.send('sys:diag-log', "Spawning LibreHardwareMonitor monitor script...");
+    out.send('sys:diag-log', "Spawning LibreHardwareMonitor monitor script...");
     const monitorProc = spawn('powershell.exe', [
       '-NoProfile',
       '-ExecutionPolicy', 'Bypass',
@@ -1616,9 +1691,18 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
             // shows what LibreHardwareMonitor can actually see on this board.
             if (parsed.inventory && sensorInventory === null) {
               sensorInventory = parsed.inventory;
-              event.sender.send('sys:diag-log', `[SENSORS] ${parsed.inventory}`);
+              out.send('sys:diag-log', `[SENSORS] ${parsed.inventory}`);
               continue;
             }
+            if (Object.prototype.hasOwnProperty.call(parsed, 'gpuPick')) {
+              gpuSensor = parsed.gpuPick || null;
+              gpuList = Array.isArray(parsed.gpus) ? parsed.gpus : null;
+              out.send('sys:diag-log', gpuSensor
+                ? `[SENSORS] GPU readings come from: ${gpuSensor.name}${gpuSensor.integrated ? ' (built into the CPU — this PC has no graphics card)' : ''}.`
+                : '[SENSORS] No graphics chip found by the sensor reader: GPU temperatures will be NOT MEASURED.');
+              continue;
+            }
+            tick++;
             // Use != null: a legitimate reading of 0 °C is unlikely but not a
             // reason to drop the sample (and load of 0 is common at idle).
             if (parsed.cpuTemp != null) {
@@ -1627,15 +1711,19 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
             }
             if (parsed.gpuTemp != null) {
               const val = parseFloat(parsed.gpuTemp);
-              if (!isNaN(val)) gpuTemps.push(val);
+              if (!isNaN(val)) { gpuTemps.push(val); gpuTempAt.push([tick, val]); }
             }
+            if (parsed.gpuTempName) gpuTempName = parsed.gpuTempName;
+            if (parsed.gpuSource) gpuSource = parsed.gpuSource;
+            if (parsed.cpuPower != null) { const v = parseFloat(parsed.cpuPower); if (!isNaN(v) && v > 0) cpuPowers.push(v); }
+            if (parsed.gpuPower != null) { const v = parseFloat(parsed.gpuPower); if (!isNaN(v) && v > 0) { gpuPowers.push(v); gpuPowerAt.push([tick, v]); } }
             if (parsed.cpuLoad != null) {
               const val = parseFloat(parsed.cpuLoad);
               if (!isNaN(val)) cpuLoads.push(val);
             }
             if (parsed.gpuLoad != null) {
               const val = parseFloat(parsed.gpuLoad);
-              if (!isNaN(val)) gpuLoads.push(val);
+              if (!isNaN(val)) { gpuLoads.push(val); gpuLoadAt.push([tick, val]); }
             }
             if (parsed.cpuClock != null) {
               const val = parseFloat(parsed.cpuClock);
@@ -1643,10 +1731,10 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
             }
             if (parsed.gpuClock != null) {
               const val = parseFloat(parsed.gpuClock);
-              if (!isNaN(val) && val > 0) gpuClocks.push(val);
+              if (!isNaN(val) && val > 0) { gpuClocks.push(val); gpuClockAt.push([tick, val]); }
             }
             if (parsed.tempSource && parsed.cpuTemp != null) cpuTempSource = parsed.tempSource;
-            event.sender.send('sys:sensor-update', parsed);
+            out.send('sys:sensor-update', parsed);
           } catch(e) { log.debug('sensor line parse skipped:', e.message); } // partial stdout lines are expected; a persistent failure here means broken sensors
         }
       }
@@ -1670,10 +1758,10 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
     if (serviceQc) {
       cinebenchDone = true;
       cinebenchScore = null;
-      event.sender.send('sys:diag-log', `Service QC stability test: Prime95 + FurMark together for ${Math.round(duration / 60)} minutes.`);
+      out.send('sys:diag-log', `Service QC stability test: Prime95 + FurMark together for ${Math.round(duration / 60)} minutes.`);
     } else {
       const isSingleCore = config && config.useCase === 'gaming';
-      event.sender.send('sys:diag-log',
+      out.send('sys:diag-log',
         `Running Cinebench R23 ALONE in ${isSingleCore ? 'Single-Core (Gaming)' : 'Multi-Core (Studio)'} mode — R23 runs its own full benchmark (~10 min). Stress tools start after it.`);
       // 1.12.5 — Cinebench is started DIRECTLY and writes its own log through
       // g_logFile=. The old launch went through `cmd.exe /c "…" > cb.log`, and
@@ -1689,6 +1777,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
       // The 1800 s ceiling is a hang guard only, deliberately INDEPENDENT of the
       // stress `duration` (that governs the other tools, not R23). R23's own pass
       // is ~10-11 min; 30 min never truncates a healthy run on a slow CPU.
+      phaseStart('cinebench');
       const cb = await cinebenchLib.run({
         exe: cbExe,
         singleCore: isSingleCore,
@@ -1697,49 +1786,56 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
         startupSec: 240,   // not rendering after 4 min = stuck starting up → relaunch once
         retries: 1,
         graceSec: 15,
-        onLog: (msg) => event.sender.send('sys:diag-log', msg),
+        onLog: (msg) => out.send('sys:diag-log', msg),
         logger: log,
       });
       cinebenchScore = cb.score;   // null = NOT MEASURED; never an estimate
+      phaseEnd('cinebench');
+      benchJournal.partial(run, 'cinebench', { score: cb.score, mode: isSingleCore ? 'single' : 'multi' });
       if (cb.score != null) {
-        event.sender.send('sys:diag-log', `Cinebench score: ${cb.score} pts (${isSingleCore ? 'single' : 'multi'}-core), measured on an otherwise idle machine.`);
+        out.send('sys:diag-log', `Cinebench score: ${cb.score} pts (${isSingleCore ? 'single' : 'multi'}-core), measured on an otherwise idle machine.`);
       }
       cinebenchDone = true;
     }
     if (!serviceQc) {
-      event.sender.send('sys:diag-log', "Cinebench phase complete — starting stress tools (Prime95 / FurMark / RAM / SSD).");
-      event.sender.send('sys:diag-log', "Enumerating SSD volumes for benchmark...");
+      out.send('sys:diag-log', "Cinebench phase complete — SSD speed test next, on its own; the stress tools start after it.");
+      out.send('sys:diag-log', "Enumerating SSD volumes for benchmark...");
     }
     const diskSpeedsPromise = serviceQc
       ? Promise.resolve({ driveBenchmarks: [], ssdRead: null, ssdWrite: null, missing: 'service-qc' })
       : (async () => {
       const dsExe = diskSpdExe();
       if (!dsExe) {
-        event.sender.send('sys:diag-log', "[SSD] DiskSpd missing — run `node download-tools.js` in the project root. Skipping SSD benchmark for this run.");
+        out.send('sys:diag-log', "[SSD] DiskSpd missing — run `node download-tools.js` in the project root. Skipping SSD benchmark for this run.");
         return { driveBenchmarks: [], ssdRead: null, ssdWrite: null, missing: 'diskspd' };
       }
       const volumes = await enumerateSsdVolumes();
       if (!volumes.length) {
-        event.sender.send('sys:diag-log', "[SSD] No SSD volumes detected on this system.");
+        out.send('sys:diag-log', "[SSD] No SSD volumes detected on this system.");
         return { driveBenchmarks: [], ssdRead: null, ssdWrite: null, missing: 'no-ssd' };
       }
       const results = [];
+      phaseStart('ssd');
       for (let i = 0; i < volumes.length; i++) {
         const vol = volumes[i];
-        event.sender.send('sys:diag-log',
+        out.send('sys:diag-log',
           `[SSD] Benchmarking ${vol.model} on ${vol.drive} (${i + 1} of ${volumes.length}) — SEQ1M + RND4K, CDM profile (best of 5), ~2 min…`);
         const row = await runDriveBenchmark(vol, dsExe);
         if (row.verdict === 'RUN FAILED') {
-          event.sender.send('sys:diag-log', `[SSD] ${vol.drive} failed: ${row.error}`);
+          out.send('sys:diag-log', `[SSD] ${vol.drive} failed: ${row.error}`);
         } else {
-          event.sender.send('sys:diag-log',
+          out.send('sys:diag-log',
             `[SSD] ${vol.drive} done — SEQ read ${row.seqRead} MB/s, write ${row.seqWrite} MB/s, RND4K read ${row.rnd4kRead} MB/s.`);
         }
         results.push(row);
+        benchJournal.partial(run, 'driveBenchmarks', results.slice());
       }
       // Keep the legacy summary fields (drive 0 SEQ numbers) so
       // settings-threshold validation and the existing SSD score cells still
       // work without a schema change. ssd-grading.js still consumes these too.
+      phaseEnd('ssd');
+      // 1.22 — said on each row: this speed was measured with nothing else running.
+      results.forEach(r => { if (r && r.verdict !== 'RUN FAILED') r.alone = true; });
       const primary = results.find(r => r.verdict !== 'RUN FAILED') || null;
       return {
         driveBenchmarks: results,
@@ -1747,6 +1843,13 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
         ssdWrite: primary ? primary.seqWrite : null
       };
     })();
+
+    // 1.22 — the SSD test runs ALONE. It used to run at the same time as
+    // Prime95 on every core, FurMark and the RAM test, so the drive was timed on
+    // a CPU with nothing to spare (ticket NDLNZ9: a Gen4 drive read 5,982 MB/s
+    // and was graded "MIXED"). The stress tools start only after it is done.
+    if (!serviceQc) await diskSpeedsPromise;
+    phaseStart('stress');
 
     // 3. Start RAM stress test.
     // v1.4.4 — old logic capped the target at 8 GB, so on a 16 GB build the
@@ -1759,7 +1862,10 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
     // allocated so the report never overstates coverage.
     const totalBytes = os.totalmem();
     const freeBytes = os.freemem();
-    const safetyBytes = Math.min(1.5 * 1024 * 1024 * 1024, totalBytes * 0.10);
+    // 1.21 — at least 2.5 GB stays free for Windows, the window and the other
+    // tools (was at most 1.5 GB): on the owner's PC the worker ran into
+    // Windows' memory limit on the day the window crashed mid-run.
+    const safetyBytes = Math.max(2.5 * 1024 * 1024 * 1024, totalBytes * 0.08);
     const desiredBytes = Math.max(
       Math.floor(totalBytes * 0.85),
       Math.floor(freeBytes * 0.70)
@@ -1767,7 +1873,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
     const safeCap = Math.max(512 * 1024 * 1024, freeBytes - safetyBytes);
     const ramTargetBytes = Math.max(512 * 1024 * 1024, Math.min(desiredBytes, safeCap));
     const ramTargetMB = Math.round(ramTargetBytes / 1048576);
-    if (!serviceQc) event.sender.send('sys:diag-log',
+    if (!serviceQc) out.send('sys:diag-log',
       `Starting RAM stress test (target ~${ramTargetMB} MB, sustained write/verify) for ${duration}s...`);
 
     const ramPromise = serviceQc ? Promise.resolve({ success: null, skipped: true }) : new Promise((ramResolve) => {
@@ -1779,11 +1885,11 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
           workerData: { sizeBytes: ramTargetBytes, durationSec: duration }
         });
       } catch (e) {
-        event.sender.send('sys:diag-log', `[RAM Error] worker failed to start: ${e.message}`);
+        out.send('sys:diag-log', `[RAM Error] worker failed to start: ${e.message}`);
         // v1.8.4 — surface the failure ON the card. Previously a worker that
         // never started left the RAM card silently at "Idle / 0%" with no
         // explanation (looked exactly like the test hadn't run).
-        event.sender.send('sys:ram-update', { failed: true, message: `RAM test could not start: ${e.message}` });
+        out.send('sys:ram-update', { failed: true, message: `RAM test could not start: ${e.message}` });
         ramResolve({ success: false, error: e.message });
         return;
       }
@@ -1796,26 +1902,27 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
 
       worker.on('message', (msg) => {
         if (msg.type === 'progress') {
-          event.sender.send('sys:ram-update', {
+          out.send('sys:ram-update', {
             iterations: msg.iterations,
             allocatedMB: msg.allocatedMB,
             faults: msg.faults,
             percentDone: Math.min(100, Math.round(((msg.elapsedSec || 0) / duration) * 100))
           });
         } else if (msg.type === 'status') {
-          event.sender.send('sys:diag-log', `[RAM] ${msg.message}`);
+          out.send('sys:diag-log', `[RAM] ${msg.message}`);
         } else if (msg.type === 'result') {
           ramFinal = msg; // { allocatedMB, iterations, faults, seconds, passed }
         } else if (msg.type === 'error') {
           clearTimeout(ramTimeout);
-          event.sender.send('sys:diag-log', `[RAM Error] ${msg.error}`);
-          event.sender.send('sys:ram-update', { failed: true, message: `RAM test error: ${msg.error}` });
+          out.send('sys:diag-log', `[RAM Error] ${msg.error}`);
+          out.send('sys:ram-update', { failed: true, message: `RAM test error: ${msg.error}` });
           ramResolve({ success: false, error: msg.error });
         } else if (msg.type === 'done') {
           clearTimeout(ramTimeout);
           if (ramFinal) {
-            event.sender.send('sys:diag-log',
+            out.send('sys:diag-log',
               `RAM stress complete: ${ramFinal.allocatedMB} MB tested, ${ramFinal.iterations} pass(es), ${ramFinal.faults} fault(s).`);
+            benchJournal.partial(run, 'ram', { passed: ramFinal.passed, allocatedMB: ramFinal.allocatedMB, faults: ramFinal.faults, seconds: ramFinal.seconds });
             ramResolve({
               success: ramFinal.passed,
               allocatedMB: ramFinal.allocatedMB,
@@ -1831,8 +1938,8 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
 
       worker.on('error', (err) => {
         clearTimeout(ramTimeout);
-        event.sender.send('sys:diag-log', `[RAM Error] ${err.message}`);
-        event.sender.send('sys:ram-update', { failed: true, message: `RAM test error: ${err.message}` });
+        out.send('sys:diag-log', `[RAM Error] ${err.message}`);
+        out.send('sys:ram-update', { failed: true, message: `RAM test error: ${err.message}` });
         ramResolve({ success: false, error: err.message });
       });
 
@@ -1847,7 +1954,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
     let prime95Done = !runPrime95; // already "done" if not requested
     let prime95Result = { overallResult: 'not-run' };
     if (runPrime95 && hasP95) {
-      event.sender.send('sys:diag-log',
+      out.send('sys:diag-log',
         `Launching Prime95 torture test (Blend, CPU+RAM) for ${Math.round(prime95Duration / 60)} min...`);
       const p95Dir = path.dirname(p95Exe);
       const p95ResultsPath = path.join(p95Dir, 'results.txt');
@@ -1871,7 +1978,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
             }
           }
         } catch (e) {}
-        event.sender.send('sys:prime95-update', {
+        out.send('sys:prime95-update', {
           elapsedSec: Math.round((Date.now() - p95StartTime) / 1000),
           durationSec: prime95Duration,
           workerCount: p95WorkerCount
@@ -1880,7 +1987,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
       p95PollTimer = setInterval(pollResults, 5000);
 
       const p95KillTimeout = setTimeout(() => {
-        event.sender.send('sys:diag-log', "Prime95 duration elapsed. Stopping torture test...");
+        out.send('sys:diag-log', "Prime95 duration elapsed. Stopping torture test...");
         spawn('taskkill', ['/F', '/IM', 'prime95.exe'], { windowsHide: true });
       }, prime95Duration * 1000);
 
@@ -1923,16 +2030,17 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
           };
         }
 
-        event.sender.send('sys:diag-log',
+        out.send('sys:diag-log',
           `Prime95 torture test finished: ${prime95Result.overallResult.toUpperCase()} (${durationActualSec}s)`);
         prime95Done = true;
+        benchJournal.partial(run, 'prime95', prime95Result);
         checkAllDone();
       });
 
       p95Proc.on('error', (err) => {
         clearTimeout(p95KillTimeout);
         clearInterval(p95PollTimer);
-        event.sender.send('sys:diag-log', `[Prime95 Error] ${err.message}`);
+        out.send('sys:diag-log', `[Prime95 Error] ${err.message}`);
         prime95Result = {
           ranAt: new Date(p95StartTime).toISOString(),
           mode: 'blend',
@@ -1949,22 +2057,24 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
         checkAllDone();
       });
     } else if (runPrime95 && !hasP95) {
-      event.sender.send('sys:diag-log', "Prime95 requested but binary not found — using mock result.");
+      out.send('sys:diag-log', "Prime95 requested but binary not found — using mock result.");
       prime95Result = mockPrime95Result(prime95Duration);
     }
 
     // 4. Start FurMark GPU stress test (using FurMark v2 CLI options)
-    event.sender.send('sys:diag-log', `Launching FurMark GPU stress test for ${duration}s...`);
+    out.send('sys:diag-log', `Launching FurMark GPU stress test for ${duration}s...`);
     const fmDir = path.dirname(fmExe);
     // Delete stale log so we can detect a fresh write after this run
     const fmLogPath = path.join(fmDir, 'FurMark_GPU_Benchmark_Log.csv');
     try { if (fs.existsSync(fmLogPath)) fs.unlinkSync(fmLogPath); } catch(e) {}
 
+    phaseStart('furmark');
     const furmarkProc = spawn(fmExe, [
       '--demo', 'furmark-gl',
       '--benchmark',
-      '--width', '1280',
-      '--height', '720',
+      // 1.21 (owner): Full HD, so the GPU is loaded like a real 1080p game.
+      '--width', '1920',
+      '--height', '1080',
       '--max-time', String(duration),
       '--no-score-box'
     ], {
@@ -1978,6 +2088,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
     let furmarkDone = false;
     let furmarkScore = 0;
     furmarkProc.on('exit', () => {
+      phaseEnd('furmark');
       // Parse FurMark_GPU_Benchmark_Log.csv (semicolon-delimited, score at col index 8)
       try {
         if (fs.existsSync(fmLogPath)) {
@@ -1999,7 +2110,8 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
       // v1.8.1 — no fabricated GPU score either. Unparsed = NOT MEASURED.
       if (furmarkScore === 0) furmarkScore = null;
 
-      event.sender.send('sys:diag-log', `FurMark GPU test ${furmarkScore != null ? 'completed. Score: ' + furmarkScore + ' pts' : 'produced no parseable score — NOT MEASURED.'}`);
+      out.send('sys:diag-log', `FurMark GPU test ${furmarkScore != null ? 'completed. Score: ' + furmarkScore + ' pts' : 'produced no parseable score — NOT MEASURED.'}`);
+      benchJournal.partial(run, 'furmark', { score: furmarkScore });
       furmarkDone = true;
       checkAllDone();
     });
@@ -2013,7 +2125,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
 
     async function checkAllDone() {
       if (cinebenchDone && furmarkDone && prime95Done) {
-        event.sender.send('sys:diag-log', "Wrapping up diagnostic tests and saving results...");
+        out.send('sys:diag-log', "Wrapping up diagnostic tests and saving results...");
 
         // v1.4.9 — keep the sensor monitor ALIVE until the SSD benchmark and
         // RAM stress finish too. It used to be killed here, before these two
@@ -2024,6 +2136,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
         const ramResult = await ramPromise;
 
         // NOW everything is done — stop monitoring.
+        phaseEnd('stress');
         try { monitorProc.kill(); } catch(e) {}
         try { dismisserProc && dismisserProc.kill(); } catch(e) {}
 
@@ -2039,7 +2152,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
         // report NOT MEASURED and say why (missing PawnIO driver — see
         // ensurePawnIOInstalled()).
         if (cpuTempSource === 'thermal-zone-perf-counter') {
-          event.sender.send('sys:diag-log',
+          out.send('sys:diag-log',
             '[WARN] CPU temperature came only from an ACPI board thermal zone, not a CPU sensor — discarding it rather than reporting a false CPU Package Temp. Install/repair the PawnIO driver for real CPU temps.');
           cpuTemps = [];
         }
@@ -2049,9 +2162,19 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
         const cpuAvg = validCpuTemps.length > 0 ? Math.round(validCpuTemps.reduce((a, b) => a + b, 0) / validCpuTemps.length) : null;
 
         const validGpuTemps = gpuTemps.filter(t => typeof t === 'number' && !isNaN(t));
-        const gpuMin = validGpuTemps.length > 0 ? Math.round(Math.min(...validGpuTemps)) : null;
-        const gpuMax = validGpuTemps.length > 0 ? Math.round(Math.max(...validGpuTemps)) : null;
-        const gpuAvg = validGpuTemps.length > 0 ? Math.round(validGpuTemps.reduce((a, b) => a + b, 0) / validGpuTemps.length) : null;
+        // 1.22 — the GPU is judged over FurMark alone: the minutes of Cinebench
+        // and the SSD test before it are an idle graphics card, which pulled the
+        // "under load" minimum and average down.
+        const fmPhase = phases.find(p => p.name === 'furmark');
+        const inFm = (arr) => fmPhase ? arr.filter(([i]) => i > fmPhase.from && i <= fmPhase.to).map(([, v]) => v) : arr.map(([, v]) => v);
+        const gpuLoadTemps = inFm(gpuTempAt).length >= 5 ? inFm(gpuTempAt) : validGpuTemps;
+        const gpuMin = gpuLoadTemps.length > 0 ? Math.round(Math.min(...gpuLoadTemps)) : null;
+        const gpuMax = gpuLoadTemps.length > 0 ? Math.round(Math.max(...gpuLoadTemps)) : null;
+        const gpuAvg = gpuLoadTemps.length > 0 ? Math.round(gpuLoadTemps.reduce((a, b) => a + b, 0) / gpuLoadTemps.length) : null;
+        const fmClocks = inFm(gpuClockAt).length >= 5 ? inFm(gpuClockAt) : gpuClocks;
+        const fmLoads = inFm(gpuLoadAt);
+        const fmPowers = inFm(gpuPowerAt);
+        const stat = (a) => a.length ? { min: Math.round(Math.min(...a)), avg: Math.round(a.reduce((x, y) => x + y, 0) / a.length), max: Math.round(Math.max(...a)) } : null;
 
         resolve({
           success: true,
@@ -2104,10 +2227,23 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
           cpuClockAvg: cpuClocks.length ? Math.round(cpuClocks.reduce((a,b)=>a+b,0)/cpuClocks.length) : null,
           cpuClockMax: cpuClocks.length ? Math.round(Math.max(...cpuClocks)) : null,
           cpuClockLog: cpuClocks.map(v => Math.round(v)),
-          gpuClockMin: gpuClocks.length ? Math.round(Math.min(...gpuClocks)) : null,
-          gpuClockAvg: gpuClocks.length ? Math.round(gpuClocks.reduce((a,b)=>a+b,0)/gpuClocks.length) : null,
-          gpuClockMax: gpuClocks.length ? Math.round(Math.max(...gpuClocks)) : null,
+          gpuClockMin: fmClocks.length ? Math.round(Math.min(...fmClocks)) : null,
+          gpuClockAvg: fmClocks.length ? Math.round(fmClocks.reduce((a,b)=>a+b,0)/fmClocks.length) : null,
+          gpuClockMax: fmClocks.length ? Math.round(Math.max(...fmClocks)) : null,
           gpuClockLog: gpuClocks.map(v => Math.round(v)),
+          // 1.22 — which chip the GPU numbers are from, how hard FurMark drove
+          // it, its power, the CPU's power, and the run's phases on the sample
+          // count (the report's chart).
+          gpuSensor: gpuSensor ? Object.assign({}, gpuSensor, { tempSensor: gpuTempName, source: gpuSource }) : null,
+          gpusSeen: gpuList,
+          gpuUnderLoad: { load: stat(fmLoads), power: stat(fmPowers), clock: stat(fmClocks) },
+          cpuPower: stat(cpuPowers),
+          gpuPower: stat(gpuPowers),
+          phases,
+          samples: tick,
+          furmarkSettings: { width: 1920, height: 1080, seconds: duration, demo: 'furmark-gl' },
+          ramTargetMB,
+          ramIterations: ramResult.iterations != null ? ramResult.iterations : null,
           cpuTempSource: cpuTempSource,
           // Which Cinebench mode ran — a single-core score looks catastrophic
           // if displayed unlabelled next to multi-core expectations.
@@ -2117,6 +2253,16 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
       }
     }
   });
+});
+
+// 1.21 — Neo Forge: one part, one tool, one mode (forge-main.js).
+require('./forge-main').register(ipcMain, {
+  app, log, benchJournal, cinebenchLib,
+  diagnosticsPath: () => (app.isPackaged
+    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'assets', 'diagnostics')
+    : path.join(__dirname, 'assets', 'diagnostics')),
+  diskSpdExe, enumerateSsdVolumes, runDriveBenchmark, runDiskSpdPhase, mibToMB,
+  parsePrime95Results, startDialogDismisser
 });
 
 // IPC Handler: Verify System Hardware Ports

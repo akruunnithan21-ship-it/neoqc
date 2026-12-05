@@ -57,9 +57,17 @@
     return { key: null, label: (health.mediaType || 'Unknown'), tier: null };
   }
 
+  // 1.22 — a speed within 3% of the floor meets it. Owner's ticket NDLNZ9 read
+  // 5,982 MB/s against a 6,000 floor (0.3% short, run-to-run noise) and the
+  // report called the drive "MIXED".
+  var TOLERANCE = 0.03;
+
   // Verdict + human explanation. Returns { readVerdict, writeVerdict,
-  // classLabel, expectedMBps, reasons: [] }.
-  function grade(health, ssdRead, ssdWrite) {
+  // classLabel, expectedMBps, reasons: [], level, label }.
+  // opts.alone: true = the speed test ran with nothing else running; false =
+  //   it ran during the stress test (every run before 1.22); null = unknown.
+  function grade(health, ssdRead, ssdWrite, opts) {
+    opts = opts || {};
     var cls = classify(health);
     var tier = cls.tier;
     var reasons = [];
@@ -88,14 +96,23 @@
       };
     }
 
-    var readVerdict = ssdRead >= tier.readOK ? 'pass' : 'below';
-    var writeVerdict = ssdWrite >= tier.writeOK ? 'pass' : 'below';
+    var readVerdict = ssdRead >= tier.readOK * (1 - TOLERANCE) ? 'pass' : 'below';
+    var writeVerdict = ssdWrite >= tier.writeOK * (1 - TOLERANCE) ? 'pass' : 'below';
+    var readPct = Math.round((ssdRead / tier.readOK - 1) * 1000) / 10;
+    var writePct = Math.round((ssdWrite / tier.writeOK - 1) * 1000) / 10;
+    var worst = Math.min(readPct, writePct);
+    // at spec / slightly low (within 10% of the floor) / below spec
+    var level = (readVerdict === 'pass' && writeVerdict === 'pass') ? 'pass' : (worst >= -10 ? 'slight' : 'below');
+    var label = level === 'pass' ? 'AT SPEC' : level === 'slight' ? 'SLIGHTLY LOW' : 'BELOW SPEC';
 
+    if (opts.alone === false) {
+      reasons.push('Measured while Prime95, FurMark and the RAM test were running, which slows a drive down. From Neo Service 1.22 the speed test runs on its own.');
+    }
     // If either is below the class floor, add likely-cause hints so the shop
     // knows where to look next (thermal, cache, cable, firmware).
     if (readVerdict === 'below' || writeVerdict === 'below') {
       if (cls.key && cls.key.indexOf('nvme') === 0) {
-        reasons.push('NVMe below-tier read/write is usually one of: (a) thermal throttle (add a heatsink), (b) writing beyond the drive’s SLC cache on a sustained test, (c) drive firmware out of date, (d) M.2 slot wired to chipset instead of CPU-direct lanes.');
+        reasons.push('To check: the drive is in the M.2 slot wired to the CPU (usually the top one) with the board’s heatsink on; its firmware is current (the maker’s SSD tool); Windows’ power plan is not Power saver. Then run Neo Forge → SSD speed, which runs on its own.');
       } else if (cls.key === 'sata') {
         reasons.push('SATA below-tier speeds: check the SATA cable/port (AHCI vs RAID mode), verify the drive is on a 6 Gbps port not a 3 Gbps one, and confirm no drive-power-saving policy is throttling it.');
       }
@@ -106,12 +123,13 @@
     return {
       readVerdict: readVerdict, writeVerdict: writeVerdict,
       classLabel: cls.label, expectedMBps: (health && health.expectedMBps) || null,
-      readOK: tier.readOK, writeOK: tier.writeOK,
+      readOK: tier.readOK, writeOK: tier.writeOK, readPct: readPct, writePct: writePct,
+      level: level, label: label,
       reasons: reasons
     };
   }
 
-  var api = { grade: grade, classify: classify, TIERS: TIERS };
+  var api = { grade: grade, classify: classify, TIERS: TIERS, TOLERANCE: TOLERANCE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') global.NeoQcSsdGrade = api;
 })(typeof window !== 'undefined' ? window : this);

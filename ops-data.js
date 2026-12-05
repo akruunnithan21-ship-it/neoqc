@@ -3268,6 +3268,68 @@
     return res;
   }
 
+  // 1.21 — notes on a build ticket (server v2.20). Anyone who can see the
+  // build reads them; anyone with a Builds role (or the sales owner of the
+  // build) adds one; the writer can take theirs back within 15 minutes.
+  // → [{id, body, author_email, author_name, at, mine, can_delete}]
+  async function buildNotes(ticketId) {
+    readable();
+    if (!profile()) throw new Error('NEO_DENIED: Sign in first.');
+    var i = requireId(ticketId == null ? ticketId : String(ticketId), 'build');
+    var res = await rpc('build_notes_for', { p_ticket_id: i }, READ_MS);
+    return Array.isArray(res) ? res : [];
+  }
+  async function addBuildNote(ticketId, body) {
+    liveWritable();
+    var i = requireId(ticketId == null ? ticketId : String(ticketId), 'build');
+    var b = String(body == null ? '' : body).trim();
+    if (!b) throw new Error('NEO_GATE: Write the note first.');
+    if (b.length > 2000) throw new Error('NEO_GATE: Keep a note under 2000 characters.');
+    var res = await rpc('build_note_add', { p_ticket_id: i, p_body: b });
+    emit('work');
+    return res;
+  }
+  async function deleteBuildNote(noteId) {
+    liveWritable();
+    var n = Number(noteId);
+    if (!isFinite(n) || n <= 0) throw new Error('NEO_GATE: That note is not here.');
+    return rpc('build_note_delete', { p_id: n });
+  }
+  // 1.21 — a crash record from crash-watch.js goes to the server, so the shop
+  // can read why the app stopped without visiting the PC (server v2.20).
+  async function reportCrash(rec) {
+    liveWritable();
+    if (!rec || typeof rec !== 'object') return null;
+    return rpc('app_crash_report', { p_report: rec });
+  }
+  // 1.22 — the activity log (server v2.20): a batch of this PC's events goes
+  // up; the owner reads them back by PC, person, build or time.
+  async function activityAdd(events) {
+    liveWritable();
+    if (!Array.isArray(events) || !events.length) return { ok: true, saved: 0 };
+    return rpc('app_activity_add', { p_events: events.slice(0, 200) });
+  }
+  async function activityList(filter) {
+    readable();
+    if (!profile()) throw new Error('NEO_DENIED: Sign in first.');
+    var f = {};
+    Object.keys(filter || {}).forEach(function (k) {
+      var v = filter[k];
+      if (v != null && String(v).trim() !== '') f[k] = typeof v === 'number' ? v : String(v).trim();
+    });
+    return rpc('app_activity_list', { p_filter: f }, READ_MS);
+  }
+  async function activityPcs() {
+    readable();
+    if (!profile()) throw new Error('NEO_DENIED: Sign in first.');
+    return rpc('app_activity_pcs', {}, READ_MS);
+  }
+  async function crashReportsList(limit) {
+    readable();
+    if (!profile()) throw new Error('NEO_DENIED: Sign in first.');
+    return rpc('app_crash_reports_list', { p_limit: limit || 100 }, READ_MS);
+  }
+
   // Who the desk can give a build to: {now, people:[{email, name, build_pool,
   // build_level, qc_role, points, jobs, capacity_points, max_jobs, builds}]}.
   async function buildTechList() {
@@ -4057,6 +4119,14 @@
     buildQueueSend: buildQueueSend,
     buildAssign: buildAssign,
     buildTechList: buildTechList,
+    buildNotes: buildNotes,
+    addBuildNote: addBuildNote,
+    deleteBuildNote: deleteBuildNote,
+    reportCrash: reportCrash,
+    activityAdd: activityAdd,
+    activityList: activityList,
+    activityPcs: activityPcs,
+    crashReportsList: crashReportsList,
     myWorkProfile: myWorkProfile,
 
     // NeoHR (reads only)

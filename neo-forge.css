@@ -1,0 +1,129 @@
+/* Neo Service 1.21 — Neo Forge on the bench (neo-forge.js). Neo Glass tokens
+   from neo-theme.css; works in light and dark and with every accent. */
+
+#neo-forge.nf {
+  margin-top: 16px;
+  padding: 18px 18px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--glass-border);
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(var(--primary-pink-rgb), 0.07) 0%, transparent 55%),
+    var(--glass-bg);
+  box-shadow: var(--nt-lift);
+}
+.nf-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.nf-title { margin: 2px 0 2px; font-size: 1.12rem; font-weight: 800; color: var(--text-dark); letter-spacing: -0.01em; }
+.nf-sub { margin: 0; font-size: 0.8rem; color: var(--text-muted); max-width: 60ch; }
+.nf-count {
+  font-size: 0.72rem; font-weight: 700; color: var(--nt-brand);
+  background: var(--nt-brand-tint); border-radius: 999px; padding: 4px 10px; white-space: nowrap;
+}
+
+.nf-tabs { display: flex; gap: 6px; margin: 14px 0 10px; padding: 4px; border-radius: 12px; background: var(--nt-sunken); flex-wrap: wrap; }
+.nf-tab {
+  flex: 1 1 0; min-width: 84px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 10px; border-radius: 9px; border: 0; background: transparent;
+  font: inherit; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); cursor: pointer;
+  transition: background var(--dur-fast, 0.15s) ease, color var(--dur-fast, 0.15s) ease;
+}
+.nf-tab:hover { color: var(--text-dark); }
+.nf-tab:focus-visible { outline: 2px solid var(--nt-focus); outline-offset: 1px; }
+.nf-tab.is-on { background: var(--nt-surface); color: var(--nt-brand); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.nf-tab em {
+  font-style: normal; font-size: 0.66rem; min-width: 18px; padding: 1px 5px; border-radius: 999px;
+  background: var(--nt-brand-tint); color: var(--nt-brand);
+}
+
+.nf-list { display: flex; flex-direction: column; gap: 8px; }
+.nf-test {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  padding: 12px 14px; border-radius: 12px;
+  border: 1px solid var(--nt-hairline); background: var(--nt-surface);
+  transition: border-color var(--dur-fast, 0.15s) ease, transform var(--dur-fast, 0.15s) ease;
+}
+.nf-test:hover { border-color: rgba(var(--primary-pink-rgb), 0.35); }
+.nf-test-main { flex: 1 1 280px; min-width: 0; }
+.nf-test-name { font-size: 0.92rem; font-weight: 800; color: var(--text-dark); }
+.nf-quick {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; vertical-align: 2px;
+  font-size: 0.62rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  background: var(--nt-info-tint); color: var(--nt-info-text);
+}
+.nf-test-what { margin-top: 2px; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; }
+.nf-test-last { margin-top: 6px; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font-size: 0.74rem; color: var(--text-muted); }
+.nf-test-last span { color: var(--text-dark); overflow-wrap: anywhere; }
+.nf-test-last time { white-space: nowrap; }
+.nf-test-side { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.nf-opt { display: flex; flex-direction: column; gap: 3px; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.nf-opt select { min-width: 96px; padding: 6px 28px 6px 10px; font-size: 0.8rem; border-radius: 9px; }
+.nf-run {
+  padding: 8px 18px; border-radius: 10px; border: 0; cursor: pointer;
+  font: inherit; font-size: 0.84rem; font-weight: 800; color: #fff;
+  background: var(--primary-pink); box-shadow: var(--nt-shadow-brand);
+  transition: transform var(--dur-fast, 0.15s) ease, opacity var(--dur-fast, 0.15s) ease;
+}
+.nf-run:hover:not(:disabled) { transform: translateY(-1px); }
+.nf-run:focus-visible { outline: 2px solid var(--nt-focus); outline-offset: 2px; }
+.nf-run:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+
+.nf-chip {
+  display: inline-block; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+  font-size: 0.66rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.nf-chip.is-ok { background: var(--nt-success-tint); color: var(--nt-success-text); }
+.nf-chip.is-info { background: var(--nt-info-tint); color: var(--nt-info-text); }
+.nf-chip.is-warn { background: var(--nt-warning-tint); color: var(--nt-warning-text); }
+.nf-chip.is-bad { background: var(--nt-danger-tint); color: var(--nt-danger-text); }
+.nf-chip.is-muted { background: var(--nt-sunken); color: var(--text-muted); }
+
+/* The test that is running. */
+.nf-live {
+  margin-top: 12px; padding: 14px; border-radius: 12px;
+  border: 1px solid rgba(var(--primary-pink-rgb), 0.4);
+  background: linear-gradient(180deg, rgba(var(--primary-pink-rgb), 0.08), rgba(var(--primary-pink-rgb), 0.02));
+}
+.nf-live.hidden { display: none; }
+.nf-live-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.9rem; color: var(--text-dark); }
+.nf-live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary-pink); box-shadow: 0 0 0 0 rgba(var(--primary-pink-rgb), 0.6); animation: nf-pulse 1.6s infinite; }
+@keyframes nf-pulse { 0% { box-shadow: 0 0 0 0 rgba(var(--primary-pink-rgb), 0.55); } 70% { box-shadow: 0 0 0 10px rgba(var(--primary-pink-rgb), 0); } 100% { box-shadow: 0 0 0 0 rgba(var(--primary-pink-rgb), 0); } }
+.nf-live-time { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; color: var(--text-muted); }
+.nf-stop {
+  padding: 6px 14px; border-radius: 9px; cursor: pointer; font: inherit; font-size: 0.8rem; font-weight: 700;
+  border: 1px solid var(--nt-danger-text); color: var(--nt-danger-text); background: transparent;
+}
+.nf-stop:hover { background: var(--nt-danger-tint); }
+.nf-bar { margin: 10px 0 8px; height: 6px; border-radius: 999px; background: var(--bc-track, rgba(0, 0, 0, 0.08)); overflow: hidden; }
+.nf-bar i { display: block; height: 100%; border-radius: inherit; background: var(--bc-accent-grad, var(--primary-pink)); transition: width 1s linear; }
+.nf-bar.is-open i { width: 40% !important; animation: nf-slide 1.8s ease-in-out infinite; }
+@keyframes nf-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+.nf-live-temps { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--text-dark); margin-bottom: 8px; }
+.nf-log {
+  max-height: 150px; overflow-y: auto; padding: 8px 10px; border-radius: 9px;
+  background: var(--bc-well, var(--nt-sunken)); box-shadow: var(--bc-well-inset, none);
+  font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; line-height: 1.5; color: var(--text-muted);
+}
+.nf-log div { overflow-wrap: anywhere; }
+
+/* Results on this build. */
+.nf-results { margin-top: 14px; }
+.nf-results-head { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 6px; }
+.nf-res {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start;
+  padding: 9px 2px; border-top: 1px solid var(--nt-hairline);
+}
+.nf-res-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.nf-res-main b { font-size: 0.82rem; color: var(--text-dark); }
+.nf-res-main span { font-size: 0.78rem; color: var(--text-dark); overflow-wrap: anywhere; }
+.nf-res-main small { font-size: 0.72rem; color: var(--text-muted); }
+.nf-res time { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
+.nf-more { margin-top: 6px; border: 0; background: none; color: var(--nt-brand); font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer; padding: 4px 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nf-live-dot, .nf-bar.is-open i { animation: none; }
+  .nf-bar i { transition: none; }
+}
+@media (max-width: 720px) {
+  .nf-test-side { width: 100%; }
+  .nf-run { margin-left: auto; }
+}

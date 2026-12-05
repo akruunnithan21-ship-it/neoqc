@@ -607,27 +607,160 @@ function assemblyAllChecked() {
     .every(id => { const el = document.getElementById(id); return el && el.checked; });
 }
 
+// ── 1.22: a timer nobody stopped ─────────────────────────────────────────
+// Owner, 4 Dec 2026 (ticket NDLNZ9): "the technician forgot to stop the build
+// timer after starting the timer, give a confirmation message if the build
+// time is started and the ticket is closed". The timer ran from 26 Nov to
+// 4 Dec and the report said the PC was "brought to life in 11573 min".
+//   • Start / pause / finish are saved on the build at once (they used to wait
+//     for the whole ticket to be saved, and closing without saving lost them).
+//   • Closing or saving the ticket, and the stress sign-off, ask about a timer
+//     that is still running or paused.
+//   • Finishing a timer that has run more than 12 hours asks when the build
+//     really finished, offering the start of the first stress test.
+const BUILD_TIMER_SUSPECT_MS = 12 * 3600 * 1000;
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+function toLocalInput(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+function fmtLongDuration(ms) {
+  if (!ms || ms < 0) return '—';
+  const m = Math.round(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  if (d) return `${d} day${d === 1 ? '' : 's'} ${h} h`;
+  if (h) return `${h} h ${mm} min`;
+  return `${mm} min`;
+}
+function fmtWhenShort(iso) {
+  try { return new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return iso; }
+}
+
+// Writes buildTimerState onto the open build now, without saving the rest of
+// the form.
+function persistBuildTimer(why, ticketId) {
+  const id = ticketId || editingTicketId;
+  const t = id ? (appState.tickets || []).find(x => x && x.id === id) : null;
+  if (!t) return;
+  t.specs = t.specs || {};
+  const v = Object.assign({}, t.specs.__verify || {});
+  v.buildStartedAt = buildTimerState.startedAt || null;
+  v.buildFinishedAt = buildTimerState.finishedAt || null;
+  v.buildPausedMs = buildTimerState.pausedMs || 0;
+  v.buildPausedAt = buildTimerState.pausedAt || null;
+  v.buildDurationMs = (buildTimerState.startedAt && buildTimerState.finishedAt) ? buildTimerElapsed() : null;
+  t.specs.__verify = v;
+  t.updatedAt = new Date().toISOString();
+  if (why) { try { addEventLog(t, why, benchActor()); } catch (e) { /* the log is a nicety */ } }
+  try { saveDatabase(); } catch (e) { /* kept in memory; the next save writes it */ }
+  try { syncTicketToCloud(t); } catch (e) { /* the next sync carries it */ }
+}
+
+// The first stress test on this build: assembly was over by then.
+function firstStressStartMs(t) {
+  const log = t && Array.isArray(t.stressLog) ? t.stressLog : [];
+  const starts = log.map(r => Date.parse(r && r.startedAt)).filter(Number.isFinite);
+  return starts.length ? Math.min(...starts) : null;
+}
+
+// Finishes the timer. A run longer than 12 hours asks when the build really
+// finished. Returns false when the person backs out.
+async function finishBuildTimer(ticketId) {
+  if (!buildTimerState.startedAt || buildTimerState.finishedAt) return true;
+  const tid = ticketId || editingTicketId;
+  const startMs = Date.parse(buildTimerState.startedAt);
+  if (buildTimerState.pausedAt) {
+    buildTimerState.pausedMs = (buildTimerState.pausedMs || 0) + (Date.now() - new Date(buildTimerState.pausedAt).getTime());
+    buildTimerState.pausedAt = null;
+  }
+  let finishMs = Date.now();
+  const ran = finishMs - startMs - (buildTimerState.pausedMs || 0);
+  if (ran > BUILD_TIMER_SUSPECT_MS) {
+    const t = (appState.tickets || []).find(x => x && x.id === tid);
+    const stress = firstStressStartMs(t);
+    const suggest = stress && stress > startMs ? stress : finishMs;
+    const ans = await askChoice(
+      `This build timer was started ${fmtWhenShort(buildTimerState.startedAt)} and has run ${fmtLongDuration(ran)}. ` +
+      'A build does not take that long, so the timer was probably left running. When did the assembly really finish?' +
+      (stress && stress > startMs ? ' The first stress test started ' + fmtWhenShort(new Date(stress).toISOString()) + ', so it was finished by then.' : ''),
+      { title: 'Build timer left running?',
+        when: { label: 'Assembly finished at', value: toLocalInput(suggest), min: toLocalInput(startMs), max: toLocalInput(Date.now()) },
+        choices: [
+          { value: 'keep', label: `Keep ${fmtLongDuration(ran)}`, kind: '' },
+          { value: 'set', label: 'Use this time', kind: 'primary' }
+        ] });
+    if (!ans) return false;
+    if (ans.value === 'set') {
+      const picked = Date.parse(ans.when);
+      if (!Number.isFinite(picked) || picked <= startMs || picked > Date.now() + 60000) {
+        showToast('That time is outside the build. Pick a time after the timer started and not in the future.', 'warning', 7000);
+        return false;
+      }
+      finishMs = picked;
+      // Breaks taken after the real finish do not count.
+      if ((buildTimerState.pausedMs || 0) > finishMs - startMs) buildTimerState.pausedMs = 0;
+    }
+  }
+  buildTimerState.finishedAt = new Date(finishMs).toISOString();
+  return true;
+}
+
+// Asked when the ticket closes, saves, or stress testing is signed off with
+// the timer still going. Returns true to go on, false to stay on the ticket.
+async function buildTimerGuard(when) {
+  const st = buildTimerState;
+  if (!st.startedAt || st.finishedAt) return true;
+  // The build this is about, kept from the start: the answer can take a while.
+  const tid = editingTicketId;
+  const ran = buildTimerElapsed();
+  const paused = !!st.pausedAt;
+  const done = assemblyAllChecked();
+  const where = when === 'signoff' ? 'Stress testing is being signed off' : when === 'save' ? 'You are saving this ticket' : 'You are closing this ticket';
+  const msg = `${where}, but the build timer is still ${paused ? 'paused' : 'running'}: started ${fmtWhenShort(st.startedAt)}, ` +
+    `${fmtLongDuration(ran)} of build time so far. If the assembly is finished, stop the timer now so the report shows the real build time.`;
+  const choices = [];
+  if (done) choices.push({ value: 'finish', label: 'Stop it — build finished', kind: 'primary' });
+  if (!paused) choices.push({ value: 'pause', label: 'Pause it', kind: done ? '' : 'primary' });
+  choices.push({ value: 'leave', label: paused ? 'Leave it paused' : 'Leave it running', kind: '' });
+  const ans = await askChoice(msg, {
+    title: 'Build timer still on', choices,
+    note: done ? '' : 'Stopping it needs every assembly step ticked; pausing keeps the time without counting on.'
+  });
+  if (!ans) return false;
+  if (ans.value === 'finish') {
+    if (!(await finishBuildTimer(tid))) return false;
+    renderBuildTimer();
+    persistBuildTimer(`Build timer stopped: ${fmtLongDuration(buildTimerElapsed())} of build time`, tid);
+    showToast(`Build timer stopped at ${fmtLongDuration(buildTimerElapsed())}.`, 'success', 6000);
+  } else if (ans.value === 'pause') {
+    buildTimerState.pausedAt = new Date().toISOString();
+    renderBuildTimer();
+    persistBuildTimer('Build timer paused', tid);
+  } else {
+    try { if (window.NeoActivity) window.NeoActivity.log('timer-left', `Build timer left ${paused ? 'paused' : 'running'} on close`, { ran_min: Math.round(ran / 60000), when }, tid); } catch (e) {}
+  }
+  return true;
+}
+
 function setupBuildTimer() {
   const btn = document.getElementById('btn-build-timer');
   if (!btn) return;
-  btn.addEventListener('click', () => {
+  btn.addEventListener('click', async () => {
     if (!buildTimerState.startedAt) {
       buildTimerState.startedAt = new Date().toISOString();
       buildTimerState.pausedMs = 0;
       buildTimerState.pausedAt = null;
-      showToast('Build started — the clock is running.', 'success');
+      persistBuildTimer('Build timer started');
+      showToast('Build started — the clock is running. Stop it when the assembly is finished.', 'success');
     } else if (!buildTimerState.finishedAt) {
       if (!assemblyAllChecked()) {
         showToast('Tick every assembly step before finishing the build.', 'warning');
         return;
       }
       // If the timer is paused when finishing, bank the current break first so the
-      // recorded total is active work time only.
-      if (buildTimerState.pausedAt) {
-        buildTimerState.pausedMs = (buildTimerState.pausedMs || 0) + (Date.now() - new Date(buildTimerState.pausedAt).getTime());
-        buildTimerState.pausedAt = null;
-      }
-      buildTimerState.finishedAt = new Date().toISOString();
+      // recorded total is active work time only (finishBuildTimer does this).
+      if (!(await finishBuildTimer())) { renderBuildTimer(); return; }
+      persistBuildTimer(`Build timer stopped: ${fmtLongDuration(buildTimerElapsed())} of build time`);
       showToast(`Build finished in ${fmtDuration(buildTimerElapsed())} of active work. Nice work.`, 'success', 7000);
     }
     renderBuildTimer();
@@ -642,9 +775,11 @@ function setupBuildTimer() {
       if (buildTimerState.pausedAt) {
         buildTimerState.pausedMs = (buildTimerState.pausedMs || 0) + (Date.now() - new Date(buildTimerState.pausedAt).getTime());
         buildTimerState.pausedAt = null;
+        persistBuildTimer('Build timer resumed');
         showToast('Timer resumed.', 'info');
       } else {
         buildTimerState.pausedAt = new Date().toISOString();
+        persistBuildTimer('Build timer paused');
         showToast('Timer paused — take your break.', 'info');
       }
       renderBuildTimer();
@@ -1133,6 +1268,81 @@ function showConfirm(message, opts = {}) {
   });
 }
 
+// 1.22 — like showConfirm, with up to three answers and an optional date-time
+// box. Resolves { value, when } for the button pressed, or null on Escape /
+// backdrop. choices: [{ value, label, kind: 'primary' | 'danger' | '' }]; the
+// first primary is focused. when: { label, value: 'YYYY-MM-DDTHH:MM', min, max }.
+function askChoice(message, opts = {}) {
+  const { title = 'Please choose', choices = [], when = null, note = '' } = opts;
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'neo-confirm-overlay';
+    const box = document.createElement('div');
+    box.className = 'neo-confirm-box neo-choice-box';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    const h = document.createElement('h3');
+    h.className = 'neo-confirm-title';
+    h.textContent = title;
+    const p = document.createElement('p');
+    p.className = 'neo-confirm-msg';
+    p.textContent = message;
+    box.append(h, p);
+    let input = null;
+    if (when) {
+      const lab = document.createElement('label');
+      lab.className = 'neo-choice-when';
+      const span = document.createElement('span');
+      span.textContent = when.label || 'When';
+      input = document.createElement('input');
+      input.type = 'datetime-local';
+      if (when.value) input.value = when.value;
+      if (when.min) input.min = when.min;
+      if (when.max) input.max = when.max;
+      lab.append(span, input);
+      box.appendChild(lab);
+    }
+    if (note) {
+      const n = document.createElement('p');
+      n.className = 'neo-choice-note';
+      n.textContent = note;
+      box.appendChild(n);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'neo-confirm-actions neo-choice-actions';
+    let first = null;
+    choices.forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = c.kind === 'primary' ? 'neo-confirm-ok' : c.kind === 'danger' ? 'neo-confirm-ok danger' : 'neo-confirm-cancel';
+      b.textContent = c.label;
+      b.addEventListener('click', () => close({ value: c.value, when: input ? input.value : null }));
+      actions.appendChild(b);
+      if (!first && c.kind === 'primary') first = b;
+    });
+    box.appendChild(actions);
+    overlay.appendChild(box);
+    const onKey = (e) => { if (e.key === 'Escape') close(null); };
+    const close = (val, now) => {
+      pendingConfirms.delete(close);
+      document.removeEventListener('keydown', onKey);
+      if (now) { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+      else {
+        overlay.classList.remove('neo-confirm-in');
+        overlay.classList.add('neo-confirm-out');
+        setTimeout(() => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }, 220);
+      }
+      resolve(val && val !== false ? val : null);
+    };
+    pendingConfirms.add(close);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => overlay.classList.add('neo-confirm-in'));
+    (first || actions.querySelector('button') || box).focus();
+  });
+}
+
 // Answers every open confirm "Cancel" and takes it off the screen now. Used
 // at sign-out: a question one person was asked (an ops form's "Accept without
 // photos?") must not survive onto the login screen for the next person to
@@ -1323,6 +1533,133 @@ async function fillMissingPrice(catalogHit, field) {
   }
 }
 
+// 1.21 — place a field's suggestion list right under its input, whatever else
+// the field box holds or however tall its grid row makes it.
+function anchorListToInput(input, list) {
+  if (!input || !list || !input.offsetParent) return;
+  list.style.top = (input.offsetTop + input.offsetHeight + 4) + 'px';
+  list.style.left = input.offsetLeft + 'px';
+  list.style.right = 'auto';
+  list.style.width = input.offsetWidth + 'px';
+}
+function watchListAnchor(input, list) {
+  const place = () => anchorListToInput(input, list);
+  try {
+    new MutationObserver(() => { if (list.childElementCount && !list.classList.contains('hidden')) place(); })
+      .observe(list, { childList: true, attributes: true, attributeFilter: ['class'] });
+  } catch (e) { /* old engine: the CSS default still applies */ }
+  input.addEventListener('focus', place);
+  window.addEventListener('resize', place);
+}
+
+// ══ 1.21 — what the parts list knows about each part on the build ═════════
+// Under every part field: in the parts list (price, where it came from, when
+// the price was checked, each shop's price, a link), added from the shops, typed
+// by hand, or not in the list (with a button to search the shops).
+const specInfoCache = {};          // sku → full component_prices row
+const specInfoFields = [];         // the fields set up below
+function specInfoMatch(field) {
+  const input = document.getElementById(field.inputId);
+  const val = input ? input.value.trim() : '';
+  if (!val) return null;
+  const m = specFieldMatches[field.inputId];
+  if (m && (m.sku || m.manualEntry)) return m;
+  if (catalogMatcher && typeof catalogMatcher.suggest === 'function') {
+    const r = catalogMatcher.suggest(val, field.category, 1)[0];
+    const clean = (n) => (window.NeoQcMatcher && window.NeoQcMatcher.cleanName ? window.NeoQcMatcher.cleanName(n) : n);
+    if (r && r.confidence >= 0.92 && clean(r.matchedName).toLowerCase() === val.toLowerCase()) {
+      return { sku: r.sku, priceInr: r.priceInr, category: r.category, confidence: r.confidence, byName: true };
+    }
+  }
+  return { none: true };
+}
+function refreshSpecInfo(field) {
+  const input = document.getElementById(field.inputId);
+  const list = document.getElementById(field.listId);
+  if (!input || !list) return;
+  let box = document.getElementById('spec-info-' + field.inputId);
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'spec-info-' + field.inputId;
+    box.className = 'spec-info';
+    list.insertAdjacentElement('afterend', box);
+    box.addEventListener('click', (e) => onSpecInfoClick(e, field));
+  }
+  const m = specInfoMatch(field);
+  if (!m || input.classList.contains('hidden')) { box.innerHTML = ''; box.className = 'spec-info'; return; }
+  const price = (v) => (v != null ? '₹' + Math.round(v).toLocaleString('en-IN') : '');
+  if (m.none) {
+    box.className = 'spec-info is-none';
+    box.innerHTML = `<span class="si-chip">Not in the parts list</span>` +
+      (input.value.trim().length >= 3 ? `<button type="button" class="si-link" data-si="search">Search the shops</button>` : '');
+    return;
+  }
+  if (m.manualEntry) {
+    box.className = 'spec-info is-manual';
+    box.innerHTML = `<span class="si-chip">Typed by hand</span><span class="si-text">Added to the parts list for the office to check.</span>`;
+    return;
+  }
+  const open = box.dataset.open === m.sku;
+  box.className = 'spec-info is-in' + (m.webLookup ? ' is-web' : '');
+  box.innerHTML = `<span class="si-chip">${m.webLookup ? 'Added from the shops' : '✓ In the parts list'}</span>` +
+    (m.priceInr != null ? `<span class="si-price">${price(m.priceInr)}</span>` : '<span class="si-text">no price yet</span>') +
+    `<button type="button" class="si-link" data-si="details" aria-expanded="${open}">${open ? 'Hide details' : 'Details'}</button>` +
+    (open ? `<div class="si-panel" id="si-panel-${escapeHtmlLite(field.inputId)}">${specInfoPanel(m.sku)}</div>` : '');
+}
+function specInfoPanel(sku) {
+  const r = specInfoCache[sku];
+  if (r === undefined) return '<div class="si-loading">Loading what the parts list knows…</div>';
+  if (r === null) return '<div class="si-loading">This part is not in the shared parts list yet (it is saved with this build).</div>';
+  const price = (v) => (v != null ? '₹' + Math.round(v).toLocaleString('en-IN') : '—');
+  const when = (v) => { const t = v ? new Date(v) : null; return t && !isNaN(t) ? t.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
+  const src = { 'pcstudio.in': 'pcstudio.in price list', invoice: 'a customer invoice', 'manual-entry': 'typed by a technician', 'web-lookup': 'the shops online' }[r.source] || r.source || '—';
+  const shops = Array.isArray(r.price_listings) ? r.price_listings : [];
+  const link = (u, t) => (u && /^https:\/\//i.test(u) ? `<a href="#" data-si-url="${escapeHtmlLite(u)}">${escapeHtmlLite(t)}</a>` : escapeHtmlLite(t));
+  return `<div class="si-name">${escapeHtmlLite(window.NeoQcMatcher && window.NeoQcMatcher.cleanName ? window.NeoQcMatcher.cleanName(r.name) : r.name)}</div>` +
+    `<dl class="si-dl">` +
+      `<dt>Price</dt><dd>${price(r.price_inr)}${r.price_sample_size > 1 ? ` (average of ${r.price_sample_size} shops)` : ''}</dd>` +
+      `<dt>Price checked</dt><dd>${when(r.fetched_at || r.updated_at)}</dd>` +
+      `<dt>From</dt><dd>${r.url ? link(r.url, src) : escapeHtmlLite(src)}</dd>` +
+      `<dt>Category</dt><dd>${escapeHtmlLite(r.category || '—')}</dd>` +
+      `<dt>Code</dt><dd class="si-code">${escapeHtmlLite(r.sku)}</dd>` +
+    `</dl>` +
+    (shops.length ? `<div class="si-shops">${shops.map(l => `<span>${link(l.url, String(l.source || '').replace(/^www\./, ''))} <b>${price(l.price_inr)}</b></span>`).join('')}</div>` : '') +
+    (r.needs_review ? '<div class="si-review">The office has not checked this price yet.</div>' : '');
+}
+async function loadSpecInfo(sku) {
+  if (!sku || specInfoCache[sku] !== undefined || !supabaseClient) return;
+  try {
+    const { data, error } = await supabaseClient.from('component_prices')
+      .select('sku,name,category,price_inr,url,source,source_method,fetched_at,updated_at,needs_review,price_listings,price_sample_size')
+      .eq('sku', sku).maybeSingle();
+    specInfoCache[sku] = error ? undefined : (data || null);
+  } catch (e) { /* stays unknown; the panel says loading until the next try */ }
+}
+async function onSpecInfoClick(e, field) {
+  const a = e.target.closest('[data-si-url]');
+  if (a) {
+    e.preventDefault();
+    const u = a.getAttribute('data-si-url');
+    if (/^https:\/\//i.test(u)) { try { require('electron').shell.openExternal(u); } catch (x) {} }
+    return;
+  }
+  const b = e.target.closest('[data-si]');
+  if (!b) return;
+  e.preventDefault();
+  if (b.getAttribute('data-si') === 'search') {
+    const input = document.getElementById(field.inputId);
+    if (input && field.searchOnline) { input.focus(); field.searchOnline(input.value.trim()); }
+    return;
+  }
+  const box = document.getElementById('spec-info-' + field.inputId);
+  const m = specInfoMatch(field);
+  if (!box || !m || !m.sku) return;
+  box.dataset.open = box.dataset.open === m.sku ? '' : m.sku;
+  refreshSpecInfo(field);
+  if (box.dataset.open) { await loadSpecInfo(m.sku); refreshSpecInfo(field); }
+}
+function refreshAllSpecInfo() { specInfoFields.forEach(f => { const b = document.getElementById('spec-info-' + f.inputId); if (b) b.dataset.open = ''; refreshSpecInfo(f); }); }
+
 function setupSpecsAutocomplete() {
   loadComponentDatabase(); // fallback lists — see loadCatalogCacheFromDisk()/syncCatalogCache() for the primary source
 
@@ -1341,6 +1678,11 @@ function setupSpecsAutocomplete() {
     const input = document.getElementById(field.inputId);
     const list = document.getElementById(field.listId);
     if (!input || !list) return;
+    // 1.21 — the list hangs from the INPUT, not from the bottom of its field
+    // box. The box stretches to its grid row (the RAM field next to the GPU has
+    // a sticks row, so the GPU box grows) and the list used to open far below
+    // the field (owner's screenshot, 4 Dec 2026).
+    watchListAnchor(input, list);
 
     const renderItem = (label, sub, onPick) => {
       const item = document.createElement('div');
@@ -1366,80 +1708,99 @@ function setupSpecsAutocomplete() {
         e.preventDefault();
         onPick();
         list.classList.add('hidden');
+        refreshSpecInfo(field);
       });
       list.appendChild(item);
     };
 
-    // "Search Online" row — appended below whatever local suggestions exist
-    // (or on its own if there are none) when nothing confident was found
-    // locally. Manages the list's contents itself (loading -> result state)
-    // rather than the pick-and-close behavior of renderItem, since a live
-    // lookup takes several seconds.
+    // 1.21 — searching the shops online (owner, 4 Dec 2026: "even if it
+    // searches online for the option, there is nothing to select from, the
+    // dropdown goes away and does nothing"). The shops are asked at the same
+    // time, EVERY product found is offered (one row per product, each shop's
+    // price), and the list stays open while it searches and until a pick, Esc
+    // or a click elsewhere. The pick goes into the shared parts list.
+    let webBusy = false;      // a shop search is running for this field
+    let webOpen = false;      // its results are on screen
+    const closeWeb = () => { webOpen = false; list.classList.add('hidden'); list.innerHTML = ''; };
+    const searchOnline = async (query) => {
+      if (!query || webBusy || !window.NeoQcWebLookup || typeof window.NeoQcWebLookup.searchGrouped !== 'function') return;
+      webBusy = true; webOpen = true;
+      list.innerHTML = '';
+      const wait = document.createElement('div');
+      wait.className = 'ac-web-wait';
+      wait.innerHTML = `<span class="ac-spin" aria-hidden="true"></span><span>Searching ${window.NeoQcWebLookup.FALLBACK_SITES.length} shops for “${escapeHtmlLite(query)}”…</span>`;
+      list.appendChild(wait);
+      list.classList.remove('hidden');
+      let res;
+      try {
+        res = await window.NeoQcWebLookup.searchGrouped(query, field.category, (url) => ipcRenderer.invoke('catalog:fetch-url', { url }));
+      } catch (err) {
+        res = { groups: [], error: err && err.message };
+      }
+      webBusy = false;
+      if (!webOpen) return;                 // closed meanwhile (Esc, or a new search)
+      renderWebResults(query, res || { groups: [] });
+    };
+    const renderWebResults = (query, res) => {
+      list.innerHTML = '';
+      const head = document.createElement('div');
+      head.className = 'ac-web-head';
+      const groups = res.groups || [];
+      head.textContent = groups.length
+        ? `Found online — pick one to use it and add it to the parts list`
+        : (res.error ? `The shops could not be searched: ${res.error}` : `No shop lists “${query}”. Try fewer words, or the model number.`);
+      list.appendChild(head);
+      const clean = (n) => (window.NeoQcMatcher && window.NeoQcMatcher.cleanName ? window.NeoQcMatcher.cleanName(n) : n);
+      groups.forEach(g => {
+        const item = document.createElement('div');
+        item.className = 'autocomplete-item ac-web-item' + (g.strong ? '' : ' is-weak');
+        const name = clean(g.name);
+        const shops = g.listings.map(l => String(l.source || '').replace(/^www\./, '').replace(/\.(in|com)$/, '')).join(', ');
+        const price = g.price_inr != null ? '₹' + Math.round(g.price_inr).toLocaleString('en-IN') + (g.price_sample_size > 1 ? ' avg of ' + g.price_sample_size : '') : 'no price listed';
+        item.innerHTML = `<div class="ac-web-name">${escapeHtmlLite(name)}</div>` +
+          `<div class="ac-web-meta"><b>${escapeHtmlLite(price)}</b><span>${escapeHtmlLite(shops)}</span>${g.strong ? '' : '<em>looser match</em>'}</div>`;
+        item.addEventListener('mousedown', (e) => { e.preventDefault(); pickWeb(g, name); });
+        list.appendChild(item);
+      });
+      const again = document.createElement('div');
+      again.className = 'autocomplete-item ac-web-again';
+      again.textContent = '↻ Search again with what is typed now';
+      again.addEventListener('mousedown', (e) => { e.preventDefault(); searchOnline(input.value.trim()); });
+      list.appendChild(again);
+      if (query.length >= 3) renderManualRow(query);
+      anchorListToInput(input, list);
+    };
+    const pickWeb = async (g, name) => {
+      input.value = name;
+      closeWeb();
+      const slug = String(g.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+      specFieldMatches[field.inputId] = { sku: 'WEB-' + slug, priceInr: g.price_inr, category: field.category, confidence: 1, webLookup: true };
+      if (catalogMatcher && catalogMatcher.addEntry) catalogMatcher.addEntry({ sku: 'WEB-' + slug, name: g.name, category: field.category, price_inr: g.price_inr });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      refreshSpecInfo(field);
+      const saved = await window.NeoQcWebLookup.saveGroup(g, field.category, supabaseClient);
+      if (specFieldMatches[field.inputId]) specFieldMatches[field.inputId].sku = saved.sku;
+      specInfoCache[saved.sku] = saved.row;
+      refreshSpecInfo(field);
+      showToast(saved.upserted
+        ? `“${name}” is in the parts list now, marked for the office to check the price.`
+        : `Using “${name}”, but it could not be added to the parts list (${saved.error || 'unknown error'}).`, saved.upserted ? 'success' : 'warning', 7000);
+    };
     const renderSearchOnlineRow = (query) => {
       const row = document.createElement('div');
       row.className = 'autocomplete-item autocomplete-search-online';
-      row.style.color = 'var(--primary-pink)';
-      row.style.fontWeight = '600';
-      row.textContent = `🔍 Search online for "${query}"`;
-      row.addEventListener('mousedown', async (e) => {
-        e.preventDefault();
-        row.textContent = 'Searching pcstudio.in-alternative retailers… (up to 30s)';
-        row.style.pointerEvents = 'none';
-        row.style.opacity = '0.7';
-        try {
-          // Pure-JS lookup (web-lookup.js): only the raw HTTP fetch goes
-          // through the main process (catalog:fetch-url — renderer fetch is
-          // CORS-bound, main-process net.fetch is not). No Python involved —
-          // the old spawn-pcstudio_import.py path failed with ENOENT on every
-          // packaged install (scripts inside app.asar, no Python on shop PCs).
-          const result = await window.NeoQcWebLookup.lookup(
-            query,
-            field.category,
-            (url) => ipcRenderer.invoke('catalog:fetch-url', { url }),
-            supabaseClient
-          );
-          list.innerHTML = '';
-          if (result && result.found) {
-            const priceLabel = result.price_inr != null
-              ? `₹${Math.round(result.price_inr).toLocaleString('en-IN')} (avg of ${result.price_sample_size} listing${result.price_sample_size === 1 ? '' : 's'})`
-              : 'price unknown';
-            const webDisplayName = window.NeoQcMatcher && window.NeoQcMatcher.cleanName
-              ? window.NeoQcMatcher.cleanName(result.name) : result.name;
-            renderItem(webDisplayName, priceLabel, () => {
-              input.value = webDisplayName;
-              specFieldMatches[field.inputId] = { sku: result.sku, priceInr: result.price_inr, category: result.category, confidence: 1, webLookup: true };
-            });
-            if (catalogMatcher) {
-              catalogMatcher.addEntry({ sku: result.sku, name: result.name, category: result.category, price_inr: result.price_inr });
-            }
-            if (!result.upserted) {
-              const warn = document.createElement('div');
-              warn.className = 'dr-muted';
-              warn.style.padding = '6px 12px';
-              warn.style.fontSize = '0.72em';
-              warn.textContent = `Found and usable now, but saving to the shared catalog failed (${result.upsert_error || 'unknown error'}) — it'll need re-adding for other technicians.`;
-              list.appendChild(warn);
-            }
-            list.classList.remove('hidden');
-          } else {
-            list.innerHTML = '';
-            const msg = document.createElement('div');
-            msg.className = 'autocomplete-item';
-            msg.style.opacity = '0.7';
-            msg.textContent = (result && result.message) || (result && result.error) || 'No listings found for that search.';
-            list.appendChild(msg);
-            list.classList.remove('hidden');
-          }
-        } catch (err) {
-          list.innerHTML = '';
-          const msg = document.createElement('div');
-          msg.className = 'autocomplete-item';
-          msg.textContent = `Search failed: ${err.message}`;
-          list.appendChild(msg);
-        }
-      });
+      row.innerHTML = `<span aria-hidden="true">🔍</span> Search the shops online for “${escapeHtmlLite(query)}”`;
+      row.addEventListener('mousedown', (e) => { e.preventDefault(); searchOnline(query); });
       list.appendChild(row);
     };
+    field.searchOnline = searchOnline;
+    field.closeWeb = closeWeb;
+    input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && webOpen) { e.preventDefault(); e.stopPropagation(); closeWeb(); } });
+    document.addEventListener('mousedown', (e) => {
+      if (!webOpen || webBusy) return;
+      if (e.target === input || list.contains(e.target)) return;
+      closeWeb();
+    }, true);
 
     // Always-available manual entry. Two things happen on click:
     //   1. Immediate: field is filled with the typed text, dropdown closes
@@ -1487,6 +1848,8 @@ function setupSpecsAutocomplete() {
     };
 
     const updateSuggestions = () => {
+      if (webBusy) return;                  // the shop search owns the list until it answers
+      webOpen = false;
       const val = input.value.trim();
       list.innerHTML = '';
       if (!val) {
@@ -1523,7 +1886,10 @@ function setupSpecsAutocomplete() {
             });
           });
         }
-        if (val.length >= 3 && bestConfidence < suggestThreshold) {
+        // 1.21 — the shops are always offered (the owner could not find a
+        // variant the parts list did not have, because the row only showed when
+        // nothing in the list came close).
+        if (val.length >= 3) {
           list.classList.remove('hidden');
           renderSearchOnlineRow(val);
         }
@@ -1551,7 +1917,7 @@ function setupSpecsAutocomplete() {
           delete specFieldMatches[field.inputId];
         });
       });
-      if (val.length >= 3 && fuseResults.length === 0) {
+      if (val.length >= 3) {
         renderSearchOnlineRow(val);
       }
       if (val.length >= 3) renderManualRow(val);
@@ -1577,10 +1943,14 @@ function setupSpecsAutocomplete() {
       // :empty rule, so a stale hidden list can never paint its border
       // over a sibling field's open dropdown again.
       setTimeout(() => {
+        if (webBusy || webOpen) return;     // 1.21: shop results stay until a pick
         list.classList.add('hidden');
         list.innerHTML = '';
+        refreshSpecInfo(field);
       }, 200);
     });
+    input.addEventListener('change', () => refreshSpecInfo(field));
+    specInfoFields.push(field);
   });
 
   // Cooler-type radios → model input visibility. Until now ONLY the
@@ -2040,7 +2410,15 @@ function canOpenOfficeMode(mode) {
 }
 
 // Switch between screens
+let lastActivityScreen = null;
+const SCREEN_WORDS = { staff: 'QC (builds)', 'client-console': 'the QC bench', client: 'the testing client', overview: 'Overview', care: 'Customers',
+  service: 'Service', rma: 'RMA', queue: 'Queue', neohr: 'NeoHR', selector: 'Home' };
 function switchScreen(mode, selectedId = null) {
+  if (mode !== lastActivityScreen) {
+    lastActivityScreen = mode;
+    activity('screen', 'Opened ' + (SCREEN_WORDS[mode] || mode) + (mode === 'client-console' && selectedId ? ' for build ' + ticketCode(selectedId) : ''),
+      { screen: mode }, mode === 'client-console' && selectedId ? String(selectedId) : null);
+  }
   // SECURITY (v1.10) — every office screen (Overview, Builds, Service, RMA) is
   // gated by the module registry (modules.js): NeoQcModules.canOpen() decides
   // from the signed-in profile's tier and their module roles (my_modules()).
@@ -2072,6 +2450,11 @@ function switchScreen(mode, selectedId = null) {
     return;
   }
   currentMode = mode;
+  // 1.21 — what the crash log says the app was doing, and where a crash returns to.
+  try {
+    ipcRenderer.send('crash:screen', mode + (mode === 'client-console' && selectedId ? ' (build ' + selectedId + ')' : ''));
+    sessionStorage.setItem('neo.lastScreen', JSON.stringify({ mode: mode, id: selectedId || null }));
+  } catch (e) { /* not fatal */ }
 
   // Programmatic scroll resets to prevent offsets
   window.scrollTo(0, 0);
@@ -2391,6 +2774,7 @@ async function routeByTier() {
   renderUserChip();
   const seq = ++routeSeq;
   const profile = currentProfile;
+  try { if (profile && window.NeoActivity) window.NeoActivity.signedIn(profile, false); } catch (e) {}
   try {
     if (profile) {
       let fresh = await refreshModuleAccess(4000);
@@ -2416,6 +2800,9 @@ async function routeByTier() {
       return;
     }
     switchScreen(home);
+    // 1.21 — after a crash the window comes back where it was; crash records
+    // go to the server; a test that outlived the old page shows itself.
+    try { afterStartRecovery(); } catch (e) { console.warn('afterStartRecovery failed:', e && e.message); }
     // v1.11 — the work queue's background pass (work_tick every minute, and
     // "new work for you" offers on any screen). Idempotent; it stops itself at
     // sign-out.
@@ -2495,6 +2882,7 @@ async function confirmSignOut() {
 
 async function neoLogout() {
   if (window.NeoAccount) window.NeoAccount.close();
+  try { if (window.NeoActivity) await window.NeoActivity.signingOut(); } catch (e) { /* the queue keeps it */ }
   // First, not after signOut(): that can take seconds on a slow line, and an
   // open ticket (or a webcam) must not wait for it.
   closeSessionOverlays();
@@ -2670,6 +3058,7 @@ function setupAuthListeners() {
         resetSessionCaches();
         if (pinEl) pinEl.value = '';
         if (btn) { btn.disabled = false; btn.textContent = old; }
+        try { if (window.NeoActivity) window.NeoActivity.signedIn(currentProfile, true); } catch (e) {}
         routeByTier();
       } catch (ex) {
         showErr('Sign-in failed: ' + (ex && ex.message ? ex.message : ex));
@@ -3320,6 +3709,7 @@ function isI514thGen(cpuStr) {
 // modal; reset on open (deferred past programmatic population) and on save.
 let ticketFormDirty = false;
 async function requestCloseTicketModal() {
+  if (!(await buildTimerGuard('close'))) return;
   if (ticketFormDirty) {
     const ok = await showConfirm('You have unsaved changes on this ticket. Discard them and close?',
       { title: 'Unsaved changes', okText: 'Discard', danger: true });
@@ -3333,6 +3723,11 @@ async function requestCloseTicketModal() {
 
 function openTicketModal(ticketId = null) {
   editingTicketId = ticketId;
+  {
+    const ot = ticketId ? (appState.tickets || []).find(x => x && x.id === ticketId) : null;
+    activity('ticket-open', ticketId ? `Opened build ${ticketCode(ticketId)}${ot && ot.customerName ? ' (' + ot.customerName + ')' : ''}` : 'Opened a new build ticket',
+      ot ? { status: ot.status || null } : null, ticketId);
+  }
   // Reset AFTER this synchronous open (and any change events it dispatches
   // during programmatic population) so the modal never opens already "dirty".
   setTimeout(() => { ticketFormDirty = false; }, 0);
@@ -3425,6 +3820,10 @@ function openTicketModal(ticketId = null) {
   resetTechPicker();
   renderTicketTechArea(ticketId);
   loadTicketQueueHistory(ticketId);
+  // 1.21 — the journey, the activity and the notes (build-journal.js).
+  if (window.NeoBuildJournal) window.NeoBuildJournal.open(ticketId);
+  // 1.21 — the line under each part: in the parts list, from the shops, typed by hand.
+  setTimeout(refreshAllSpecInfo, 0);
 
   if (ticketId) {
     title.textContent = "Edit Service Ticket";
@@ -4524,6 +4923,11 @@ function handleClientTicketSelect() {
     FurMark: <strong style="color: ${hasTemps ? 'var(--status-completed)' : 'inherit'}">${hasTemps ? 'Completed' : '[Idle]'}</strong>
   `;
   validateDiagnosticsThresholds();
+  // 1.21 — a test still running for this build (or one that finished while the
+  // window was away) shows itself here; Neo Forge lists this build's tests.
+  checkActiveBenchRun();
+  if (window.NeoForge) window.NeoForge.render();
+  if (diagPendingFinish && diagPendingFinish.ticketId === ticketId) takeFinishedRun(diagPendingFinish);
 }
 
 function setupClientFormCalculations() {
@@ -4738,6 +5142,8 @@ function setupPortsChecker() {
 // Save ticket form data
 async function handleTicketFormSubmit(e) {
   e.preventDefault();
+  // 1.22 — a timer still running when the ticket is saved (and closed).
+  if (editingTicketId && !(await buildTimerGuard('save'))) return;
 
   // The form is `novalidate` (native HTML5 required-field validation silently
   // refuses to submit when a required field isn't focusable — e.g. empty specs
@@ -5091,7 +5497,8 @@ async function handleTicketFormSubmit(e) {
 
   // === EVENT LOG ENTRIES ===
   // 1.19: the history names the person, not the shop.
-  const techName = (currentProfile && currentProfile.full_name) || appState.settings.shopName || 'Admin';
+  // 1.22 — the person (name, else email) and the PC, never the shop's name.
+  const techName = benchActor();
   if (!editingTicketId) {
     // New ticket creation
     addEventLog(updatedTicket, `Ticket created for ${customerName} (${ticketType === 'build' ? 'New PC Build' : 'Service Repair'})`, techName);
@@ -5165,6 +5572,16 @@ async function handleTicketFormSubmit(e) {
 
   await saveDatabase();
   const uploaded = await syncTicketToCloud(updatedTicket);
+  {
+    const bc = updatedTicket.buildChecks || {}, qc = updatedTicket.qcChecks || {};
+    activity('ticket-save', `Saved build ${ticketCode(updatedTicket.id)} (${updatedTicket.customerName || 'no name'}) — ${updatedTicket.status}`, {
+      status: updatedTicket.status, synced: !!uploaded,
+      assembly: Object.keys(bc).filter(k => bc[k]).length + '/' + Object.keys(bc).length,
+      qc: Object.keys(qc).filter(k => qc[k]).length + '/' + Object.keys(qc).length,
+      timer: (updatedTicket.specs && updatedTicket.specs.__verify && updatedTicket.specs.__verify.buildStartedAt)
+        ? (updatedTicket.specs.__verify.buildFinishedAt ? 'stopped' : 'running') : 'not started'
+    }, updatedTicket.id);
+  }
   document.getElementById('ticket-modal').classList.remove('active');
   editingTicketId = null;
   ticketFormDirty = false;
@@ -5509,16 +5926,11 @@ async function setupClientMode() {
     t.diagnostics.ssdWrite = parseFloat(document.getElementById('c-ssd-write').value) || null;
     t.diagnostics.rivalConfigId = "";
 
-    // Set QC check indicators
-    if (t.diagnostics.cpuTempAvg !== null) {
-      t.qcChecks.physCabinet = true; // Default auto physical checks pass on client submission to bypass manually typing
-      t.qcChecks.softDrivers = true;
-      t.qcChecks.softBios = true;
-      t.qcChecks.portUsb = true;
-      t.qcChecks.portVideo = true;
-      t.qcChecks.portAudio = true;
-      t.qcChecks.portWifi = true;
-    }
+    // 1.22 — checks are ticked only on evidence (applyEvidenceChecks). This
+    // used to tick seven checklist items whenever a CPU temperature was in,
+    // so ticket NDLNZ9's report said 13/13 while its front USB-C port had
+    // failed and nobody had looked at the BIOS or the Wi-Fi antenna.
+    applyEvidenceChecks(t);
 
     // Status transition
     t.status = 'qc_testing';
@@ -5535,7 +5947,7 @@ async function setupClientMode() {
 
     // Add event log entry for client diagnostics submission
     if (t.diagnostics.cinebench) {
-      addEventLog(t, `Client diagnostics submitted: Cinebench R23 = ${t.diagnostics.cinebench} pts, CPU Avg = ${t.diagnostics.cpuTempAvg}°C, GPU Avg = ${t.diagnostics.gpuTempAvg}°C`, 'Testing Client');
+      addEventLog(t, `Client diagnostics submitted: Cinebench R23 = ${t.diagnostics.cinebench} pts, CPU Avg = ${t.diagnostics.cpuTempAvg}°C, GPU Avg = ${t.diagnostics.gpuTempAvg}°C`, benchActor());
     }
 
     t.updatedAt = new Date().toISOString();
@@ -5690,6 +6102,9 @@ function checkClientFormReady() {
 // (NeoQcPrintRender) — deliberately Electron-free so the report layout can be
 // developed and visually tested in a plain browser harness
 // (report-harness.html). This wrapper just injects the app-side state.
+// What the last report said at the bottom (QC APPROVED / QC FAILED / …).
+function lastReportStamp() { const el = document.getElementById('print-stamp-box'); return el ? el.textContent.trim() : null; }
+
 function populatePrintFields(ticket) {
   // Returns true only when the report was actually populated — callers MUST
   // abort printing otherwise. v1.3.0 silently printed the empty "--" skeleton
@@ -5720,6 +6135,8 @@ function reportEffectiveTicket(ticket) {
   if (!ov || !Object.keys(ov).length) return ticket;
   const eff = JSON.parse(JSON.stringify(ticket));
   eff.diagnostics = Object.assign({}, eff.diagnostics || {}, ov);
+  // 1.22 — the report trusts an owner's corrected GPU figures as they are.
+  eff.__overridden = Object.keys(ov);
   return eff;
 }
 
@@ -5731,6 +6148,7 @@ async function triggerPrintReport(ticketId, shouldPrint = true) {
 
   // Execute print in main Electron window
   if (shouldPrint) {
+    activity('report', `Printed the QC report of ${ticketCode(ticket.id)} (${ticket.customerName || ''}): ${lastReportStamp() || '—'}`, null, ticket.id);
     ipcRenderer.invoke('sys:print');
   }
 }
@@ -5747,6 +6165,7 @@ async function triggerSavePdf(ticketId) {
 
   const result = await ipcRenderer.invoke('sys:print-pdf', defaultFilename);
   if (result.success) {
+    activity('report', `Saved the QC report of ${ticketCode(ticket.id)} (${ticket.customerName || ''}) as a PDF: ${lastReportStamp() || '—'}`, { file: String(result.filePath || '').split(/[\\/]/).pop() }, ticket.id);
     showToast(`PDF report saved to:\n${result.filePath}`, 'success', 7000);
   } else if (result.error !== 'Cancelled') {
     showToast(`Failed to save PDF: ${result.error}`, 'error', 8000);
@@ -7155,31 +7574,30 @@ function setupEventListeners() {
   const importInvoiceBtn = document.getElementById('btn-import-invoice');
   if (importInvoiceBtn) {
     const statusEl = document.getElementById('invoice-import-status');
+    // 1.21 — a card styled by spec-form.css (it was inline colours).
     const setInvoiceStatus = (html, kind) => {
       if (!statusEl) return;
       statusEl.classList.remove('hidden');
+      statusEl.className = 'invoice-import-status iv-card is-' + (kind || 'info');
+      statusEl.removeAttribute('style');
       statusEl.innerHTML = html;
-      const palette = {
-        info:  ['rgba(59,130,246,0.10)', 'rgba(59,130,246,0.35)', '#1d4ed8'],
-        ok:    ['rgba(16,185,129,0.10)', 'rgba(16,185,129,0.35)', '#047857'],
-        warn:  ['rgba(245,158,11,0.12)', 'rgba(245,158,11,0.40)', '#b45309'],
-        error: ['rgba(239,68,68,0.10)', 'rgba(239,68,68,0.40)', '#b91c1c']
-      };
-      const c = palette[kind] || palette.info;
-      statusEl.style.background = c[0];
-      statusEl.style.border = '1px solid ' + c[1];
-      statusEl.style.color = c[2];
+    };
+    let ivFileName = '';
+    const ivProgress = (step, text) => {
+      const steps = ['Read the invoice', 'Match each part', 'Fill the fields'];
+      return `<div class="iv-steps">${steps.map((n, i) => `<span class="iv-step${i + 1 < step ? ' is-done' : i + 1 === step ? ' is-now' : ''}">${i + 1 < step ? '✓' : i + 1}<em>${n}</em></span>`).join('')}</div>` +
+        `<div class="iv-wait"><span class="ac-spin" aria-hidden="true"></span>${escapeHtmlLite(text)}</div>`;
     };
     const catLabel = { cpu: 'CPU', gpu: 'GPU', ram: 'RAM', storage: 'Storage', psu: 'PSU', motherboard: 'Motherboard', case: 'Case', cooler: 'Cooler' };
 
-    importInvoiceBtn.addEventListener('click', async () => {
+    const runInvoiceImport = async (filePath) => {
       const oldText = importInvoiceBtn.textContent;
+      if (!filePath || importInvoiceBtn.disabled) return;
       try {
-        const filePath = await ipcRenderer.invoke('dialog:open-file', [{ name: 'PDF Invoice', extensions: ['pdf'] }]);
-        if (!filePath) return;
+        ivFileName = String(filePath).split(/[\\/]/).pop();
         importInvoiceBtn.disabled = true;
         importInvoiceBtn.textContent = '⏳ Reading invoice…';
-        setInvoiceStatus('Extracting text from the invoice…', 'info');
+        setInvoiceStatus(ivProgress(1, 'Reading ' + ivFileName + '…'), 'info');
 
         if (!window.NeoQcInvoiceImport) {
           setInvoiceStatus('❌ Invoice import module not loaded.', 'error');
@@ -7204,11 +7622,11 @@ function setupEventListeners() {
             return;
           }
           importInvoiceBtn.textContent = '⏳ Reading invoice (OCR)…';
-          setInvoiceStatus('This invoice has no extractable text — reading it visually with OCR. This can take 10–30 seconds…', 'info');
+          setInvoiceStatus(ivProgress(1, 'This invoice has no text inside, so it is being read from the page image (10–30 seconds)…'), 'info');
           try {
             invoiceText = await window.NeoQcInvoiceOcr.extractTextByOcr(filePath, (status, progress) => {
               const pct = progress != null ? ` ${Math.round(progress * 100)}%` : '';
-              setInvoiceStatus(`OCR: ${status}${pct}…`, 'info');
+              setInvoiceStatus(ivProgress(1, `Reading the page image: ${status}${pct}…`), 'info');
             });
           } catch (ocrErr) {
             console.error('OCR failed:', ocrErr);
@@ -7222,6 +7640,7 @@ function setupEventListeners() {
           return;
         }
 
+        setInvoiceStatus(ivProgress(2, 'Matching each line to the parts list…'), 'info');
         const build = window.NeoQcInvoiceImport.buildFromInvoice(invoiceText, catalogMatcher, {});
         if (!Object.keys(build.results).length) {
           setInvoiceStatus('⚠️ No recognizable PC components were found in this invoice. You can still type them in manually. (Scanned/image-only PDFs have no extractable text.)', 'warn');
@@ -7243,30 +7662,34 @@ function setupEventListeners() {
         // dedupes against existing rows). Resolves each field's SKU too.
         upsertInvoiceComponentsToCatalog(build).catch(err => console.warn('invoice catalog sync failed:', err && err.message));
 
-        // Build a readable summary of what got filled and its invoice price.
+        // 1.21 — the summary as a card: each part one row that opens its field.
         const rupee = (n) => (n != null ? '₹' + Math.round(n).toLocaleString('en-IN') : '—');
         let priceTotal = 0;
-        const line = (icon, item) => {
+        const partRow = (item, check) => {
           const e = item.entry;
-          if (e.priceInr != null) priceTotal += e.priceInr;
-          const priceStr = e.priceInr != null ? ` — <strong>${rupee(e.priceInr)}</strong>` : '';
-          return `<div style="margin-top:4px;">${icon} <strong>${catLabel[item.category] || item.category}:</strong> ${escapeHtmlLite(e.displayName || e.matchedName)}${priceStr}</div>`;
+          const qty = Math.max(1, parseInt(e.quantity, 10) || 1);
+          if (e.priceInr != null) priceTotal += e.priceInr * qty;
+          const fid = CATEGORY_TO_SPEC_FIELD[item.category] || '';
+          return `<button type="button" class="iv-row${check ? ' is-check' : ''}" data-iv-field="${escapeHtmlLite(fid)}" title="Go to the ${escapeHtmlLite(catLabel[item.category] || item.category)} field">` +
+            `<span class="iv-cat">${escapeHtmlLite(catLabel[item.category] || item.category)}</span>` +
+            `<span class="iv-name">${escapeHtmlLite(e.displayName || e.matchedName)}</span>` +
+            `<span class="iv-price">${qty > 1 ? qty + ' × ' : ''}${rupee(e.priceInr)}</span>` +
+            `<span class="iv-flag">${check ? 'Check' : '✓'}</span></button>`;
         };
-        let html = `<strong>✓ Auto-filled ${summary.filled.length + summary.review.length + summary.manual.length} field(s) from the invoice.</strong>`;
-        summary.filled.forEach(it => { html += line('✅', it); });
         const needsLook = summary.review.concat(summary.manual);
-        if (needsLook.length) {
-          html += `<div style="margin-top:8px;"><strong>Double-check the category on these (unusual wording):</strong></div>`;
-          needsLook.forEach(it => { html += line('🟡', it); });
-        }
-        html += `<div style="margin-top:8px; padding-top:6px; border-top:1px dashed currentColor;"><strong>Components subtotal (from invoice): ${rupee(priceTotal)}</strong></div>`;
-        if (summary.skipped.length) {
-          html += `<div style="margin-top:8px; opacity:0.75;">Skipped (marked awaiting): ${summary.skipped.map(c => catLabel[c] || c).join(', ')}</div>`;
-        }
-        // v1.9.7 SAFETY NET — surface invoice line items that were NOT matched to a
-        // build component, so a genuinely-missed part can never be silently dropped.
-        // (Monitors, peripherals, labour etc. legitimately land here.) Wrapped in
-        // try/catch so this display can never break the import itself.
+        const nFilled = summary.filled.length + needsLook.length;
+        const ORDER = ['cpu', 'motherboard', 'ram', 'gpu', 'storage', 'psu', 'cooler', 'case'];
+        const byOrder = (a, b) => (ORDER.indexOf(a.item.category) + 1 || 99) - (ORDER.indexOf(b.item.category) + 1 || 99);
+        const rowsHtml = summary.filled.map(it => ({ item: it, check: false })).concat(needsLook.map(it => ({ item: it, check: true })))
+          .sort(byOrder).map(x => partRow(x.item, x.check)).join('');
+        let html = `<div class="iv-res-head"><div class="iv-res-title"><b>Filled ${nFilled} part${nFilled === 1 ? '' : 's'} from ${escapeHtmlLite(ivFileName || 'the invoice')}</b>` +
+          `<span>Names and prices come straight from the invoice and are added to the parts list. Check each one before saving.</span></div>` +
+          `<div class="iv-total"><small>Parts subtotal</small><b>${rupee(priceTotal)}</b></div></div>` +
+          `<div class="iv-rows">${rowsHtml}</div>`;
+        if (needsLook.length) html += `<p class="iv-note is-warn">“Check”: the invoice words these unusually — make sure each landed in the right field.</p>`;
+        if (summary.skipped.length) html += `<p class="iv-note">Marked as waiting for parts: ${summary.skipped.map(c => escapeHtmlLite(catLabel[c] || c)).join(', ')}.</p>`;
+        // v1.9.7 SAFETY NET — invoice lines that were NOT matched to a build
+        // part, so a genuinely-missed part can never be silently dropped.
         try {
           const mappedTexts = new Set(Object.values(build.results).map(r => r && r.rawLine).filter(Boolean));
           const noiseRe = /(sub\s*total|grand\s*total|\btotal\b|\bgst\b|\bcgst\b|\bsgst\b|\btax\b|bill\s*to|ship\s*to|\bbank\b|transfer|\bmobile\b|place\s*of\s*supply|proforma|\binvoice\b)/i;
@@ -7278,15 +7701,13 @@ function setupEventListeners() {
             return /[a-z]{3,}/i.test(row.text);
           });
           if (unmatched.length) {
-            html += `<div style="margin-top:8px; padding-top:6px; border-top:1px dashed currentColor;"><strong>ⓘ ${unmatched.length} invoice line(s) not added as a build part — check nothing was missed:</strong></div>`;
-            unmatched.forEach(row => {
-              const pr = row.rate != null ? ' — ₹' + Math.round(row.rate).toLocaleString('en-IN') : '';
-              html += `<div style="margin-top:3px; opacity:0.85; font-size:0.76rem;">• ${escapeHtmlLite(row.text.slice(0, 70))}${pr}</div>`;
-            });
-            html += `<div style="margin-top:4px; opacity:0.7; font-size:0.72rem;">Monitors, keyboards, labour etc. belong here. If a CPU / GPU / RAM / board / PSU / SSD / cooler / case is in this list, type it into the matching field above.</div>`;
+            html += `<details class="iv-unmatched"${unmatched.length <= 3 ? ' open' : ''}><summary>${unmatched.length} invoice line${unmatched.length === 1 ? '' : 's'} not added as a build part</summary><ul>` +
+              unmatched.map(row => `<li><span>${escapeHtmlLite(row.text.slice(0, 80))}</span>${row.rate != null ? `<b>₹${Math.round(row.rate).toLocaleString('en-IN')}</b>` : ''}</li>`).join('') +
+              `</ul><p>Monitors, keyboards, labour and the like belong here. If a CPU, GPU, RAM, board, PSU, SSD, cooler or case is listed, type it into its field.</p></details>`;
           }
         } catch (e) { /* safety net must never break the import */ }
-        html += `<div style="margin-top:8px; opacity:0.7; font-size:0.72rem;">Names and per-unit prices are taken straight from your invoice and added to the catalogue. Review each field before saving.</div>`;
+        html += `<div class="iv-actions"><button type="button" class="secondary-btn" data-iv-again>Choose another invoice</button><button type="button" class="iv-link" data-iv-hide>Hide this summary</button></div>`;
+        try { refreshAllSpecInfo(); } catch (e) { /* the details line is optional */ }
         const kind = needsLook.length ? 'warn' : 'ok';
         setInvoiceStatus(html, kind);
       } catch (err) {
@@ -7296,6 +7717,43 @@ function setupEventListeners() {
         importInvoiceBtn.disabled = false;
         importInvoiceBtn.textContent = oldText;
       }
+    };
+    importInvoiceBtn.addEventListener('click', async () => {
+      const filePath = await ipcRenderer.invoke('dialog:open-file', [{ name: 'PDF Invoice', extensions: ['pdf'] }]);
+      if (filePath) runInvoiceImport(filePath);
+    });
+    // 1.21 — drop the PDF on the area.
+    const drop = document.getElementById('invoice-drop');
+    if (drop) {
+      const off = () => drop.classList.remove('is-over');
+      ['dragenter', 'dragover'].forEach(n => drop.addEventListener(n, (e) => { e.preventDefault(); drop.classList.add('is-over'); }));
+      drop.addEventListener('dragleave', (e) => { if (!drop.contains(e.relatedTarget)) off(); });
+      drop.addEventListener('drop', (e) => {
+        e.preventDefault(); off();
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (!f) return;
+        if (!/\.pdf$/i.test(f.name)) { showToast('Drop the invoice as a PDF file.', 'warning'); return; }
+        let filePath = '';
+        try { filePath = require('electron').webUtils.getPathForFile(f); } catch (x) { filePath = f.path || ''; }
+        if (filePath) runInvoiceImport(filePath);
+      });
+    }
+    // The summary's rows open their field; its buttons.
+    if (statusEl) statusEl.addEventListener('click', (e) => {
+      const r = e.target.closest('[data-iv-field]');
+      if (r) {
+        e.preventDefault();
+        const f = document.getElementById(r.getAttribute('data-iv-field'));
+        if (f) {
+          f.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          f.focus({ preventScroll: true });
+          f.classList.add('flash-success');
+          setTimeout(() => f.classList.remove('flash-success'), 1500);
+        }
+        return;
+      }
+      if (e.target.closest('[data-iv-again]')) { e.preventDefault(); importInvoiceBtn.click(); return; }
+      if (e.target.closest('[data-iv-hide]')) { e.preventDefault(); statusEl.classList.add('hidden'); }
     });
   }
 
@@ -8444,6 +8902,8 @@ function seedMockTickets() {
 // diagnostics.consoleLog[] (the same pattern as diagnostics.eventLog, so it syncs
 // inside the diagnostics JSONB with no schema change) and replayed into the modal.
 let diagConsoleBuffer = [];
+// 1.21 — true while THIS page waits for a run it started (bench-journal.js).
+let diagRunStartedHere = false;
 const DIAG_CONSOLE_MAX = 2000;   // keep the synced JSONB payload bounded
 
 function logDiagLine(text) {
@@ -8764,9 +9224,18 @@ async function executeDiagnosticsWorkflow(isModal) {
       `Prime95 running (Blend, CPU + RAM) — target ${Math.round(prime95Duration / 60)} min...`);
   }
 
+  // 1.21 — the ticket rides with the run, so the main process can keep the
+  // result for it if this window reloads before the run ends (bench-journal.js).
+  const runTicketId = isModal
+    ? (document.getElementById('form-ticket-id').value || editingTicketId || null)
+    : ((document.getElementById('client-ticket-select') || {}).value || null);
+  diagRunStartedHere = true;
+  activity('bench', `Stress test started (${isModal ? 'admin' : clientStressMode}, ${Math.round(duration / 60)} min${runPrime95 ? ', Prime95 ' + Math.round(prime95Duration / 60) + ' min' : ''})`,
+    { mode: isModal ? 'admin' : clientStressMode, duration, runPrime95 }, runTicketId);
   // Run diagnostics!
   const res = await ipcRenderer.invoke('sys:run-diagnostics', {
     ...appState.settings,
+    ticketId: runTicketId,
     // v1.9.8 — tell main.js WHICH mode is running so it can echo it back on the
     // result; the ticket then records what kind of run each entry was.
     mode: isModal ? 'admin' : clientStressMode,
@@ -8776,7 +9245,40 @@ async function executeDiagnosticsWorkflow(isModal) {
     prime95Duration: prime95Duration
   });
 
+  diagRunStartedHere = false;
   clearInterval(timerInterval);
+  if (res && res.busy) {
+    // Another run is still going on this PC (started before a reload): show it.
+    btn.disabled = false;
+    btn.textContent = isModal ? "Run Stress Test & Auto-Fill" : (clientStressMode === 'throttle' ? '▶ Run Throttle Test' : '▶ Run Stability Test');
+    if (pulseDot) { pulseDot.classList.remove('testing'); pulseDot.classList.add('idle'); }
+    showToast('A test is already running on this PC. Neo Service reconnected to it.', 'warning', 8000);
+    checkActiveBenchRun();
+    return;
+  }
+  if (res && res.runId) { try { ipcRenderer.send('diag:ack-run', res.runId); } catch (e) {} }
+  await finishDiagnosticsRun(res, isModal, runTicketId);
+}
+
+// 1.21 — what happens when a stress run ends: fill the fields, record the run on
+// its ticket and save. Split from executeDiagnosticsWorkflow so a run that ends
+// after this window reloaded (or that finished while it was gone) is applied the
+// same way — the owner lost a finished run on 4 Dec 2026 when the app reloaded.
+async function finishDiagnosticsRun(res, isModal, ticketIdOverride, consoleLines) {
+  const prefix = isModal ? 'form-' : 'c-';
+  const hudPrefix = isModal ? 'modal-' : 'c-';
+  const btn = document.getElementById(isModal ? 'btn-modal-run-diagnostics' : 'btn-run-auto-diagnostics');
+  const statusBox = document.getElementById(isModal ? 'modal-diagnostics-status' : 'c-diagnostics-status');
+  const pulseDot = document.getElementById(isModal ? 'modal-console-pulse' : 'c-console-pulse');
+  const boxId = isModal ? 'modal-console-box' : 'c-console-box';
+  const ramVal = document.getElementById(hudPrefix + 'hud-ram-val');
+  const ramBar = document.getElementById(hudPrefix + 'hud-ram-bar');
+  const ramDesc = document.getElementById(hudPrefix + 'hud-ram-desc');
+  const ssdVal = document.getElementById(hudPrefix + 'hud-ssd-val');
+  const ssdBar = document.getElementById(hudPrefix + 'hud-ssd-bar');
+  const prime95Panel = document.getElementById(hudPrefix + 'prime95-panel');
+  if (Array.isArray(consoleLines) && consoleLines.length) diagConsoleBuffer = consoleLines.slice();
+  if (!btn) return;
 
   btn.disabled = false;
   btn.textContent = isModal ? "Run Stress Test & Auto-Fill"
@@ -8796,7 +9298,7 @@ async function executeDiagnosticsWorkflow(isModal) {
   // A completed run counts toward stress-test progress (never to 100% —
   // only the technician's sign-off does that). Admin modal → the open ticket;
   // Testing Client → the selected build.
-  const stressTicketId = isModal ? editingTicketId : (typeof clientActiveTicketId === 'function' ? clientActiveTicketId() : null);
+  const stressTicketId = ticketIdOverride || (isModal ? editingTicketId : (typeof clientActiveTicketId === 'function' ? clientActiveTicketId() : null));
   // v1.9.8 — pass the full result so the run's real duration + mode are recorded.
   if (stressTicketId) recordStressRun(stressTicketId, res);
 
@@ -8901,9 +9403,9 @@ async function executeDiagnosticsWorkflow(isModal) {
   }
 
   // Auto-Save Diagnostics back into the loaded ticket
-  const ticketId = isModal
+  const ticketId = ticketIdOverride || (isModal
     ? (document.getElementById('form-ticket-id').value || editingTicketId)
-    : document.getElementById('client-ticket-select').value;
+    : document.getElementById('client-ticket-select').value);
 
   if (ticketId) {
     const ticketIndex = appState.tickets.findIndex(t => t.id === ticketId);
@@ -8941,6 +9443,32 @@ async function executeDiagnosticsWorkflow(isModal) {
       ticket.diagnostics.gpuClockMax = res.gpuClockMax || null;
       ticket.diagnostics.gpuClockLog = res.gpuClockLog || null;
       ticket.diagnostics.cpuTempSource = res.cpuTempSource || null;
+      // 1.22 — which graphics chip the GPU numbers came from (a report whose
+      // readings came from the CPU's built-in graphics says so instead of
+      // passing), how hard FurMark drove the card, power, the run's phases for
+      // the report's chart, the load logs, and who ran it on which PC.
+      ticket.diagnostics.gpuSensor = res.gpuSensor || null;
+      ticket.diagnostics.gpusSeen = res.gpusSeen || null;
+      ticket.diagnostics.gpuUnderLoad = res.gpuUnderLoad || null;
+      ticket.diagnostics.cpuPower = res.cpuPower || null;
+      ticket.diagnostics.gpuPower = res.gpuPower || null;
+      ticket.diagnostics.runPhases = Array.isArray(res.phases) && res.phases.length ? { samples: res.samples || null, list: res.phases } : null;
+      ticket.diagnostics.cpuLoadLog = Array.isArray(res.cpuLoadLog) && res.cpuLoadLog.length ? res.cpuLoadLog : null;
+      ticket.diagnostics.gpuLoadLog = Array.isArray(res.gpuLoadLog) && res.gpuLoadLog.length ? res.gpuLoadLog : null;
+      if (res.furmarkScore) ticket.diagnostics.furmarkSettings = res.furmarkSettings || null;
+      activity('bench', `Stress test finished: CPU max ${res.cpuTempMax != null ? res.cpuTempMax + '°C' : 'not measured'}, GPU max ${res.gpuTempMax != null ? res.gpuTempMax + '°C' : 'not measured'}` +
+        `${res.gpuSensor ? ' (' + res.gpuSensor.name + ')' : ''}, Cinebench ${res.cinebenchScore || '—'}, RAM ${res.ramPassed ? 'passed' : 'failed'}` +
+        `${res.prime95 && res.prime95.overallResult && res.prime95.overallResult !== 'not-run' ? ', Prime95 ' + res.prime95.overallResult : ''}`,
+        { minutes: Math.round((res.runDurationSec || 0) / 60), cpuMax: res.cpuTempMax, gpuMax: res.gpuTempMax, gpu: res.gpuSensor ? res.gpuSensor.name : null,
+          cinebench: res.cinebenchScore || null, furmark: res.furmarkScore || null, ssdRead: res.ssdRead || null, ramPassed: !!res.ramPassed }, ticket.id);
+      ticket.diagnostics.benchRun = {
+        by: (currentProfile && (currentProfile.full_name || currentProfile.email)) || null,
+        email: (currentProfile && currentProfile.email) || null,
+        pc: thisPcName(),
+        app: appVersionCached || null,
+        startedAt: res.runStartedAt || null,
+        finishedAt: res.runFinishedAt || new Date().toISOString()
+      };
       if (ssdHealth && !ssdHealth.error) ticket.diagnostics.ssdHealth = ssdHealth;
 
       // RAM verdict + detail come from the quick sustained stress test that
@@ -8955,6 +9483,14 @@ async function executeDiagnosticsWorkflow(isModal) {
         ticket.diagnostics.ramDetail =
           `${res.ramAllocatedMB} MB stressed for ${res.ramSeconds || 0}s — ${res.ramFaults || 0} fault(s)`;
       }
+      // 1.22 — the RAM test's own numbers, kept apart: Prime95 below used to
+      // overwrite ramDetail, so the report's RAM row showed Prime95's figures.
+      ticket.diagnostics.ramTest = res.ramError
+        ? { error: String(res.ramError) }
+        : (res.ramAllocatedMB != null ? {
+            passed: !!res.ramPassed, allocatedMB: res.ramAllocatedMB, targetMB: res.ramTargetMB || null,
+            passes: res.ramIterations != null ? res.ramIterations : null, faults: res.ramFaults || 0, seconds: res.ramSeconds || 0
+          } : (ticket.diagnostics.ramTest || null));
 
       // Prime95 (opt-in) is the deeper CPU+RAM torture test. When it runs it
       // OVERRIDES the quick RAM verdict with its longer, stronger result.
@@ -8973,17 +9509,9 @@ async function executeDiagnosticsWorkflow(isModal) {
         ticket.diagnostics.componentPassport = componentPassport;
       }
 
-      if (!isModal) {
-        if (res.ramPassed) {
-          ticket.qcChecks.physCabinet = true;
-          ticket.qcChecks.softDrivers = true;
-          ticket.qcChecks.softBios = true;
-          ticket.qcChecks.portUsb = true;
-          ticket.qcChecks.portVideo = true;
-          ticket.qcChecks.portAudio = true;
-          ticket.qcChecks.portWifi = true;
-        }
-      }
+      // 1.22 — only what the PC proved (applyEvidenceChecks); a RAM pass used
+      // to tick seven checklist items, ports and BIOS included.
+      if (!isModal) applyEvidenceChecks(ticket);
 
       ticket.updatedAt = new Date().toISOString();
       appState.tickets[ticketIndex] = ticket;
@@ -8997,6 +9525,204 @@ async function executeDiagnosticsWorkflow(isModal) {
   } else {
     checkClientFormReady();
   }
+}
+
+// ══ 1.21 — a bench run that outlived its page (bench-journal.js) ═══════════
+// The main process writes each run down as it goes. A page that loads asks for
+// it: a run still going is shown as running (reconnected), a run that finished
+// while the page was away is applied to its build as if it had just ended, and
+// a run the app did not live to finish keeps the parts that had finished.
+let diagReattachedRunId = null;
+let diagPendingFinish = null;     // a finished run waiting for its build's bench page
+let diagTaking = null;            // the run being applied now (never twice)
+
+function benchRunClock(iso) {
+  try { return new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; }
+}
+function onClientBenchFor(tid) {
+  return !!tid && currentMode === 'client-console' && typeof clientActiveTicketId === 'function' && clientActiveTicketId() === tid;
+}
+
+async function checkActiveBenchRun() {
+  if (diagRunStartedHere) return;
+  let run = null;
+  try { run = await ipcRenderer.invoke('diag:active-run'); } catch (e) { return; }
+  if (!run || !run.id || run.acked) return;
+  if (run.kind === 'forge') {
+    if (window.NeoForge && typeof window.NeoForge.reattach === 'function') window.NeoForge.reattach(run);
+    return;
+  }
+  if (run.mode === 'service-qc') return;            // the service QC bench keeps its own steps
+  if (run.running) { showReattachedRun(run); return; }
+  takeFinishedRun(run);
+}
+
+function showReattachedRun(run) {
+  const t = run.ticketId ? appState.tickets.find(x => x.id === run.ticketId) : null;
+  const who = t ? t.customerName : 'a build';
+  if (!onClientBenchFor(run.ticketId)) {
+    if (diagReattachedRunId !== run.id) {
+      showToast(`A stress test for ${who} is still running on this PC (${run.phase || 'starting'}). Open that build on the bench to watch it.`, 'warning', 10000);
+    }
+    diagReattachedRunId = run.id;
+    return;
+  }
+  const first = diagReattachedRunId !== run.id || !document.querySelector('#c-console-box .console-line');
+  diagReattachedRunId = run.id;
+  const btn = document.getElementById('btn-run-auto-diagnostics');
+  if (btn) { btn.disabled = true; btn.textContent = '⚡ Stress Testing… (reconnected)'; }
+  const pulse = document.getElementById('c-console-pulse');
+  if (pulse) { pulse.classList.remove('idle'); pulse.classList.add('testing'); }
+  if (first) {
+    const box = document.getElementById('c-console-box');
+    if (box) box.innerHTML = '';
+    (run.log || []).forEach(l => appendConsoleLine('c-console-box', l.line));
+    diagConsoleBuffer = (run.log || []).map(l => ({ t: l.t, line: l.line }));
+    appendConsoleLine('c-console-box', `[SYS] Reconnected to the test that started at ${benchRunClock(run.startedAt)}. It kept running while the window reloaded.`);
+  }
+  const st = document.getElementById('c-diagnostics-status');
+  if (st) st.innerHTML = `Reconnected · running since ${escapeHtmlLite(benchRunClock(run.startedAt))} · now: <strong style="color: var(--status-testing)">${escapeHtmlLite(run.phase || 'starting')}</strong>`;
+}
+
+async function takeFinishedRun(run) {
+  if (!run || !run.id || diagTaking === run.id) return;
+  const tid = run.ticketId;
+  const t = tid ? appState.tickets.find(x => x.id === tid) : null;
+  if (!t) {                                         // not a build this PC knows (any more)
+    try { ipcRenderer.send('diag:ack-run', run.id); } catch (e) {}
+    return;
+  }
+  // On the bench for ANOTHER build: its fields are on screen, so wait.
+  if (currentMode === 'client-console' && !onClientBenchFor(tid)) {
+    if (!diagPendingFinish || diagPendingFinish.id !== run.id) {
+      showToast(`A stress test for ${t.customerName} finished while the window was reloading. Open that build on the bench to save it.`, 'warning', 10000);
+    }
+    diagPendingFinish = run;
+    return;
+  }
+  diagTaking = run.id;
+  diagPendingFinish = null;
+  diagReattachedRunId = null;
+  try {
+    if (run.interrupted) {
+      await keepInterruptedRun(run, t);
+    } else if (run.result && run.result.success) {
+      await finishDiagnosticsRun(run.result, false, tid, run.log);
+      showToast(`✓ The stress test for ${t.customerName} finished while the window was reloading. Its results are saved.`, 'success', 9000);
+    } else if (run.result) {
+      const btn = document.getElementById('btn-run-auto-diagnostics');
+      if (btn && onClientBenchFor(tid)) { btn.disabled = false; btn.textContent = clientStressMode === 'throttle' ? '▶ Run Throttle Test' : '▶ Run Stability Test'; }
+      showToast('The stress test that was running did not finish: ' + (run.result.error || 'unknown error'), 'error', 9000);
+    }
+  } finally {
+    try { ipcRenderer.send('diag:ack-run', run.id); } catch (e) {}
+    diagTaking = null;
+  }
+}
+
+// The app stopped during a run: keep what had finished, count the time the
+// PC really spent under load, and say so on the build's event log.
+async function keepInterruptedRun(run, t) {
+  const p = run.partial || {};
+  if (!t.diagnostics) t.diagnostics = {};
+  const d = t.diagnostics;
+  const kept = [];
+  if (p.cinebench && p.cinebench.score) { d.cinebench = p.cinebench.score; d.cinebenchMode = p.cinebench.mode || 'multi'; kept.push(`Cinebench ${p.cinebench.score} pts`); }
+  if (p.furmark && p.furmark.score) { d.furmark = p.furmark.score; kept.push(`FurMark ${p.furmark.score} pts`); }
+  if (Array.isArray(p.driveBenchmarks) && p.driveBenchmarks.length) {
+    d.driveBenchmarks = p.driveBenchmarks;
+    const first = p.driveBenchmarks.find(r => r && r.verdict !== 'RUN FAILED');
+    if (first) { d.ssdRead = first.seqRead; d.ssdWrite = first.seqWrite; }
+    kept.push(`${p.driveBenchmarks.length} drive speed test${p.driveBenchmarks.length === 1 ? '' : 's'}`);
+  }
+  if (p.ram && p.ram.allocatedMB != null) {
+    d.ramStress = p.ram.passed ? 'passed' : 'failed';
+    d.ramDetail = `${p.ram.allocatedMB} MB stressed for ${p.ram.seconds || 0}s — ${p.ram.faults || 0} fault(s)`;
+    kept.push('RAM ' + d.ramStress);
+  }
+  if (p.prime95 && p.prime95.overallResult && p.prime95.overallResult !== 'not-run') { d.prime95 = p.prime95; kept.push('Prime95 ' + p.prime95.overallResult); }
+  if (p.temps && p.temps.cpu && d.cpuTempAvg == null) { d.cpuTempMin = p.temps.cpu.min; d.cpuTempMax = p.temps.cpu.max; d.cpuTempAvg = p.temps.cpu.avg; }
+  if (p.temps && p.temps.gpu && d.gpuTempAvg == null) { d.gpuTempMin = p.temps.gpu.min; d.gpuTempMax = p.temps.gpu.max; d.gpuTempAvg = p.temps.gpu.avg; }
+  if (Array.isArray(run.log) && run.log.length) d.consoleLog = run.log.slice(-400);
+  addEventLog(t, `Stress run cut off during ${run.phase || 'the first step'} when Neo Service stopped — kept: ${kept.join(', ') || 'nothing had finished yet'}`, benchActor());
+  const secs = Math.max(0, Math.round((Date.parse(run.finishedAt || run.startedAt) - Date.parse(run.startedAt)) / 1000));
+  t.updatedAt = new Date().toISOString();
+  // recordStressRun saves and syncs the build.
+  recordStressRun(t.id, { stressMode: run.mode, runStartedAt: run.startedAt, runFinishedAt: run.finishedAt, runDurationSec: secs, interrupted: true });
+  if (onClientBenchFor(t.id)) {
+    try { handleClientTicketSelect(); } catch (e) {}
+  }
+  showToast(kept.length
+    ? `Neo Service stopped during a stress test for ${t.customerName}. Kept what had finished: ${kept.join(', ')}.`
+    : `Neo Service stopped during a stress test for ${t.customerName}, before any part had finished.`, 'warning', 12000);
+}
+
+ipcRenderer.on('sys:diag-finished', (e, run) => {
+  if (!run || diagRunStartedHere) return;            // this page's own run: the invoke reply applies it
+  if (run.kind === 'forge') {
+    if (window.NeoForge && typeof window.NeoForge.onFinished === 'function') window.NeoForge.onFinished(run);
+    return;
+  }
+  if (run.mode === 'service-qc') return;
+  takeFinishedRun(run);
+});
+
+// ══ 1.21 — after a crash: come back where we were, and report it ═══════════
+let startRecoveryDone = false;
+function afterStartRecovery() {
+  if (startRecoveryDone) return;
+  startRecoveryDone = true;
+  let recovered = null;
+  try { recovered = new URLSearchParams(location.search).get('recovered'); } catch (e) { recovered = null; }
+  if (recovered) {
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    let last = null;
+    try { last = JSON.parse(sessionStorage.getItem('neo.lastScreen') || 'null'); } catch (e) { last = null; }
+    if (last && last.mode && last.mode !== currentMode) {
+      const ok = last.mode === 'client-console' ? !!(last.id && appState.tickets.some(x => x.id === last.id))
+        : (NON_OFFICE_MODES.indexOf(last.mode) !== -1 || canOpenOfficeMode(last.mode));
+      if (ok) switchScreen(last.mode, last.id || undefined);
+    }
+    showToast(`Neo Service's window stopped (${recovered}) and was reloaded. Anything finished was kept; the details are in the log for the developer.`, 'warning', 12000);
+  }
+  setTimeout(checkActiveBenchRun, 1200);
+  setTimeout(sendCrashReports, 4000);
+}
+
+// 1.21 — what Neo Forge (neo-forge.js) and the build's timeline and notes
+// (build-journal.js) may use from the app: the builds on this PC and saving one.
+window.NeoBenchHost = {
+  ticket: (id) => appState.tickets.find(x => x.id === id) || null,
+  activeTicketId: () => (typeof clientActiveTicketId === 'function' ? clientActiveTicketId() : null),
+  samePc: (id) => confirmSamePcForBuild(id),
+  who: () => (currentProfile && (currentProfile.full_name || currentProfile.email)) || null,
+  pc: () => thisPcName(),
+  toast: (m, t) => showToast(m, t),
+  async save(t, line) {
+    if (!t) return;
+    if (line) addEventLog(t, line, benchActor());
+    t.updatedAt = new Date().toISOString();
+    await saveDatabase();
+    await syncTicketToCloud(t);
+    if (editingTicketId === t.id && window.NeoBuildJournal) window.NeoBuildJournal.refresh();
+  }
+};
+
+async function sendCrashReports() {
+  const D = window.NeoQcData;
+  if (!D || typeof D.reportCrash !== 'function' || !currentProfile) return;
+  let list = [];
+  try { list = await ipcRenderer.invoke('crash:pending'); } catch (e) { return; }
+  if (!Array.isArray(list) || !list.length) return;
+  const sent = [];
+  for (const r of list.slice(-10)) {
+    // A record still waiting for Windows' events goes next time.
+    if (!r.windowsEvents && Date.now() - Date.parse(r.at) < 120000) continue;
+    try { await D.reportCrash(r); sent.push(r.id); } catch (e) {
+      if (/PGRST202|does not exist|NEO_DENIED/.test(String(e && e.message))) break;   // server without v2.20, or signed out
+    }
+  }
+  if (sent.length) { try { ipcRenderer.send('crash:sent', sent); } catch (e) {} }
 }
 
 // Render a ticket's SAVED diagnostics (passport / Prime95) into the modal
@@ -9270,6 +9996,45 @@ function formatDateTimeLocal(isoString) {
 // EVENT LOG SYSTEM
 // ==========================================================================
 // Creates a log entry object for the ticket event history
+// 1.22 — who did it, and on which PC: "Priya on QC-BENCH-2". Bench events
+// used to be signed "Testing Client", so a report could not say who ran it.
+let appVersionCached = null;
+try { ipcRenderer.invoke('app:get-version').then(v => { appVersionCached = v || null; }).catch(() => {}); } catch (e) { /* tests */ }
+function thisPcName() {
+  try { return require('os').hostname() || null; } catch (e) { return null; }
+}
+// 1.22 — one line in the activity log (activity-log.js); never throws.
+function activity(kind, summary, detail, ticketId) {
+  try { if (window.NeoActivity) window.NeoActivity.log(kind, summary, detail || null, ticketId || null); } catch (e) { /* the log never stops the app */ }
+}
+function ticketCode(id) { return '#' + String(id || '').slice(-6).toUpperCase(); }
+
+function benchActor() {
+  const who = (currentProfile && (currentProfile.full_name || currentProfile.email)) || 'Not signed in';
+  const pc = thisPcName();
+  return pc ? `${who} on ${pc}` : who;
+}
+
+// 1.22 — the checklist items a test can PROVE, ticked (or unticked) from the
+// evidence on the ticket; everything else is for the technician to tick.
+//   portUsb   — every USB socket tested on the case passed (one failed → not ticked)
+//   portAudio — the front headphone jack test passed
+//   portVideo — Windows saw a display on the graphics outputs
+// The case, BIOS, drivers and Wi-Fi antenna need a person to look.
+function applyEvidenceChecks(t) {
+  if (!t) return;
+  if (!t.qcChecks) t.qcChecks = {};
+  const d = t.diagnostics || {};
+  const ports = Array.isArray(d.casePorts) ? d.casePorts.filter(p => p && (p.status === 'pass' || p.status === 'fail')) : [];
+  const isAudio = (p) => /head|audio|jack|mic/i.test(String(p.label || ''));
+  const usb = ports.filter(p => !isAudio(p));
+  const audio = ports.filter(isAudio);
+  if (usb.length) t.qcChecks.portUsb = usb.every(p => p.status === 'pass');
+  if (audio.length) t.qcChecks.portAudio = audio.every(p => p.status === 'pass');
+  const outs = d.portScan && Array.isArray(d.portScan.videoOutputs) ? d.portScan.videoOutputs : [];
+  if (outs.length) t.qcChecks.portVideo = true;
+}
+
 function createEventLogEntry(event, user) {
   return {
     timestamp: new Date().toISOString(),
@@ -9286,6 +10051,7 @@ function addEventLog(ticket, event, user) {
     ticket.diagnostics.eventLog = [];
   }
   ticket.diagnostics.eventLog.push(createEventLogEntry(event, user));
+  activity('ticket', `${ticketCode(ticket.id)}${ticket.customerName ? ' (' + ticket.customerName + ')' : ''}: ${event}`, user ? { by: user } : null, ticket.id);
 }
 
 // Renders the event log timeline in the admin modal
@@ -9849,7 +10615,8 @@ function recordStressRun(ticketId, runInfo) {
     startedAt: (runInfo && runInfo.runStartedAt) || null,
     finishedAt: (runInfo && runInfo.runFinishedAt) || new Date().toISOString(),
     durationSec: secs,
-    prime95Sec: (runInfo && runInfo.prime95RequestedSec) || 0
+    prime95Sec: (runInfo && runInfo.prime95RequestedSec) || 0,
+    ...(runInfo && runInfo.interrupted ? { interrupted: true } : {})
   });
   if (t.stressLog.length > 50) t.stressLog.splice(0, t.stressLog.length - 50);
   t.updatedAt = new Date().toISOString();
@@ -9900,7 +10667,7 @@ async function finishBuildAfterSignOff(t) {
   const open = openChecksOf(t);
   const finish = !open.build.length && !open.qc.length;
   if (finish) { t.status = 'completed'; t.completedAt = t.completedAt || now; }
-  try { addEventLog(t, 'Stress testing signed off' + (finish ? ' — QC complete' : ''), (currentProfile && currentProfile.full_name) || 'QC'); } catch (e) { /* the log is a nicety */ }
+  try { addEventLog(t, 'Stress testing signed off' + (finish ? ' — QC complete' : ''), benchActor()); } catch (e) { /* the log is a nicety */ }
   try { await saveDatabase(); } catch (e) { console.warn('saving the sign-off failed:', e && e.message); }
   let synced = false;
   try { synced = await syncTicketToCloud(t); } catch (e) { synced = false; }
@@ -9928,6 +10695,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const t = appState.tickets.find(x => x.id === editingTicketId);
     if (!t) return;
     if (!(t.stressRuns > 0)) { showToast('Run the stress test at least once before signing off.', 'warning'); return; }
+    if (!(await buildTimerGuard('signoff'))) return;
     if (!(await showConfirm(signOffQuestion(t), { title: 'Stress testing done?', okText: 'Yes, sign off' }))) return;
     await finishBuildAfterSignOff(t);
     renderStressProgress(t);
@@ -10048,6 +10816,8 @@ function portCertSave() {
   if (!t) return;
   t.diagnostics = t.diagnostics || {};
   t.diagnostics.casePorts = casePorts;
+  // 1.22 — a port result ticks (or unticks) the USB / audio checks.
+  applyEvidenceChecks(t);
   t.updatedAt = new Date().toISOString();
   saveDatabase();
   syncTicketToCloud(t);
@@ -10270,6 +11040,12 @@ async function pollForPortDevice(port, meta) {
       if (!live()) return;
       if (!io || !io.ok || !io.data || !io.data.ok) {
         const err = (io && io.data && io.data.error) || (io && io.error) || 'I/O test failed';
+        // 1.22 — a full test drive is the drive's fault, not the port's: say
+        // what to do instead of a PowerShell exception.
+        if (/not enough space|disk is full|space on the disk/i.test(String(err))) {
+          finishPortTest(port, false, `The port works (Windows saw the drive on ${where}), but the test drive is full, so no data could be written. Free at least 64 MB on it, or use another pendrive, and test this port again.`);
+          return;
+        }
         finishPortTest(port, false, `Device appeared but data transfer failed: ${err}`);
         return;
       }
@@ -10294,6 +11070,7 @@ async function pollForPortDevice(port, meta) {
 }
 
 function finishPortTest(port, passed, detail) {
+  activity('port', `${port.label || 'Port'}: ${passed ? 'PASS' : 'FAIL'} — ${String(detail || '').slice(0, 200)}`, null, editingClientTicketId());
   port.status = passed ? 'pass' : 'fail';
   port.detail = detail;
   port.testedAt = new Date().toISOString();
@@ -10581,6 +11358,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const t = id ? appState.tickets.find(x => x.id === id) : null;
     if (!t) { showToast('Select a build first.', 'warning'); return; }
     if (!(t.stressRuns > 0)) { showToast('Run at least one stress test before signing off.', 'warning'); return; }
+    const tv = (t.specs && t.specs.__verify) || {};
+    if (tv.buildStartedAt && !tv.buildFinishedAt) {
+      // 1.22 — the build timer of this PC was never stopped.
+      const ok = await showConfirm(`The build timer for this PC was started ${fmtWhenShort(tv.buildStartedAt)} and never stopped, so its build time is wrong. ` +
+        'Ask the technician to open the build and stop it (it will ask when the assembly really finished). Sign off the stress testing anyway?',
+        { title: 'Build timer still on', okText: 'Sign off anyway' });
+      if (!ok) return;
+      try { if (window.NeoActivity) window.NeoActivity.log('timer-left', 'Signed off with the build timer still running', null, t.id); } catch (e) {}
+    }
     if (!(await showConfirm(signOffQuestion(t), { title: 'Stress testing done?', okText: 'Yes, sign off' }))) return;
     await finishBuildAfterSignOff(t);
     renderClientStressProgress();
