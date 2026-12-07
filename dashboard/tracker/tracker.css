@@ -174,7 +174,9 @@ img, svg { max-width: 100%; }
 
 /* ── Chrome ────────────────────────────────────────────────────────────── */
 .wrap { max-width: 880px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-.wrap-wide { max-width: 1160px; }
+/* Grows on big screens, so a 1920px screen isn't left with wide empty sides:
+   1160px until the screen is ~1350px wide, then 86% of it, at most 1520px. */
+.wrap-wide { max-width: clamp(1160px, 86vw, 1520px); }
 .demo-strip { position: relative; z-index: 41; background: var(--well); border-bottom: 1px dashed var(--line-strong); }
 .demo-strip .wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding-block: 8px; }
 .demo-tag { font-size: 11px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--brand-ink); padding: 3px 8px; border: 1px solid var(--brand-tint); border-radius: 6px; }
@@ -220,6 +222,8 @@ main:focus { outline: none; }
 body.has-dock main { padding-bottom: 116px; }
 /* Until the script has picked the view for /track/… and /t/…, keep the landing out of sight. */
 :root[data-boot="track"] #view-home, :root[data-boot="ticket"] #view-home { visibility: hidden; }
+/* "Remember on this phone" and its parts: phones only (theme-boot.js sets data-device). */
+:root:not([data-device="phone"]) .phone-only { display: none !important; }
 
 /* ── Landing ───────────────────────────────────────────────────────────── */
 .landing { display: grid; gap: clamp(64px, 10vw, 120px); }
@@ -260,6 +264,12 @@ body.has-dock main { padding-bottom: 116px; }
 @media (min-width: 980px) and (max-width: 1240px) {
   .hero2 { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 36px; }
   .door { padding: 16px; gap: 10px; } .door-ic { width: 42px; height: 42px; border-radius: 12px; } .door-go { width: 32px; height: 32px; } .door-t { font-size: 1.0625rem; }
+}
+/* Big screens: the headline grows with the wider page */
+@media (min-width: 1440px) {
+  .hero2 { gap: clamp(64px, 5vw, 104px); }
+  .hero2 h1 { font-size: clamp(4.75rem, 4.3vw, 5.75rem); }
+  .hero2 .lede { font-size: 1.25rem; }
 }
 .saved-home { margin-top: 8px; }
 

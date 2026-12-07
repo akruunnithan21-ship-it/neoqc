@@ -255,9 +255,13 @@
   }
 
   // ── Remembered tickets (this browser only) ─────────────────────────────
+  // Phones only (theme-boot.js marks them): a computer may be shared, so there
+  // nothing is saved or shown, and the switch, button and menu rows are hidden.
+  var PHONE = root.getAttribute('data-device') === 'phone';
   var KEY = 'neo-tracker:saved:v1';
   var mem = null;
   function readSaved() {
+    if (!PHONE) return [];
     if (mem) return mem;
     var list = [];
     try { var raw = localStorage.getItem(KEY); if (raw) list = JSON.parse(raw); } catch (e) { list = []; }
@@ -267,6 +271,7 @@
   function writeSaved(list) { mem = list; try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { /* storage blocked: memory only */ } }
   function savedEntry(code) { return readSaved().filter(function (s) { return s.code === code; })[0] || null; }
   function saveTicket(kind, code, pin, view) {
+    if (!PHONE) return;
     var e = { code: code, pin: pin, kind: kind, title: view.title, short: T.shortStatus(view), tone: view.holder.tone, seen: Date.now() };
     writeSaved([e].concat(readSaved().filter(function (s) { return s.code !== code; })).slice(0, 12));
   }

@@ -273,7 +273,7 @@
           </div>
           <div class="form-err" id="form-err" role="alert" hidden></div>
           <div class="form-foot">
-            <label class="switch" for="remember">
+            <label class="switch phone-only" for="remember">
               <input type="checkbox" id="remember" role="switch" checked>
               <span class="switch-ui" aria-hidden="true"></span>
               <span>Remember on this phone</span>
@@ -341,7 +341,7 @@
               <p>Use the last 4 digits of the number you gave us when you placed the order. If it still doesn't work, message us and we'll look it up.</p>
             </div>
           </details>
-          <details class="disclose">
+          <details class="disclose phone-only">
             <summary>What does "Remember on this phone" keep?</summary>
             <div class="faq-a"><p>The code and the 4 digits, stored only in this browser, so you can check again with one tap. Nothing goes to us. You can forget them any time from the menu.</p></div>
           </details>
@@ -353,7 +353,7 @@
     <section id="view-result" class="wrap" aria-label="Ticket status" hidden>
       <div class="result-bar">
         <button type="button" class="back" id="back-btn"><span data-ic="arrowL"></span>Track another</button>
-        <button type="button" class="save-btn" id="save-btn" aria-pressed="false"></button>
+        <button type="button" class="save-btn phone-only" id="save-btn" aria-pressed="false"></button>
       </div>
       <div id="result"></div>
       <p class="sr-only" id="live-region" aria-live="polite"></p>
@@ -446,15 +446,15 @@
           <span class="set-l"><span class="set-t">Reduce motion</span><span class="set-d" id="set-motion-d">Fewer animations</span></span>
           <span class="switch"><input type="checkbox" id="set-motion" role="switch"><span class="switch-ui" aria-hidden="true"></span></span>
         </label>
-        <label class="set-row" for="set-remember">
+        <label class="set-row phone-only" for="set-remember">
           <span class="set-l"><span class="set-t">Remember tickets I check</span><span class="set-d">Kept only in this browser</span></span>
           <span class="switch"><input type="checkbox" id="set-remember" role="switch"><span class="switch-ui" aria-hidden="true"></span></span>
         </label>
-        <div class="set-row" id="forget-row">
+        <div class="set-row phone-only" id="forget-row">
           <span class="set-l"><span class="set-t">Saved tickets</span><span class="set-d" id="forget-count">None on this phone</span></span>
           <button type="button" class="btn-mini" id="forget-all" disabled>Forget all</button>
         </div>
-        <div class="set-row" id="forget-confirm" hidden>
+        <div class="set-row phone-only" id="forget-confirm" hidden>
           <span class="set-l"><span class="set-t">Forget them all?</span><span class="set-d">Only on this phone. You can add them again.</span></span>
           <span class="mini-pair"><button type="button" class="btn-mini danger" id="forget-yes">Forget</button><button type="button" class="btn-mini" id="forget-no">Keep</button></span>
         </div>
