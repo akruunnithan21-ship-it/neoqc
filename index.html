@@ -1063,7 +1063,7 @@
     <div class="glass-slab modal-card">
       <div class="modal-header ticket-modal-header">
         <div class="tmh-left">
-          <h2 id="modal-title">Create Service Ticket</h2>
+          <h2 id="modal-title">Create Build Ticket</h2>
           <div class="tmh-meta">
             <span id="tmh-customer" class="tmh-customer"></span>
             <span id="tmh-priority" class="tmh-chip hidden"></span>
@@ -1244,17 +1244,32 @@
                 <div id="autocomplete-ram" class="autocomplete-list"></div>
                 <!-- 1.12.5 — how many sticks and how big each is (shared/ram-spec.js). Filled
                      from the invoice (name × quantity) or the RAM name; the Bench checks it. -->
-                <div class="ram-sticks-row" style="display:flex; align-items:center; gap:6px; margin-top:6px; font-size:0.8rem; color:var(--text-muted);">
-                  <input type="number" id="form-spec-ram-sticks" min="1" max="8" step="1" placeholder="Sticks" style="width:72px;" aria-label="Number of RAM sticks">
-                  <span>sticks ×</span>
-                  <input type="number" id="form-spec-ram-gb" min="1" max="256" step="1" placeholder="GB" style="width:72px;" aria-label="GB per stick">
-                  <span>GB each</span>
+                <!-- 1.23 — tap how many sticks and how big each is; the two boxes
+                     keep the value (anything the buttons don't offer goes there). -->
+                <div class="ram-pick" id="ram-pick" role="group" aria-label="RAM sticks and size">
+                  <div class="rp-row">
+                    <span class="rp-k">Sticks</span>
+                    <div class="rp-opts" data-rp="sticks">
+                      <button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button>
+                    </div>
+                    <input type="number" id="form-spec-ram-sticks" min="1" max="8" step="1" placeholder="Other" aria-label="Number of RAM sticks">
+                  </div>
+                  <div class="rp-row">
+                    <span class="rp-k">Each</span>
+                    <div class="rp-opts" data-rp="gb">
+                      <button type="button" data-v="8">8 GB</button><button type="button" data-v="16">16 GB</button><button type="button" data-v="24">24 GB</button><button type="button" data-v="32">32 GB</button><button type="button" data-v="48">48 GB</button><button type="button" data-v="64">64 GB</button>
+                    </div>
+                    <input type="number" id="form-spec-ram-gb" min="1" max="256" step="1" placeholder="GB" aria-label="GB per stick">
+                  </div>
+                  <p class="rp-sum" id="ram-pick-sum" aria-live="polite"></p>
                 </div>
               </div>
               <div class="form-group autocomplete-container">
                 <label for="form-spec-storage">SSD / Storage *</label>
                 <input type="text" id="form-spec-storage" required placeholder="Search or type Storage Model...">
                 <div id="autocomplete-storage" class="autocomplete-list"></div>
+                <!-- 1.23 — the drive's generation and the QC minimum it is held to (shared/ssd-spec.js). -->
+                <p class="ssd-spec-line" id="ssd-spec-line" aria-live="polite"></p>
               </div>
               <div class="form-group autocomplete-container" style="grid-column: span 2;">
                 <label>CPU Cooler Type &amp; Model *</label>
@@ -2659,23 +2674,23 @@
     <div class="glass-slab modal-card" style="max-width: 650px; width: 100%; padding: 30px; border-radius: 20px;">
       <div class="modal-header" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 20px;">
         <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO SERVICE UPDATED</h2>
-        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.22.0</span>
+        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.22.5</span>
       </div>
       <div class="modal-body" style="font-size: 0.92rem; line-height: 1.6; color: var(--text-dark); max-height: 420px; overflow-y: auto; padding-right: 5px;">
-        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.22.0</strong>:</p>
+        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.22.5</strong>:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <li><strong>QC report: the GPU readings are the graphics card's.</strong> On a Ryzen PC they came from the CPU's built-in graphics. Older reports with such readings now say "re-test".</li>
-          <li><strong>QC report:</strong> the iGPU line says if the PC can run without a graphics card; a chart of the whole run; the last page lists each failed test, why, and how to fix it before running it again; four pages.</li>
-          <li><strong>Build timer:</strong> closing or saving a ticket with the timer still on asks you to stop or pause it. A timer that ran over 12 hours asks when the build really finished.</li>
-          <li><strong>Bench:</strong> the SSD speed test runs on its own; only checks a test can prove are ticked by it; port results say what to do (a full pendrive is not a bad port).</li>
-          <li><strong>Neo Forge:</strong> test one part at a time in every mode: CPU, GPU, RAM, SSD or the whole PC. FurMark runs at 1920×1080.</li>
-          <li><strong>Nothing lost:</strong> a test keeps running if the window reloads, finished parts are kept if the app stops, and crashes are written down and sent.</li>
-          <li><strong>Build ticket:</strong> notes and a timeline; the parts search finds products in the shops online and adds them; drop an invoice PDF to fill the parts.</li>
-          <li><strong>Activity log for the owner:</strong> who signed in, on which PC, and what they opened, saved, tested and printed (account menu → Activity log).</li>
+          <li><strong>Bench lock:</strong> a build opens on the bench only after every QC check is ticked, the BIOS update included. Until then it is greyed out and says what is left to tick.</li>
+          <li><strong>Reading the invoice:</strong> all eight parts are found, fans and other extras are left out, serial numbers go to the serial list instead of the part name, and the invoice's terms never join the last part. Parts filled this way say "From the invoice".</li>
+          <li><strong>RAM:</strong> the number of sticks is read from the invoice and the part number, and a simple picker sets the sticks and the size of each.</li>
+          <li><strong>SSD:</strong> a drive is judged by its own generation (a Gen 3 drive is not failed for missing Gen 4 speeds). Drives the app does not know are looked up online.</li>
+          <li><strong>Summaries:</strong> the build, Service and RMA summaries show where the ticket stands at a glance, with only the checks still open.</li>
+          <li><strong>The customer's name comes first</strong> on RMA cards and windows, with the part right under it, as on Service tickets.</li>
+          <li><strong>Notes:</strong> tick "The customer can see this note" to show a Service or RMA note on the tracking page (build notes follow with the next server update).</li>
+          <li><strong>About 30 fixes:</strong> the RAM result after a stopped run, the build timer's cancel, FurMark hanging the bench, Stop in Neo Forge, a crash record losing events, only one copy of the app open at a time, and colours in light and dark mode.</li>
         </ul>
       </div>
       <div class="modal-footer" style="border-top: 1px solid var(--glass-border); padding-top: 15px; display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.22.0</button>
+        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.22.5</button>
       </div>
     </div>
   </div>
@@ -2711,6 +2726,8 @@
   <script src="shared/bench-match.js"></script>
   <script src="shared/case-ports.js"></script>
   <script src="shared/ram-spec.js"></script>
+  <!-- 1.23 — what an SSD is and the speeds QC holds it to (its rating, or its generation). -->
+  <script src="shared/ssd-spec.js"></script>
   <script src="shared/hr-format.js"></script>
   <script src="app.js"></script>
   <script src="modules.js"></script>
@@ -2747,6 +2764,8 @@
   <script src="build-journal.js"></script>
   <script src="activity-log.js"></script>
   <script src="activity-view.js"></script>
+  <!-- 1.23 — Super admin: every admin tool in one panel (rank 5, the left supertab). -->
+  <script src="superadmin.js"></script>
   <script src="qc-service.js"></script>
   <script src="queue.js"></script>
   <script src="vendor/leaflet/leaflet.js"></script>

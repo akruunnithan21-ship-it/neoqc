@@ -3279,13 +3279,27 @@
     var res = await rpc('build_notes_for', { p_ticket_id: i }, READ_MS);
     return Array.isArray(res) ? res : [];
   }
-  async function addBuildNote(ticketId, body) {
+  // 1.23 (server v2.21) — visible: the customer reads it on the build's
+  // tracking page. An internal note also goes to a server without v2.21 (the
+  // two-argument call); a visible one there is refused, never saved as internal.
+  async function addBuildNote(ticketId, body, visible) {
     liveWritable();
     var i = requireId(ticketId == null ? ticketId : String(ticketId), 'build');
     var b = String(body == null ? '' : body).trim();
     if (!b) throw new Error('NEO_GATE: Write the note first.');
     if (b.length > 2000) throw new Error('NEO_GATE: Keep a note under 2000 characters.');
-    var res = await rpc('build_note_add', { p_ticket_id: i, p_body: b });
+    var res;
+    if (visible) {
+      try { res = await rpc('build_note_add', { p_ticket_id: i, p_body: b, p_visible: true }); }
+      catch (e) {
+        if (/PGRST202|Could not find the function|does not exist/i.test(String(e && e.message))) {
+          throw new Error('NEO_GATE: Notes for the customer need the server update that comes with Neo Service 1.23. Untick the box to add it as an internal note.');
+        }
+        throw e;
+      }
+    } else {
+      res = await rpc('build_note_add', { p_ticket_id: i, p_body: b });
+    }
     emit('work');
     return res;
   }

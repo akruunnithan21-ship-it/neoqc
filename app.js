@@ -243,14 +243,17 @@ let cvState = {};
 
 // Serials differ cosmetically between print and scan (spaces, dashes, case).
 function normSerial(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+// 1.23 — an invoice line can carry several serials (RAM: one per stick),
+// kept as "A / B". A scan matches any of them.
+function invoiceSerialList(v) { return String(v || '').split(' / ').map(normSerial).filter(Boolean); }
 
 function cvStatusFor(key) {
   const st = cvState[key] || {};
   const scan = normSerial(st.scan);
-  const inv = normSerial(invoiceSerials[key]);
+  const inv = invoiceSerialList(invoiceSerials[key]);
   if (!scan) return 'idle';
-  if (!inv) return 'warn';           // nothing on the invoice to compare against
-  return scan === inv ? 'ok' : 'bad';
+  if (!inv.length) return 'warn';    // nothing on the invoice to compare against
+  return inv.indexOf(scan) !== -1 ? 'ok' : 'bad';
 }
 
 // QoL (v1.9.5) — has this serial already been recorded on a DIFFERENT ticket?
@@ -653,6 +656,8 @@ function persistBuildTimer(why, ticketId) {
   t.updatedAt = new Date().toISOString();
   if (why) { try { addEventLog(t, why, benchActor()); } catch (e) { /* the log is a nicety */ } }
   try { saveDatabase(); } catch (e) { /* kept in memory; the next save writes it */ }
+  // 1.23 — this PC's own change: its realtime echo is not "updated by another device".
+  ownQueueActionAt[t.id] = Date.now();
   try { syncTicketToCloud(t); } catch (e) { /* the next sync carries it */ }
 }
 
@@ -669,12 +674,12 @@ async function finishBuildTimer(ticketId) {
   if (!buildTimerState.startedAt || buildTimerState.finishedAt) return true;
   const tid = ticketId || editingTicketId;
   const startMs = Date.parse(buildTimerState.startedAt);
-  if (buildTimerState.pausedAt) {
-    buildTimerState.pausedMs = (buildTimerState.pausedMs || 0) + (Date.now() - new Date(buildTimerState.pausedAt).getTime());
-    buildTimerState.pausedAt = null;
-  }
+  // 1.23 — the break so far is only added once the person goes ahead: backing
+  // out of the question below leaves a paused timer paused.
+  let pausedMs = buildTimerState.pausedMs || 0;
+  if (buildTimerState.pausedAt) pausedMs += Date.now() - new Date(buildTimerState.pausedAt).getTime();
   let finishMs = Date.now();
-  const ran = finishMs - startMs - (buildTimerState.pausedMs || 0);
+  const ran = finishMs - startMs - pausedMs;
   if (ran > BUILD_TIMER_SUSPECT_MS) {
     const t = (appState.tickets || []).find(x => x && x.id === tid);
     const stress = firstStressStartMs(t);
@@ -698,9 +703,11 @@ async function finishBuildTimer(ticketId) {
       }
       finishMs = picked;
       // Breaks taken after the real finish do not count.
-      if ((buildTimerState.pausedMs || 0) > finishMs - startMs) buildTimerState.pausedMs = 0;
+      if (pausedMs > finishMs - startMs) pausedMs = 0;
     }
   }
+  buildTimerState.pausedMs = pausedMs;
+  buildTimerState.pausedAt = null;
   buildTimerState.finishedAt = new Date(finishMs).toISOString();
   return true;
 }
@@ -1563,7 +1570,10 @@ function specInfoMatch(field) {
   const val = input ? input.value.trim() : '';
   if (!val) return null;
   const m = specFieldMatches[field.inputId];
-  if (m && (m.sku || m.manualEntry)) return m;
+  // 1.23 — a name changed by hand after the invoice filled it is not the
+  // invoice's any more: look it up in the parts list like any typed name.
+  const editedAfterInvoice = m && m.fromInvoice && m.filledName && m.filledName !== val;
+  if (m && !editedAfterInvoice && (m.sku || m.manualEntry)) return m;
   if (catalogMatcher && typeof catalogMatcher.suggest === 'function') {
     const r = catalogMatcher.suggest(val, field.category, 1)[0];
     const clean = (n) => (window.NeoQcMatcher && window.NeoQcMatcher.cleanName ? window.NeoQcMatcher.cleanName(n) : n);
@@ -1592,6 +1602,18 @@ function refreshSpecInfo(field) {
     box.className = 'spec-info is-none';
     box.innerHTML = `<span class="si-chip">Not in the parts list</span>` +
       (input.value.trim().length >= 3 ? `<button type="button" class="si-link" data-si="search">Search the shops</button>` : '');
+    return;
+  }
+  // 1.23 — a part the invoice filled said "Typed by hand" in 1.22.
+  if (m.fromInvoice) {
+    const openInv = !!m.sku && box.dataset.open === m.sku;
+    box.className = 'spec-info is-in is-invoice';
+    box.innerHTML = `<span class="si-chip">From the invoice</span>` +
+      (m.priceInr != null ? `<span class="si-price">${price(m.priceInr)}</span>` : '') +
+      (m.sku
+        ? `<button type="button" class="si-link" data-si="details" aria-expanded="${openInv}">${openInv ? 'Hide details' : 'Details'}</button>`
+        : `<span class="si-text">Not in the parts list yet.</span>`) +
+      (openInv ? `<div class="si-panel" id="si-panel-${escapeHtmlLite(field.inputId)}">${specInfoPanel(m.sku)}</div>` : '');
     return;
   }
   if (m.manualEntry) {
@@ -1990,6 +2012,7 @@ const CATEGORY_TO_SPEC_FIELD = {
 // 'import': the invoice decides (it overwrites); 'auto': fill from the RAM name
 // only what the technician hasn't typed. Auto-filled values stay replaceable.
 function setRamSticksFields(sticks, gb, mode) {
+  let changed = false;
   [['form-spec-ram-sticks', sticks], ['form-spec-ram-gb', gb]].forEach(([id, v]) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -1997,7 +2020,126 @@ function setRamSticksFields(sticks, gb, mode) {
     if (mode === 'auto' && (v == null || v === '')) return;
     el.value = (v == null || v === '') ? '' : String(v);
     el.dataset.auto = (mode === 'load') ? '' : '1';
+    changed = true;
   });
+  // 1.23 — where the numbers came from, for the picker's line.
+  const src = { import: 'invoice', auto: 'name', load: 'saved' }[mode];
+  const sEl = document.getElementById('form-spec-ram-sticks');
+  if (sEl && changed && src) sEl.dataset.src = src;
+  renderRamPick();
+}
+
+// 1.23 — the SSD's generation and speeds (shared/ssd-spec.js). Known drives
+// come from the parts table in ssd-spec.js; for any other drive the shops are
+// searched online (web-lookup.js) and the generation and "up to … MB/s" most
+// of their listings state is kept on the build (specs.__ssdSpec), so the
+// bench and the report hold the drive to its own speeds.
+let ssdOnline = null;   // { name, gen, read, write, label, listings, at }
+function ssdOnlineFor(name) {
+  const n = String(name || '').trim();
+  return ssdOnline && n && ssdOnline.name === n ? ssdOnline : null;
+}
+function currentSsdHealth() {
+  const t = editingTicketId ? (appState.tickets || []).find(x => x.id === editingTicketId) : null;
+  return (t && t.diagnostics && t.diagnostics.ssdHealth) || null;
+}
+function ssdMinimumsForForm() {
+  const S = window.NeoSsdSpec;
+  const el = document.getElementById('form-spec-storage');
+  const name = el ? el.value.trim() : '';
+  if (!S) return null;
+  return S.minimums({ name, online: ssdOnlineFor(name), health: currentSsdHealth(), settings: appState.settings || {} });
+}
+function renderSsdLine(busy) {
+  const line = document.getElementById('ssd-spec-line');
+  const el = document.getElementById('form-spec-storage');
+  if (!line || !el) return;
+  const name = el.value.trim();
+  if (!name || !window.NeoSsdSpec) { line.textContent = ''; line.className = 'ssd-spec-line'; return; }
+  if (busy) { line.textContent = 'Looking this drive up online…'; line.className = 'ssd-spec-line is-busy'; return; }
+  const m = ssdMinimumsForForm();
+  if (!m) return;
+  const fmt = (n) => Number(n).toLocaleString('en-IN');
+  const from = { rated: 'its rating in the parts table', online: 'the shops online', generation: 'its generation', settings: 'Settings (type not known)' }[m.basis] || '';
+  line.textContent = (m.gen != null ? m.label : 'Drive type not known') +
+    (m.rated ? ` · rated ${fmt(m.rated.read)} / ${fmt(m.rated.write)} MB/s` : '') +
+    ` · QC minimum ${fmt(m.read)} / ${fmt(m.write)} MB/s, from ${from}` + (m.note ? ' · ' + m.note : '');
+  line.className = 'ssd-spec-line' + (m.gen == null ? ' is-warn' : '');
+  try { validateDiagnosticsThresholds(); } catch (e) { /* the colours follow on the next change */ }
+}
+let ssdLookupTimer = 0;
+function lookupSsdOnline(soon) {
+  clearTimeout(ssdLookupTimer);
+  ssdLookupTimer = setTimeout(async () => {
+    const S = window.NeoSsdSpec, W = window.NeoQcWebLookup;
+    const el = document.getElementById('form-spec-storage');
+    const name = el ? el.value.trim() : '';
+    renderSsdLine();
+    if (!S || !W || name.length < 4) return;
+    if (S.forName(name).read || ssdOnlineFor(name)) return;            // rated already, or looked up
+    renderSsdLine(true);
+    let titles = [];
+    try {
+      const query = name.replace(/\b(nvme|m\.?2|ssd|internal|solid\s*state\s*drive|pcie|gen\s*\d)\b/ig, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 60);
+      const list = await W.searchFallbackSites(query, 'storage', (url) => ipcRenderer.invoke('catalog:fetch-url', { url }));
+      // Only listings of this drive: they share its brand and model words.
+      const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 2 && !/^\d+(gb|tb)?$/.test(w));
+      titles = (list || []).map(x => String((x && x.name) || '')).filter(t => {
+        const tl = t.toLowerCase();
+        return words.filter(w => tl.indexOf(w) !== -1).length >= Math.min(2, words.length);
+      });
+    } catch (e) { titles = []; }
+    if (!el || el.value.trim() !== name) return;                        // changed meanwhile
+    const sp = S.fromListings(titles);
+    if (sp.gen != null) ssdOnline = Object.assign({ name, listings: titles.length, at: new Date().toISOString() }, sp);
+    renderSsdLine();
+  }, soon ? 50 : 700);
+}
+
+// 1.23 — the sticks × size picker under the RAM name: the buttons light up
+// for the value in the boxes, and one line says what it adds up to, where it
+// came from, and whether the RAM name agrees.
+function renderRamPick() {
+  const box = document.getElementById('ram-pick');
+  const sEl = document.getElementById('form-spec-ram-sticks');
+  const gEl = document.getElementById('form-spec-ram-gb');
+  const sum = document.getElementById('ram-pick-sum');
+  if (!box || !sEl || !gEl || !sum) return;
+  const n = Number(sEl.value) > 0 ? Math.round(Number(sEl.value)) : null;
+  const g = Number(gEl.value) > 0 ? Number(gEl.value) : null;
+  box.querySelectorAll('[data-rp="sticks"] button').forEach(b => {
+    const on = Number(b.dataset.v) === n; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  box.querySelectorAll('[data-rp="gb"] button').forEach(b => {
+    const on = Number(b.dataset.v) === g; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const nameEl = document.getElementById('form-spec-ram');
+  const name = nameEl ? nameEl.value.trim() : '';
+  const p = (window.NeoRamSpec && name) ? window.NeoRamSpec.parseName(name) : {};
+  const from = { invoice: 'Read from the invoice', name: 'Read from the RAM name', hand: 'Set by hand', saved: '' }[sEl.dataset.src || ''] || '';
+  let text, tone = '';
+  if (!n || !g) {
+    text = !name ? 'Pick how many sticks and how big each one is.' : (p.sticks ? '' : 'The name does not say how many sticks: pick them here.');
+    if (!text) text = 'Pick how many sticks and how big each one is.';
+    tone = 'todo';
+  } else {
+    const total = Math.round(n * g * 10) / 10;
+    text = `${n} × ${g} GB = ${total} GB in all`;
+    let warn = '';
+    if (p.sticks && p.perStickGB) {
+      // A kit named in the RAM: the same size per stick, and whole kits.
+      if (p.perStickGB !== g) warn = `The RAM name is a ${p.sticks} × ${p.perStickGB} GB kit.`;
+      else if (n % p.sticks !== 0) warn = `The RAM name is a ${p.sticks}-stick kit; ${n} stick${n === 1 ? '' : 's'} is not a whole kit.`;
+      else if (n > p.sticks) text += ` (${n / p.sticks} kits)`;
+    } else if (p.perStickGB) {
+      // Only a size in the name: it is either one stick's size or the whole box.
+      if (p.perStickGB !== g && p.perStickGB !== total) warn = `The RAM name says ${p.perStickGB} GB.`;
+    }
+    if (warn) { text += ' · ' + warn + ' Check the sticks.'; tone = 'warn'; }
+    else tone = 'ok';
+  }
+  sum.className = 'rp-sum' + (tone ? ' is-' + tone : '');
+  sum.textContent = text + (from && n && g ? ' · ' + from : '');
 }
 function readRamSticksField(id, max) {
   const el = document.getElementById(id);
@@ -2027,15 +2169,19 @@ function fillTargetSpecFromInvoice(category, entry) {
   }
 
   input.value = entry.displayName || entry.matchedName || entry.rawLine;
+  // 1.23 — an SSD: its generation and speeds (looked up online if needed).
+  if (category === 'storage') lookupSsdOnline(true);
   // 1.12.5 — RAM: sticks = quantity bought × kit size, size per stick from the name.
   if (category === 'ram' && window.NeoRamSpec) {
     const exp = window.NeoRamSpec.expected(input.value, entry.quantity);
     if (exp.sticks || exp.perStickGB) setRamSticksFields(exp.sticks, exp.perStickGB, 'import');
   }
+  // 1.23 — filledName: the label under the field says "From the invoice" only
+  // while the field still holds what the invoice put there.
   if (entry.sku) {
     specFieldMatches[fieldId] = {
       sku: entry.sku, priceInr: entry.priceInr, category: category,
-      confidence: entry.confidence, fromInvoice: true
+      confidence: entry.confidence, fromInvoice: true, filledName: input.value
     };
   } else {
     // No catalog SKU (keyword-only, or a dropped wrong-brand match) — keep the
@@ -2043,7 +2189,7 @@ function fillTargetSpecFromInvoice(category, entry) {
     // but never fabricate a SKU.
     specFieldMatches[fieldId] = {
       sku: null, priceInr: (entry.priceInr != null ? entry.priceInr : null),
-      category: category, manualEntry: true, fromInvoice: true
+      category: category, manualEntry: true, fromInvoice: true, filledName: input.value
     };
   }
   return 'filled';
@@ -2096,6 +2242,15 @@ function applyInvoiceBuild(build) {
 // against what's already there (strong same-brand match) so re-importing or
 // building the same rig twice updates the existing row instead of piling up
 // duplicates. Fully background — never blocks the ticket.
+// 1.23 — does this look like a product's name (fit for the shared parts list)?
+// The rule lives in shared/invoice-import.js so the tests check the same one.
+function isCatalogWorthyName(name) {
+  const I = window.NeoQcInvoiceImport;
+  if (I && typeof I.looksLikeProductName === 'function') return I.looksLikeProductName(name);
+  const s = String(name || '').trim();
+  return s.length >= 3 && s.length <= 90 && s.split(/\s+/).length <= 16;
+}
+
 async function upsertInvoiceComponentsToCatalog(build) {
   if (!supabaseClient || !build || !build.results) return;
   const now = new Date().toISOString();
@@ -2106,6 +2261,11 @@ async function upsertInvoiceComponentsToCatalog(build) {
     const e = build.results[category];
     const name = e.displayName;
     if (!name || name.length < 3) continue;
+    // 1.23 — only a product name joins the parts list that every PC searches:
+    // never a line with the invoice's footer, payment words, a money amount or
+    // a serial glued on. (A bad 1.22 import added "MSI MAG Coreliquid E360 …
+    // received. Order: Confirmed orders cannot be cancelled. … Bank Details …".)
+    if (!isCatalogWorthyName(name)) { console.warn('[invoice] not added to the parts list (does not look like a product name):', name.slice(0, 80)); continue; }
     try {
       // Dedupe: already in the catalog? (same category, strong match, same brand)
       let existing = null;
@@ -2141,12 +2301,14 @@ async function upsertInvoiceComponentsToCatalog(build) {
       const fieldId = CATEGORY_TO_SPEC_FIELD[category];
       if (fieldId && specFieldMatches[fieldId]) {
         specFieldMatches[fieldId].sku = sku;
+        specFieldMatches[fieldId].manualEntry = false;     // 1.23 — it is in the parts list now
         if (specFieldMatches[fieldId].priceInr == null) specFieldMatches[fieldId].priceInr = e.priceInr;
       }
     } catch (err) {
       console.warn('invoice→catalog upsert failed for', category, err && err.message);
     }
   }
+  try { refreshAllSpecInfo(); } catch (_) { /* the form may be closed by now */ }
 }
 
 // App Global State
@@ -2414,11 +2576,6 @@ let lastActivityScreen = null;
 const SCREEN_WORDS = { staff: 'QC (builds)', 'client-console': 'the QC bench', client: 'the testing client', overview: 'Overview', care: 'Customers',
   service: 'Service', rma: 'RMA', queue: 'Queue', neohr: 'NeoHR', selector: 'Home' };
 function switchScreen(mode, selectedId = null) {
-  if (mode !== lastActivityScreen) {
-    lastActivityScreen = mode;
-    activity('screen', 'Opened ' + (SCREEN_WORDS[mode] || mode) + (mode === 'client-console' && selectedId ? ' for build ' + ticketCode(selectedId) : ''),
-      { screen: mode }, mode === 'client-console' && selectedId ? String(selectedId) : null);
-  }
   // SECURITY (v1.10) — every office screen (Overview, Builds, Service, RMA) is
   // gated by the module registry (modules.js): NeoQcModules.canOpen() decides
   // from the signed-in profile's tier and their module roles (my_modules()).
@@ -2448,6 +2605,13 @@ function switchScreen(mode, selectedId = null) {
     showToast(`You don't have access to ${label}.`, 'warning');
     routeByTier();
     return;
+  }
+  // 1.23 — logged only once the screen really opens (a refused one used to be
+  // logged as opened).
+  if (mode !== lastActivityScreen && mode !== 'selector') {
+    lastActivityScreen = mode;
+    activity('screen', 'Opened ' + (SCREEN_WORDS[mode] || mode) + (mode === 'client-console' && selectedId ? ' for build ' + ticketCode(selectedId) : ''),
+      { screen: mode }, mode === 'client-console' && selectedId ? String(selectedId) : null);
   }
   currentMode = mode;
   // 1.21 — what the crash log says the app was doing, and where a crash returns to.
@@ -3118,6 +3282,36 @@ function ticketMatchesTechFilter(t, f) {
   return String((t && t.technician) || '').trim() === f;
 }
 
+// ══ 1.23 — the bench opens a build only when its checklist is ticked ════════
+// Owner, 7 Dec 2026: "only after all the checklists in qc including bios
+// version update checked can anyone open that ticket in the bench to stress
+// test … greyed out in the bench until all the checklist gets properly
+// ticked". Every check a person ticks in the build form must be done: the
+// five assembly checks, the four physical ones, Windows, drivers, BIOS and the
+// Wi-Fi antenna. USB, audio and video stay open: the bench's own port test
+// and port scan tick those, so they cannot be ticked before the bench.
+const BENCH_LOCK_CHECKS = [
+  ['buildChecks', 'cpuRamSsd', 'CPU, RAM and SSD seated'], ['buildChecks', 'moboCase', 'Motherboard in the case'],
+  ['buildChecks', 'cooler', 'Cooler installed'], ['buildChecks', 'cables', 'Cable management'], ['buildChecks', 'posted', 'Posted to BIOS'],
+  ['qcChecks', 'physCabinet', 'Cabinet scratch-free'], ['qcChecks', 'physMobo', 'Socket and pins OK'],
+  ['qcChecks', 'physRam', 'RAM checked and clean'], ['qcChecks', 'physScrews', 'All screws secured'],
+  ['qcChecks', 'softWindows', 'Windows activated'], ['qcChecks', 'softDrivers', 'Drivers installed'],
+  ['qcChecks', 'softBios', 'BIOS updated'], ['qcChecks', 'portWifi', 'Wi-Fi antenna']
+];
+// null when the build may open on the bench; else { missing: [labels] }.
+function benchLockOf(t) {
+  if (!t) return null;
+  const missing = BENCH_LOCK_CHECKS.filter(([group, key]) => !(t[group] && t[group][key])).map(c => c[2]);
+  return missing.length ? { missing } : null;
+}
+function benchLockSentence(lock) {
+  const m = lock.missing;
+  return m.slice(0, 4).join(', ') + (m.length > 4 ? ` and ${m.length - 4} more` : '');
+}
+function explainBenchLock(t, lock) {
+  showToast(`${t.customerName || 'This build'} cannot be opened on the bench yet: tick ${benchLockSentence(lock)} in the build form first.`, 'warning', 9000);
+}
+
 function populateClientTicketSelect(selectedId = null) {
   const select = document.getElementById('client-ticket-select');
   if (select) {
@@ -3127,8 +3321,12 @@ function populateClientTicketSelect(selectedId = null) {
     activeTickets.forEach(t => {
       const opt = document.createElement('option');
       opt.value = t.id;
-      opt.textContent = `[${t.type.toUpperCase()}] ${t.customerName} - Deadline: ${formatDateShort(t.deadline)}`;
-      if (selectedId && t.id === selectedId) {
+      const lock = benchLockOf(t);
+      opt.textContent = (lock ? '🔒 ' : '') + `[${t.type.toUpperCase()}] ${t.customerName} - Deadline: ${formatDateShort(t.deadline)}` +
+        (lock ? ` — ${lock.missing.length} check${lock.missing.length === 1 ? '' : 's'} to tick` : '');
+      // 1.23 — shown, but not pickable, until its checklist is ticked.
+      if (lock) opt.disabled = true;
+      if (selectedId && t.id === selectedId && !lock) {
         opt.selected = true;
       }
       select.appendChild(opt);
@@ -3144,7 +3342,10 @@ function populateWelcomeTicketSelect() {
     activeTickets.forEach(t => {
       const opt = document.createElement('option');
       opt.value = t.id;
-      opt.textContent = `[${t.type.toUpperCase()}] ${t.customerName} - Deadline: ${formatDateShort(t.deadline)}`;
+      const lock = benchLockOf(t);
+      opt.textContent = (lock ? '🔒 ' : '') + `[${t.type.toUpperCase()}] ${t.customerName} - Deadline: ${formatDateShort(t.deadline)}` +
+        (lock ? ` — ${lock.missing.length} check${lock.missing.length === 1 ? '' : 's'} to tick` : '');
+      if (lock) opt.disabled = true;
       select.appendChild(opt);
     });
   }
@@ -3228,7 +3429,10 @@ function renderBenchBoard() {
     const stage = isQueuedBuildTicket(t) ? 'Queued'
       : buildPct < 100 ? 'Assembly'
       : qcPct < 100 ? 'QC & Testing' : 'Ready';
-    return `<button type="button" class="bench-card ${urgent ? 'urgent' : ''}" data-ticket="${escapeHtmlLite(t.id)}">
+    // 1.23 — greyed out until its checklist is ticked (benchLockOf).
+    const lock = benchLockOf(t);
+    const lockTitle = lock ? 'Locked until these are ticked in the build form: ' + lock.missing.join(', ') : '';
+    return `<button type="button" class="bench-card ${urgent ? 'urgent' : ''}${lock ? ' is-locked' : ''}" data-ticket="${escapeHtmlLite(t.id)}"${lock ? ` aria-disabled="true" title="${escapeHtmlLite(lockTitle)}"` : ''}>
       <div class="bench-card-top">
         <span class="bench-stage">${escapeHtmlLite(stage)}</span>
         <span class="bench-cid">#${escapeHtmlLite((t.id || '').slice(-6))}</span>
@@ -3241,8 +3445,11 @@ function renderBenchBoard() {
       </div>
       <div class="bench-card-foot">
         <span class="bench-deadline ${urgent ? 'urgent' : ''}${dRisk ? ' risk-' + dRisk : ''}">📅 ${escapeHtmlLite(deadlineCountdown(t.deadline) || formatDateShort(t.deadline))}</span>
-        <span class="bench-go">Open bench →</span>
+        ${lock
+          ? `<span class="bench-go bench-lock">🔒 ${lock.missing.length} check${lock.missing.length === 1 ? '' : 's'} to tick</span>`
+          : '<span class="bench-go">Open bench →</span>'}
       </div>
+      ${lock ? `<div class="bench-lock-list">Tick first: ${escapeHtmlLite(benchLockSentence(lock))}</div>` : ''}
     </button>`;
   }).join('');
 }
@@ -3254,6 +3461,10 @@ function setupBenchBoard() {
     if (!card) return;
     const id = card.getAttribute('data-ticket');
     if (!id) return;
+    // 1.23 — a locked build says what is missing instead of opening.
+    const lt = appState.tickets.find(x => x.id === id);
+    const lock = benchLockOf(lt);
+    if (lock) { explainBenchLock(lt, lock); return; }
     // Keep the legacy select in step, then open the console for that build.
     const sel = document.getElementById('welcome-ticket-select');
     if (sel) sel.value = id;
@@ -3641,6 +3852,18 @@ function attachTicketPeek(card, t) {
 document.addEventListener('scroll', closeTicketPeek, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTicketPeek(); });
 
+// 1.23 — a person as the screens show them: a name stays a name; an email
+// becomes the staff member's name, or the part before the @ as words.
+function staffDisplayName(v) {
+  const s = String(v || '').trim();
+  if (s.indexOf('@') === -1) return s;
+  try {
+    const n = window.NeoQcData && window.NeoQcData.nameOf ? window.NeoQcData.nameOf(s) : '';
+    if (n && String(n).indexOf('@') === -1) return n;
+  } catch (e) { /* the address below */ }
+  return s.split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
 // Short, human countdown for the prominent deadline pill on ticket cards.
 function deadlineCountdown(deadlineStr) {
   if (!deadlineStr) return '';
@@ -3783,6 +4006,7 @@ function openTicketModal(ticketId = null) {
   document.getElementById('form-spec-gpu').value = '';
   document.getElementById('form-spec-ram').value = '';
   setRamSticksFields(null, null, 'load');
+  ssdOnline = null;          // 1.23 — a new form starts with no online SSD lookup
   document.getElementById('form-spec-storage').value = '';
   document.getElementById('form-spec-psu').value = '';
   document.getElementById('form-spec-case').value = '';
@@ -3826,8 +4050,9 @@ function openTicketModal(ticketId = null) {
   setTimeout(refreshAllSpecInfo, 0);
 
   if (ticketId) {
-    title.textContent = "Edit Service Ticket";
     const ticket = appState.tickets.find(t => t.id === ticketId);
+    // 1.23 — this form is for builds (Service tickets have their own panel).
+    title.textContent = ticket && ticket.type === 'repair' ? 'Edit Repair Ticket' : 'Edit Build Ticket';
     if (ticket) {
       document.getElementById('form-ticket-id').value = ticket.id;
       document.getElementById('form-created-at').value = ticket.createdAt;
@@ -3880,6 +4105,9 @@ function openTicketModal(ticketId = null) {
       document.getElementById('form-spec-gpu').value = ticket.specs ? (ticket.specs.gpu || '') : '';
       document.getElementById('form-spec-ram').value = ticket.specs ? (ticket.specs.ram || '') : '';
       setRamSticksFields(ticket.specs && ticket.specs.ramSticks, ticket.specs && ticket.specs.ramStickGB, 'load');
+      // 1.23 — what the shops said about this build's SSD, and its line.
+      ssdOnline = (ticket.specs && ticket.specs.__ssdSpec) || null;
+      setTimeout(() => { try { renderSsdLine(); } catch (e) { /* the line is a nicety */ } }, 0);
       document.getElementById('form-spec-storage').value = ticket.specs ? (ticket.specs.storage || '') : '';
       document.getElementById('form-spec-psu').value = ticket.specs ? (ticket.specs.psu || '') : '';
       document.getElementById('form-spec-case').value = ticket.specs ? (ticket.specs.case || '') : '';
@@ -4032,7 +4260,7 @@ function openTicketModal(ticketId = null) {
     renderInventoryPanel(null);
     renderStressProgress(null);
     renderCustomerSupplied([]);
-    title.textContent = "Create Service Ticket";
+    title.textContent = 'Create Build Ticket';
     document.getElementById('form-ticket-id').value = '';
     document.getElementById('form-created-at').value = '';
     setCustomerPhoneField('', true);
@@ -4139,8 +4367,10 @@ function updateTicketModalChrome(ticketId) {
     prEl.textContent = imp ? IMP_LABEL[imp] || imp : '';
     prEl.className = 'tmh-chip prio-' + (imp || 'light') + (imp ? '' : ' hidden');
   }
-  set('tmh-owner', b.salesExec ? '👤 ' + b.salesExec : '', !!b.salesExec);
-  set('tmh-deadline', t && t.deadline ? '📅 ' + deadlineCountdown(t.deadline) : '', !!(t && t.deadline));
+  set('tmh-owner', b.salesExec ? '👤 ' + staffDisplayName(b.salesExec) : '', !!b.salesExec);
+  // 1.23 — a finished build shows when it finished, not "Overdue 8d".
+  if (t && t.status === 'completed') set('tmh-deadline', t.completedAt ? '✓ Finished ' + formatDateShort(t.completedAt) : '✓ Finished', true);
+  else set('tmh-deadline', t && t.deadline ? '📅 ' + deadlineCountdown(t.deadline) : '', !!(t && t.deadline));
   const dlEl = document.getElementById('tmh-deadline');
   if (dlEl) {
     const r = (t && t.deadline && t.status !== 'completed') ? deadlineRisk(t.deadline) : '';
@@ -4583,8 +4813,10 @@ function updateFormLockStates(buildPct) {
 function validateDiagnosticsThresholds() {
   const cpuMax = parseInt(appState.settings.cpuMaxTemp) || 85;
   const gpuMax = parseInt(appState.settings.gpuMaxTemp) || 80;
-  const ssdReadMin = parseInt(appState.settings.minSsdSpeed) || 3000;
-  const ssdWriteMin = parseInt(appState.settings.minSsdWrite) || 2500;
+  // 1.23 — the SSD is held to its own speeds (rating or generation).
+  const ssdMin = (typeof ssdMinimumsForForm === 'function') ? ssdMinimumsForForm() : null;
+  const ssdReadMin = ssdMin ? ssdMin.read : (parseInt(appState.settings.minSsdSpeed) || 3000);
+  const ssdWriteMin = ssdMin ? ssdMin.write : (parseInt(appState.settings.minSsdWrite) || 2500);
   const cbMin = parseInt(appState.settings.minCinebench) || 10000;
   const fmMin = parseInt(appState.settings.minFurmark) || 5000;
 
@@ -4731,7 +4963,20 @@ function scheduleBenchAutoDetect(ticketId) {
 }
 
 function handleClientTicketSelect() {
-  const ticketId = document.getElementById('client-ticket-select').value;
+  const selEl = document.getElementById('client-ticket-select');
+  // 1.23 — the last guard: a locked build (typed ID, a jump from another
+  // screen, coming back after a crash) is not opened on the bench.
+  if (selEl && selEl.value) {
+    const lt = appState.tickets.find(x => x.id === selEl.value);
+    const lock = benchLockOf(lt);
+    if (lock) {
+      selEl.value = '';
+      const typed = document.getElementById('client-ticket-input');
+      if (typed) typed.value = '';
+      explainBenchLock(lt, lock);
+    }
+  }
+  const ticketId = selEl ? selEl.value : '';
   const submitBtn = document.getElementById('btn-client-submit');
   const detectHwBtn = document.getElementById('btn-client-detect-hw');
   const runDiagBtn = document.getElementById('btn-run-auto-diagnostics');
@@ -5352,6 +5597,12 @@ async function handleTicketFormSubmit(e) {
     windowsKey: document.getElementById('modal-activation-key').textContent === '--' ? (existingTicket && existingTicket.specs ? (existingTicket.specs.windowsKey || '') : '') : document.getElementById('modal-activation-key').textContent,
     windowsActivationState: document.getElementById('modal-activation-status').textContent === 'Unverified' ? (existingTicket && existingTicket.specs ? (existingTicket.specs.windowsActivationState || 'Unverified') : 'Unverified') : document.getElementById('modal-activation-status').textContent
   };
+  // 1.23 — what the shops say about this SSD, kept while it is still the drive.
+  {
+    const onl = ssdOnlineFor(specStorage) ||
+      (existingTicket && existingTicket.specs && existingTicket.specs.__ssdSpec && existingTicket.specs.__ssdSpec.name === String(specStorage || '').trim() ? existingTicket.specs.__ssdSpec : null);
+    if (onl) updatedTicket.specs.__ssdSpec = onl;
+  }
 
   // Persist per-category prices captured during autocomplete pick, so the
   // internal build value / tier still works when the ticket is reopened.
@@ -5414,8 +5665,8 @@ async function handleTicketFormSubmit(e) {
       const scan = normSerial(verify.components[k] && verify.components[k].scan);
       if (!scan) return;
       scanned++;
-      const inv = normSerial(verify.invoiceSerials[k]);
-      if (inv) { (scan === inv) ? matched++ : mismatched++; }
+      const inv = invoiceSerialList(verify.invoiceSerials[k]);
+      if (inv.length) { (inv.indexOf(scan) !== -1) ? matched++ : mismatched++; }
     });
     verify.summary = { scanned, matched, mismatched };
     updatedTicket.specs.__verify = verify;
@@ -7653,7 +7904,9 @@ function setupEventListeners() {
         // Chunk B — capture each line's printed serial so the technician's scan
         // can be matched against the invoice in Component Verification.
         Object.keys(build.results).forEach(cat => {
-          const s = build.results[cat] && build.results[cat].serial;
+          const r = build.results[cat];
+          // 1.23 — every serial of the part (RAM: each stick's line).
+          const s = r && Array.isArray(r.serials) && r.serials.length > 1 ? r.serials.join(' / ') : (r && r.serial);
           if (s) invoiceSerials[cat] = s;
         });
         renderComponentVerify();
@@ -7688,6 +7941,12 @@ function setupEventListeners() {
           `<div class="iv-rows">${rowsHtml}</div>`;
         if (needsLook.length) html += `<p class="iv-note is-warn">“Check”: the invoice words these unusually — make sure each landed in the right field.</p>`;
         if (summary.skipped.length) html += `<p class="iv-note">Marked as waiting for parts: ${summary.skipped.map(c => escapeHtmlLite(catLabel[c] || c)).join(', ')}.</p>`;
+        // 1.23 — say which of the eight parts the invoice did not fill, so an
+        // empty box (a missed SSD) is noticed before saving, not after.
+        const notFilled = ORDER.filter(c => !build.results[c] && summary.skipped.indexOf(c) === -1);
+        if (notFilled.length && notFilled.length < ORDER.length) {
+          html += `<p class="iv-note is-warn">Not found on the invoice: ${notFilled.map(c => escapeHtmlLite(catLabel[c] || c)).join(', ')}. Type ${notFilled.length === 1 ? 'it' : 'them'} in, or check the list of lines below.</p>`;
+        }
         // v1.9.7 SAFETY NET — invoice lines that were NOT matched to a build
         // part, so a genuinely-missed part can never be silently dropped.
         try {
@@ -9638,6 +9897,9 @@ async function keepInterruptedRun(run, t) {
   if (p.ram && p.ram.allocatedMB != null) {
     d.ramStress = p.ram.passed ? 'passed' : 'failed';
     d.ramDetail = `${p.ram.allocatedMB} MB stressed for ${p.ram.seconds || 0}s — ${p.ram.faults || 0} fault(s)`;
+    // 1.23 — the report reads ramTest first: an older run's must not stand.
+    d.ramTest = { passed: !!p.ram.passed, allocatedMB: p.ram.allocatedMB, targetMB: p.ram.targetMB || null,
+      passes: p.ram.iterations != null ? p.ram.iterations : (p.ram.passes != null ? p.ram.passes : null), faults: p.ram.faults || 0, seconds: p.ram.seconds || 0 };
     kept.push('RAM ' + d.ramStress);
   }
   if (p.prime95 && p.prime95.overallResult && p.prime95.overallResult !== 'not-run') { d.prime95 = p.prime95; kept.push('Prime95 ' + p.prime95.overallResult); }
@@ -9648,7 +9910,7 @@ async function keepInterruptedRun(run, t) {
   const secs = Math.max(0, Math.round((Date.parse(run.finishedAt || run.startedAt) - Date.parse(run.startedAt)) / 1000));
   t.updatedAt = new Date().toISOString();
   // recordStressRun saves and syncs the build.
-  recordStressRun(t.id, { stressMode: run.mode, runStartedAt: run.startedAt, runFinishedAt: run.finishedAt, runDurationSec: secs, interrupted: true });
+  recordStressRun(t.id, { stressMode: run.mode, runStartedAt: run.startedAt, runFinishedAt: run.finishedAt, runDurationSec: secs, interrupted: true, keptNothing: !kept.length });
   if (onClientBenchFor(t.id)) {
     try { handleClientTicketSelect(); } catch (e) {}
   }
@@ -9715,15 +9977,20 @@ async function sendCrashReports() {
   try { list = await ipcRenderer.invoke('crash:pending'); } catch (e) { return; }
   if (!Array.isArray(list) || !list.length) return;
   const sent = [];
+  let waiting = 0;
   for (const r of list.slice(-10)) {
-    // A record still waiting for Windows' events goes next time.
-    if (!r.windowsEvents && Date.now() - Date.parse(r.at) < 120000) continue;
+    // A record still waiting for Windows' events goes a minute later.
+    // 1.23 — counted from when the record was written, not r.at (for a crash
+    // found at the next start that is the old run's last heartbeat).
+    if (!r.windowsEvents && Date.now() - Date.parse(r.recordedAt || r.at) < 120000) { waiting++; continue; }
     try { await D.reportCrash(r); sent.push(r.id); } catch (e) {
       if (/PGRST202|does not exist|NEO_DENIED/.test(String(e && e.message))) break;   // server without v2.20, or signed out
     }
   }
   if (sent.length) { try { ipcRenderer.send('crash:sent', sent); } catch (e) {} }
+  if (waiting && crashSendTries < 4) { crashSendTries++; setTimeout(sendCrashReports, 60000); }
 }
+let crashSendTries = 0;
 
 // Render a ticket's SAVED diagnostics (passport / Prime95) into the modal
 // panels when the ticket is opened — same shared renderers used everywhere.
@@ -10603,7 +10870,9 @@ function renderStressProgress(ticket) {
 function recordStressRun(ticketId, runInfo) {
   const t = appState.tickets.find(x => x.id === ticketId);
   if (!t) return;
-  t.stressRuns = (t.stressRuns || 0) + 1;
+  // 1.23 — a run cut off before any part finished is kept in the log, but it
+  // does not count as a stress run (it would allow the sign-off with no data).
+  if (!(runInfo && runInfo.keptNothing)) t.stressRuns = (t.stressRuns || 0) + 1;
   // v1.9.8 — accumulate the ACTUAL time under load and keep a per-run log, so the
   // progress bar reflects real work and the report can state how long the machine
   // was tortured. runInfo is the diagnostics result straight from main.js.
@@ -10616,7 +10885,8 @@ function recordStressRun(ticketId, runInfo) {
     finishedAt: (runInfo && runInfo.runFinishedAt) || new Date().toISOString(),
     durationSec: secs,
     prime95Sec: (runInfo && runInfo.prime95RequestedSec) || 0,
-    ...(runInfo && runInfo.interrupted ? { interrupted: true } : {})
+    ...(runInfo && runInfo.interrupted ? { interrupted: true } : {}),
+    ...(runInfo && runInfo.keptNothing ? { keptNothing: true } : {})
   });
   if (t.stressLog.length > 50) t.stressLog.splice(0, t.stressLog.length - 50);
   t.updatedAt = new Date().toISOString();
@@ -11145,8 +11415,31 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   ['form-spec-ram-sticks', 'form-spec-ram-gb'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener('input', () => { el.dataset.auto = ''; });
+    if (el) el.addEventListener('input', () => {
+      el.dataset.auto = '';
+      const s = document.getElementById('form-spec-ram-sticks');
+      if (s) s.dataset.src = 'hand';
+      renderRamPick();
+    });
   });
+  // 1.23 — a tap on 1–4 sticks or a size fills its box, as typing would.
+  const ramPick = document.getElementById('ram-pick');
+  if (ramPick) ramPick.addEventListener('click', (e) => {
+    const b = e.target.closest('.rp-opts button');
+    if (!b) return;
+    const which = b.closest('.rp-opts').getAttribute('data-rp');
+    const el = document.getElementById(which === 'sticks' ? 'form-spec-ram-sticks' : 'form-spec-ram-gb');
+    if (!el || el.disabled) return;
+    el.value = b.dataset.v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));   // marks the form changed, like typing
+  });
+  if (ramName) ramName.addEventListener('input', () => renderRamPick());
+  // 1.23 — the SSD line under Storage, and the online lookup when typed.
+  const ssdName = document.getElementById('form-spec-storage');
+  if (ssdName) {
+    ssdName.addEventListener('change', () => lookupSsdOnline(false));
+    ssdName.addEventListener('input', () => renderSsdLine());
+  }
 });
 
 // ═══════════════════════════════════════════════════════════

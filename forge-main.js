@@ -70,6 +70,7 @@ function register(ipcMain, deps) {
   const kids = new Set();          // processes of the run now going (for Stop)
   let stopRequested = false;
   let stopWorker = null;
+  let stopCinebench = null;        // 1.23: Stop reaches Cinebench too
 
   function track(p) { if (p) { kids.add(p); p.on('exit', () => kids.delete(p)); } return p; }
   function killTree(p) {
@@ -128,9 +129,12 @@ function register(ipcMain, deps) {
       exe, singleCore: !!t.single,
       logPath: path.join(app.getPath('logs'), 'cinebench-forge.log'),
       ceilingSec: 1800, startupSec: 240, retries: 1, graceSec: 15,
-      onLog: (m) => out.send('forge:log', m), logger: log
+      onLog: (m) => out.send('forge:log', m), logger: log,
+      onHandle: (h) => { stopCinebench = h && h.stop; if (stopRequested && stopCinebench) stopCinebench(); }
     });
-    if (stopRequested) return { verdict: 'stopped', summary: 'Stopped before Cinebench gave a score.' };
+    stopCinebench = null;
+    // 1.23 — a score Cinebench had already printed is kept even after Stop.
+    if (stopRequested && cb.score == null) return { verdict: 'stopped', summary: 'Stopped before Cinebench gave a score.' };
     if (cb.score == null) return { verdict: 'fail', summary: 'Cinebench gave no score: ' + (cb.reason || 'see the log'), detail: { reason: cb.reason } };
     return { verdict: 'measured', score: cb.score, unit: 'pts', summary: `${cb.score} pts (${t.single ? 'one core' : 'all cores'})`, detail: { mode: t.single ? 'single' : 'multi', secs: cb.secs } };
   }
@@ -384,6 +388,7 @@ function register(ipcMain, deps) {
   ipcMain.handle('sys:forge-stop', async () => {
     stopRequested = true;
     if (stopWorker) stopWorker();
+    if (stopCinebench) stopCinebench();
     kids.forEach(killTree);
     return { ok: true };
   });

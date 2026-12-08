@@ -148,7 +148,15 @@
   function paint() {
     if (!host) return;
     Array.prototype.forEach.call(host.querySelectorAll('.av-tab'), function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === tab)); });
+    // 1.23 — the filter boxes are drawn again: keep the one being typed in
+    // focused, with its caret where it was.
+    var fa = document.activeElement, fk = fa && host.contains(fa) && fa.getAttribute && fa.getAttribute('data-f'), sel = null;
+    if (fk) { try { sel = [fa.selectionStart, fa.selectionEnd]; } catch (e) { sel = null; } }
     host.querySelector('.av-filters').innerHTML = filtersHtml();
+    if (fk) {
+      var again = host.querySelector('[data-f="' + fk + '"]');
+      if (again) { try { again.focus({ preventScroll: true }); if (sel && sel[0] != null && again.setSelectionRange) again.setSelectionRange(sel[0], sel[1]); } catch (e) { /* focus is a nicety */ } }
+    }
     host.querySelector('.av-body').innerHTML = tab === 'activity' ? activityHtml() : tab === 'pcs' ? pcsHtml() : crashesHtml();
     var foot = host.querySelector('.av-foot');
     var shown = tab === 'activity' && Array.isArray(rows) ? rows.length + ' event' + (rows.length === 1 ? '' : 's') + ' shown. ' : '';
@@ -176,10 +184,13 @@
     return f;
   }
 
+  var loadAgain = null;
   async function load(what) {
     var d = D();
     if (!d) return;
-    if (busy) return;
+    // 1.23 — a filter picked while the list is loading is loaded right after
+    // (it used to be dropped, leaving the list unfiltered under the filter).
+    if (busy) { loadAgain = loadAgain === 'all' || what === 'all' ? 'all' : (what || loadAgain || 'activity'); return; }
     busy = true;
     try {
       // Send this PC's own waiting events first, so they show too.
@@ -197,6 +208,7 @@
       }
     } finally { busy = false; }
     paint();
+    if (loadAgain && host) { var w = loadAgain; loadAgain = null; load(w); }
   }
 
   var typing = null;

@@ -245,8 +245,17 @@
       events.unshift({ at: rec.completed_at, title: STEP_WORDS.completed.title, note: STEP_WORDS.completed.note });
     }
     events.sort(function (a, b) { return ms(b.at) - ms(a.at); });
-
+    // "How long at this step" counts from the last step, not from a note.
     var sinceAt = events.length ? events[0].at : rec.created_at;
+
+    // 1.23 (server v2.21) — notes the shop marked for the customer, in the
+    // timeline among the steps. The words are the shop's own; esc() on display.
+    (Array.isArray(rec.notes) ? rec.notes : []).forEach(function (n) {
+      if (!n || typeof n.body !== 'string' || !n.body.trim() || isNaN(ms(n.at))) return;
+      events.push({ at: n.at, title: 'Update from Neo Tokyo', note: n.body.trim() });
+    });
+    events.sort(function (a, b) { return ms(b.at) - ms(a.at); });
+
     var sentence = BUILD_SENTENCES[status];
     if (status === 'awaiting' && rec.parts_waiting === false) sentence = 'Your parts are in. Assembly starts soon';
 

@@ -18,7 +18,12 @@
 (function (global) {
   'use strict';
 
-  function $(id) { return document.getElementById(id); }
+  // 1.23: verdict() runs populate() without a page: every element lookup
+  // returns this sink, which takes the writes and keeps nothing.
+  var DRY = false;
+  function noop() {}
+  var SINK = { textContent: '', innerHTML: '', className: '', style: {}, classList: { add: noop, remove: noop, toggle: noop, contains: function () { return false; } } };
+  function $(id) { return DRY ? SINK : document.getElementById(id); }
 
   function setText(id, value) {
     var el = $(id);
@@ -26,6 +31,7 @@
   }
 
   function setAllByClass(cls, value) {
+    if (DRY) return;
     var els = document.getElementsByClassName(cls);
     for (var i = 0; i < els.length; i++) els[i].textContent = value;
   }
@@ -240,7 +246,8 @@
     var cards = inventoryGpus(ticket).filter(function (n) { return !isIntegratedName(n) && !/basic display|microsoft/i.test(n); });
     if (cards[0]) return cards[0];
     var g = String(specs.gpu || '').trim();
-    if (g && !/^(none|no|n\/?a|-+|integrated|igpu|onboard)/i.test(g)) return g;
+    // 1.23: "Radeon 760M" on an 8600G build is the CPU's own graphics, not a card.
+    if (g && !/^(none|no|n\/?a|-+|integrated|igpu|onboard)/i.test(g) && !isIntegratedName(g)) return g;
     return null;
   }
 
@@ -549,8 +556,16 @@
       ? (settings.minCinebenchSingle || 1500)
       : (settings.minCinebench || 10000);
     var fmThresh = settings.minFurmark || 5000;
-    var readThresh = settings.minSsdRead || 3000;
-    var writeThresh = settings.minSsdWrite || 2500;
+    // 1.23 — the SSD is held to ITS OWN speeds (shared/ssd-spec.js): its rating
+    // when known, else its generation (SATA / Gen 3 / 4 / 5), else Settings.
+    // Before this a healthy Gen 3 or SATA drive failed the one flat minimum.
+    // (Settings saves the read minimum as minSsdSpeed; the report used to read
+    // minSsdRead, so it always used 3,000.)
+    var SsdSpec = (typeof window !== 'undefined' && window.NeoSsdSpec) ? window.NeoSsdSpec
+      : (typeof require === 'function' ? (function () { try { return require('./shared/ssd-spec.js'); } catch (e) { return null; } })() : null);
+    var ssdMin = SsdSpec ? SsdSpec.minimums({ name: specs.storage, online: specs.__ssdSpec || null, health: d.ssdHealth || null, settings: settings }) : null;
+    var readThresh = ssdMin ? ssdMin.read : (settings.minSsdRead || settings.minSsdSpeed || 3000);
+    var writeThresh = ssdMin ? ssdMin.write : (settings.minSsdWrite || 2500);
 
     // ── The run, in one line ──
     var runs = Array.isArray(ticket.stressLog) ? ticket.stressLog : [];
@@ -618,11 +633,15 @@
       if (d.cpuClockMax != null) thermal.push(trow('CPU clock', 'fastest core', mhz(d.cpuClockMin), mhz(d.cpuClockAvg), mhz(d.cpuClockMax), '—', '<span class="ptm-sub">info</span>'));
       add('retest', 'GPU temperature and clock', 'This run read ' + gcheck.chip + ', the graphics built into the CPU, instead of the ' + gcheck.card +
         (d.gpuClockMax != null ? ' (a flat ' + d.gpuClockMax + ' MHz the whole run)' : '') + '.',
-        'Update Neo Service to 1.22 or later (it reads the graphics card), then run the stress test or Neo Forge → GPU FurMark again.');
+        gcheck.why === 'sensor'
+          ? 'The sensor reader did not see the graphics card: check its driver is installed and the monitor is plugged into the card, then run the stress test or Neo Forge → GPU FurMark again.'
+          : 'Update Neo Service to 1.22 or later (it reads the graphics card), then run the stress test or Neo Forge → GPU FurMark again.');
     }
-    // RAM: its own test, or (runs before 1.22) its line in the run's log
-    var rt = d.ramTest || null;
-    if (!rt && Array.isArray(d.consoleLog)) {
+    // RAM: its own test, or (runs before 1.22) its line in the run's log.
+    // 1.23: an owner's correction (Owner tools → RAM result) wins over both.
+    var ramOver = ((ticket && ticket.__overridden) || []).some(function (k) { return k === 'ramStress' || k === 'ramDetail'; });
+    var rt = ramOver ? null : (d.ramTest || null);
+    if (!rt && !ramOver && Array.isArray(d.consoleLog)) {
       var lineOf = function (l) { return typeof l === 'string' ? l : (l && l.line) || ''; };
       var target = null, doneL = null;
       d.consoleLog.forEach(function (l) {
@@ -645,7 +664,7 @@
       thermal.push(trowWide('RAM test', 'write and verify', esc(ramTxt), 'Must pass', badge(!!rt.passed)));
       if (!rt.passed) add('fail', 'RAM test', (rt.faults || 0) + ' memory error(s) while writing and checking ' + n0(rt.allocatedMB) + ' MB.',
         'Reseat the RAM, turn EXPO/XMP off and test again; if errors repeat, test each stick alone and replace the faulty one.');
-    } else if (d.ramStress !== undefined && !(p95Ran && /^Prime95/.test(String(d.ramDetail || '')))) {
+    } else if (d.ramStress !== undefined && (ramOver || !(p95Ran && /^Prime95/.test(String(d.ramDetail || ''))))) {
       thermal.push(trowWide('RAM test', 'write and verify', esc(d.ramDetail || String(d.ramStress)), 'Must pass', badge(ramPass)));
       if (!ramPass) add('fail', 'RAM test', String(d.ramDetail || 'The RAM test failed.'), 'Reseat the RAM and run the stress test again; test each stick alone if it repeats.');
     }
@@ -737,7 +756,10 @@
     if ($('print-bench-body')) $('print-bench-body').innerHTML = benches.join('');
     if (cbPass === false) add('fail', 'Cinebench R23', n0(cb) + ' pts, below the ' + n0(cbThresh) + ' pts minimum.', 'Check CPU temperature and power limits in the BIOS, close background programs, then run Neo Forge → CPU Cinebench again.');
     if (fmPass === false) add('fail', 'FurMark', n0(fm) + ' pts, below the ' + n0(fmThresh) + ' pts minimum.', 'Check the monitor is plugged into the graphics card (not the motherboard), the GPU driver is installed and the card has both power cables; then run Neo Forge → GPU FurMark.');
-    if (readPass === false || writePass === false) add('fail', 'SSD speed', 'Read ' + n0(ssdR) + ' MB/s, write ' + n0(ssdW) + ' MB/s; the minimum is ' + n0(readThresh) + ' / ' + n0(writeThresh) + ' MB/s.',
+    if (ssdMin && ssdMin.note && (ssdR !== null || ssdW !== null)) add('check', 'SSD slot', ssdMin.note, 'Move the drive to the M.2 slot wired to the CPU (usually the top one), then run Neo Forge → SSD speed.');
+    if (readPass === false || writePass === false) add('fail', 'SSD speed', 'Read ' + n0(ssdR) + ' MB/s, write ' + n0(ssdW) + ' MB/s; the minimum ' +
+        (ssdMin && ssdMin.gen != null ? 'for this ' + ssdMin.label + ' drive ' : '') + 'is ' + n0(readThresh) + ' / ' + n0(writeThresh) + ' MB/s' +
+        (ssdMin && ssdMin.rated ? ' (' + Math.round(SsdSpec.READ_SHARE * 100) + '% / ' + Math.round(SsdSpec.WRITE_SHARE * 100) + '% of its rated ' + n0(ssdMin.rated.read) + ' / ' + n0(ssdMin.rated.write) + ')' : '') + '.',
       'Put the drive in the M.2 slot wired to the CPU with its heatsink, update its firmware, then run Neo Forge → SSD speed.');
     if (cb === null && ticket.type === 'build') add('retest', 'Cinebench R23', 'No score was recorded.', 'Run Neo Forge → CPU Cinebench (about 10 minutes).');
     if (fm === null && ticket.type === 'build' && discreteGpu(ticket)) add('retest', 'FurMark', 'No score was recorded.', 'Run Neo Forge → GPU FurMark.');
@@ -1106,7 +1128,7 @@
 
     // ── Where the customer follows this PC online (1.14.1) ──
     var trackBox = $('print-track');
-    if (trackBox) {
+    if (trackBox && !DRY) {
       var Cat = (typeof window !== 'undefined') ? window.NeoQcCatalog : null;
       var live = !!(Cat && typeof Cat.customerSiteLive === 'function' && Cat.customerSiteLive());
       var link = live ? Cat.trackLink(shortId) : '';
@@ -1115,11 +1137,32 @@
       setText('print-track-link', link.replace(/^https:\/\//, ''));
       trackBox.classList.toggle('hidden', !live);
     }
-    return { items: items, stamp: stamp[0], gpuCheck: gcheck, igpu: ig, ramSpeed: rs };
+    var ramOk = rt && rt.allocatedMB != null ? !!rt.passed : rt && rt.error ? false : d.ramStress !== undefined ? ramPass : null;
+    return { items: items, stamp: stamp[0], gpuCheck: gcheck, igpu: ig, ramSpeed: rs, overall: overallPass,
+      // 1.23: the same figures and limits for the build summary's tiles.
+      tests: {
+        cpuTemp: { max: cpuMax, avg: cpuAvg, min: cpuMin, limit: cpuThresh, pass: cpuPass },
+        gpuTemp: { max: gpuMax, avg: gpuAvg, min: gpuMin, limit: gpuThresh, pass: gpuPass, wrong: !gcheck.ok },
+        cinebench: { value: cb, min: cbThresh, mode: cbMode, pass: cbPass },
+        furmark: { value: fm, min: fmThresh, pass: fmPass },
+        ssd: { read: ssdR, write: ssdW, minRead: readThresh, minWrite: writeThresh,
+          pass: readPass === false || writePass === false ? false : (readPass === null && writePass === null ? null : true), grade: grade || null,
+          kind: ssdMin ? ssdMin.label : null, basis: ssdMin ? ssdMin.basis : 'settings', rated: ssdMin ? ssdMin.rated : null },
+        ram: { pass: ramOk, test: rt || null },
+        prime95: { pass: p95Ran ? p95Pass : null }
+      } };
+  }
+
+  // The report's verdict and items for a ticket, without touching the page
+  // (the build summary shows the same result the printed report would).
+  function verdict(ticket, settings) {
+    DRY = true;
+    try { return populate(ticket, settings); }
+    finally { DRY = false; }
   }
 
   var api = {
-    populate: populate, buildSparkline: buildSparkline, reportSerials: reportSerials,
+    populate: populate, verdict: verdict, buildSparkline: buildSparkline, reportSerials: reportSerials,
     igpuInfo: igpuInfo, cpuHasIgpu: cpuHasIgpu, gpuReadingCheck: gpuReadingCheck, ramSpeedCheck: ramSpeedCheck,
     fmtBuildTime: fmtBuildTime, portWords: portWords, isIntegratedName: isIntegratedName, lineChart: lineChart
   };

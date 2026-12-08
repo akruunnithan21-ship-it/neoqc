@@ -153,6 +153,69 @@ test('the run chart is an SVG with the limit line', function () {
   assert.ok(/^<svg/.test(svg) && /CPU limit 90/.test(svg) && /<path d="M/.test(svg));
 });
 
+// ── 1.23: the report's verdict without a page (the build summary shows it) ──
+function benchTicket(over) {
+  var t = {
+    id: 't_verdict1', type: 'build', status: 'completed', technician: 'Tech',
+    specs: { cpu: 'Intel Core i5-14400F', gpu: 'NVIDIA GeForce RTX 4060', windowsActivationState: 'Activated' },
+    buildChecks: { cpuRamSsd: true, moboCase: true, cooler: true, cables: true, posted: true },
+    qcChecks: { physCabinet: true, physMobo: true, physRam: true, physScrews: true, softWindows: true, softDrivers: true, softBios: true, portUsb: true, portVideo: true, portAudio: true, portWifi: true },
+    diagnostics: { cpuTempMax: 78, cpuTempAvg: 70, gpuTempMax: 70, gpuTempAvg: 66, cinebench: 17000, furmark: 9000, ssdRead: 5000, ssdWrite: 4500, ramStress: 'passed',
+      casePorts: [{ label: 'Front USB-A #1', status: 'pass' }, { label: 'Front USB-C', status: 'pass' }] }
+  };
+  Object.keys(over || {}).forEach(function (k) { t.diagnostics[k] = over[k]; });
+  return t;
+}
+var POLICY = { cpuMaxTemp: 90, gpuMaxTemp: 85, minCinebench: 10000, minFurmark: 5000, minSsdRead: 3000, minSsdWrite: 2500 };
+
+test('verdict: a clean run is approved, with the figures and limits', function () {
+  var v = R.verdict(benchTicket(), POLICY);   // Node has no document: nothing on a page is touched
+  assert.strictEqual(v.stamp, 'QC APPROVED');
+  assert.deepStrictEqual(v.items, []);
+  assert.strictEqual(v.tests.cpuTemp.max, 78);
+  assert.strictEqual(v.tests.cpuTemp.limit, 90);
+  assert.strictEqual(v.tests.cinebench.min, 10000);
+  assert.strictEqual(v.tests.ssd.pass, true);
+});
+
+test('verdict: a failed port fails QC; a hot GPU fails too', function () {
+  var v = R.verdict(benchTicket({ casePorts: [{ label: 'Front USB-C', status: 'fail', detail: 'No device seen.' }] }), POLICY);
+  assert.strictEqual(v.stamp, 'QC FAILED');
+  assert.ok(v.items.some(function (i) { return i.level === 'fail' && i.test === 'Front USB-C'; }));
+  var hot = R.verdict(benchTicket({ gpuTempMax: 91 }), POLICY);
+  assert.strictEqual(hot.stamp, 'QC FAILED');
+  assert.strictEqual(hot.tests.gpuTemp.pass, false);
+});
+
+test('verdict: a score never recorded asks for a re-test', function () {
+  var t = benchTicket();
+  delete t.diagnostics.furmark;
+  var v = R.verdict(t, POLICY);
+  assert.strictEqual(v.stamp, 'RE-TEST NEEDED');
+  assert.ok(v.items.some(function (i) { return i.level === 'retest' && i.test === 'FurMark' && /^No .*recorded/.test(i.found); }));
+});
+
+test('verdict: the owner\'s RAM correction wins over the RAM test record (1.23)', function () {
+  var t = benchTicket({ ramTest: { passed: false, allocatedMB: 16000, faults: 3, passes: 4, seconds: 300 } });
+  assert.strictEqual(R.verdict(t, POLICY).stamp, 'QC FAILED');
+  t.diagnostics.ramStress = 'passed';
+  t.diagnostics.ramDetail = 'Re-tested by hand: 0 errors';
+  t.__overridden = ['ramStress', 'ramDetail'];
+  var v = R.verdict(t, POLICY);
+  assert.strictEqual(v.stamp, 'QC APPROVED');
+  assert.strictEqual(v.tests.ram.pass, true);
+});
+
+test('a GPU field naming the CPU\'s own graphics is not a card (1.23)', function () {
+  var t = benchTicket({ gpuSensor: { name: 'AMD Radeon 760M', integrated: true } });
+  t.specs.cpu = 'AMD Ryzen 5 8600G';
+  t.specs.gpu = 'Radeon 760M';
+  delete t.diagnostics.furmark;
+  var g = R.gpuReadingCheck(t);
+  assert.strictEqual(g.ok, true, 'no card, so the iGPU reading is the right one');
+  assert.ok(!R.verdict(t, POLICY).items.some(function (i) { return i.test === 'FurMark'; }), 'no FurMark re-test without a card');
+});
+
 // ── the activity queue (main process) ──
 test('activity queue: written at once, survives a restart, sent ones removed', function () {
   var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-act-'));

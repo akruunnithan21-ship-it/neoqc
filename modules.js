@@ -72,6 +72,9 @@
     { id: 'bench',    label: 'Bench',    icon: '⚗', action: 'bench',
       // 1.12.4 — any Builds role (the desk included: QC tests every build), or tier 2+.
       needs: { anyOf: [{ module: 'qc', role: 'desk' }, { tier: 2 }] }, group: 'end' },
+    // 1.23 — every admin tool in one panel (superadmin.js), on the left
+    // supertab. Tier 5 only (the developer); the panel asks for the password.
+    { id: 'superadmin', label: 'Super admin', icon: '★', action: 'superadmin', needs: { tier: 5 }, group: 'end' },
     { id: 'settings', label: 'Settings', icon: '⚙', action: 'settings', needs: { any: true }, group: 'end' }
   ];
   REGISTRY.forEach(function (e) {

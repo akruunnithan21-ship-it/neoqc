@@ -298,7 +298,18 @@
       : c.open && c.late ? '<p class="cd-why tone-amber">Late, and they know</p>'
       : c.open ? '<p class="cd-why tone-green">Up to date' + (c.nextUpdate != null && c.nextUpdate > now ? '. Next update agreed for ' + esc(K.fmtDate(c.nextUpdate, now)) : '') + '</p>' : '';
     var needDate = c.noPromise && c.kind === 'service' && canDate();
-    var say = '<div class="cd-say' + (c.open ? '' : ' closed') + '">' + why +
+    // 1.23 — a finished build whose QC report did not pass: check before
+    // telling the customer it passed every check.
+    var qcHold = '';
+    if (c.kind === 'build' && c.finished && window.NeoBuildSummary && typeof window.NeoBuildSummary.qcResult === 'function') {
+      var qr = null;
+      try { qr = window.NeoBuildSummary.qcResult(c.id); } catch (e) { qr = null; }
+      if (qr && (qr.tone === 'bad' || qr.tone === 'warn')) {
+        qcHold = '<p class="cd-why tone-red">Check with QC first: the QC report says ' + (qr.tone === 'bad' ? 'QC failed' : 'a re-test is needed') +
+          (qr.sub ? '<span>' + esc(qr.sub) + '. Open the build to see what.</span>' : '') + '</p>';
+      }
+    }
+    var say = '<div class="cd-say' + (c.open ? '' : ' closed') + '">' + qcHold + why +
       '<div class="cd-say-row"><p class="cd-say-t">' + esc(c.say) + '</p>' +
         '<button type="button" class="cd-iconbtn" data-cd="copy" data-k="' + esc(k) + '" title="Copy this sentence" aria-label="Copy this sentence">' + svg('copy') + '</button></div>' +
       (when ? '<p class="cd-say-w' + (c.late ? ' late' : '') + '">' + esc(when) + '</p>' : '') +

@@ -257,6 +257,7 @@
     rma: '<path d="M20.5 7.8 12 3.2 3.5 7.8v8.4l8.5 4.6 8.5-4.6z"/><path d="M3.5 7.8 12 12.4l8.5-4.6"/><path d="M12 12.4v8.4"/><path d="m7.8 5.5 8.5 4.6"/>',
     neohr: '<circle cx="9" cy="8" r="3.4"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M15.6 4.8a3.4 3.4 0 0 1 0 6.4"/><path d="M17.8 14.3A6.2 6.2 0 0 1 21.2 20"/>',
     bench: '<path d="M4.6 17.5a8.5 8.5 0 1 1 14.8 0"/><path d="m12 13.5 3.8-3.8"/><circle cx="12" cy="13.5" r="1.4"/>',
+    superadmin: '<path d="M12 2.8 4.5 5.8v5.7c0 4.6 3.2 8.2 7.5 9.7 4.3-1.5 7.5-5.1 7.5-9.7V5.8Z"/><path d="m12 8.2 1.2 2.4 2.6.4-1.9 1.8.5 2.6L12 14.2l-2.3 1.2.5-2.6-1.9-1.8 2.6-.4Z"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.6"/>'
   };
   function railIcon(e) {
@@ -266,6 +267,7 @@
 
   function railTitle(e) {
     if (e.id === 'bench') return 'Open the Testing Client';
+    if (e.id === 'superadmin') return 'Super admin: every admin tool in one place';
     return e.label || e.id;
   }
 
@@ -383,6 +385,11 @@
     var action = entry ? entry.action : ((section === 'settings' || section === 'bench') ? section : null);
     if (action === 'settings') {
       if (typeof openSettingsModal === 'function') openSettingsModal();
+      return;
+    }
+    // 1.23 — the Super admin panel (superadmin.js): opens over the screen.
+    if (action === 'superadmin') {
+      if (window.NeoSuperAdmin && typeof window.NeoSuperAdmin.open === 'function') window.NeoSuperAdmin.open();
       return;
     }
     if (action === 'bench') {

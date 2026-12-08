@@ -31,11 +31,24 @@
   }
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function ms(v) { if (!v) return null; var t = Date.parse(v); return isNaN(t) ? null : t; }
+  // 1.23 — a date with no time ("2031-01-10", a warranty end or a promise) is
+  // good for that whole day here; Date.parse reads it as 5:30 am IST.
+  function dayEndMs(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 59, 999).getTime() : ms(v);
+  }
   function fmtDate(v) {
     var t = ms(v);
     if (t == null) return '';
     var d = new Date(t);
     return d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear();
+  }
+  // "19 Dec" this year, "19 Dec 2027" otherwise.
+  function fmtShort(v) {
+    var t = ms(v);
+    if (t == null) return '';
+    var d = new Date(t);
+    return d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear());
   }
   function fmtTime(d) {
     var h = d.getHours(), m = d.getMinutes();
@@ -111,6 +124,7 @@
   function close() {
     if (!root) return;
     dropTray();
+    viewFor = '';
     root.classList.remove('open');
     document.body.classList.remove('tk-lock');
     cur = null;
@@ -141,6 +155,7 @@
   function openJob(id) {
     ensureRoot();
     dropTray();
+    resetView('job', id);
     cur = { kind: 'job', id: id };
     paint(true);
     root.classList.add('open');
@@ -151,12 +166,21 @@
   function openUnit(id) {
     ensureRoot();
     dropTray();
+    resetView('unit', id);
     cur = { kind: 'unit', id: id };
     paint(true);
     root.classList.add('open');
     document.body.classList.add('tk-lock');
     var sheet = root.querySelector('.tk-sheet');
     if (sheet) sheet.scrollTop = 0;
+  }
+
+  // A different ticket opens with the history short and the photo drop shut.
+  var viewFor = '';
+  function resetView(kind, id) {
+    if (viewFor === kind + ':' + id) return;
+    viewFor = kind + ':' + id;
+    trayOpen = false; histAll = false; lastHist = null;
   }
 
   // Repaint keeps a note being typed (realtime updates arrive while writing).
@@ -200,18 +224,52 @@
   }
   // 1.19: what the customer was told and is asking (care-bits.js).
   function customerBox(kind, id) { return window.NeoCareBits ? section('Customer', window.NeoCareBits.box(kind, id), 'tk-card') : ''; }
-  var BALL_CLS = { customer: 'customer', shop: 'shop', third_party: 'third', nobody: 'nobody' };
-  function nowRow(ball, sentence, days, risk, extra) {
-    return '<div class="tk-now">' +
-      '<span class="tk-now-k">Now</span>' +
-      '<span class="sv-ball sv-ball-' + esc(BALL_CLS[ball] || 'shop') + '">' + esc(sentence) + '</span>' +
-      (days != null ? '<span class="tk-now-days' + (risk === 2 ? ' late' : risk === 1 ? ' soon' : '') + '">' +
-        esc(fmtDays(days)) + ' at this step' + (risk === 2 ? ' · late' : risk === 1 ? ' · due soon' : '') + '</span>' : '') +
-      (extra || '') +
+
+  // 1.23 (owner, 7 Dec 2026: "nicer, with detailed and less cluttered status
+  // and details"): the status band says where the ticket stands in one place
+  // — whose turn it is, the steps, and five facts at a glance — so the right
+  // rail no longer repeats them. Same layout as the build summary.
+  var BALL_TONE = { customer: 'wait', shop: 'shop', third_party: 'third', nobody: 'muted' };
+  var NOW_MARK = { ok: '✓', wait: '…', shop: '›', third: '⇄', muted: '–', bad: '!' };
+  function nowBlock(ball, sentence, days, risk, closed) {
+    var tone = closed ? 'ok' : (BALL_TONE[ball] || 'shop');
+    var sub = days != null && !closed
+      ? fmtDays(days) + ' at this step' + (risk === 2 ? ' · late' : risk === 1 ? ' · due soon' : '') : '';
+    return '<div class="tk-now is-' + tone + '">' +
+      '<span class="tk-now-m" aria-hidden="true">' + (NOW_MARK[tone] || '›') + '</span>' +
+      '<span class="tk-now-txt"><span class="tk-now-k">Now</span><span class="tk-now-t">' + esc(sentence) + '</span>' +
+        (sub ? '<span class="tk-now-s' + (risk === 2 ? ' late' : risk === 1 ? ' soon' : '') + '">' + esc(sub) + '</span>' : '') + '</span>' +
     '</div>';
   }
-  function section(title, body, cls) {
-    return body ? '<section class="tk-sec' + (cls ? ' ' + cls : '') + '"><h3 class="tk-h">' + esc(title) + '</h3>' + body + '</section>' : '';
+  var ICON = {
+    person: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-3.8 3.8-6 7.5-6s6.7 2.2 7.5 6"/>',
+    inbox: '<path d="M3.5 13.5 6 5.5h12l2.5 8v5h-17Z"/><path d="M3.5 13.5h5l1 2h5l1-2h5"/>',
+    timer: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5M9.5 2.5h5"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    rupee: '<path d="M7 4.5h10M7 8.5h10M7 4.5h3.5a4 4 0 0 1 0 8H7l7.5 7"/>',
+    shield: '<path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6Z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/>',
+    building: '<path d="M4.5 20.5v-14l7.5-3.5 7.5 3.5v14"/><path d="M3 20.5h18M9 9.5h1M14 9.5h1M9 13h1M14 13h1M10.5 20.5v-3.5h3v3.5"/>'
+  };
+  function cell(icon, k, v, sub, tone) {
+    return '<div class="tk-cell' + (tone ? ' is-' + tone : '') + '">' +
+      '<span class="tk-cell-ic"><svg viewBox="0 0 24 24" aria-hidden="true">' + (ICON[icon] || '') + '</svg></span>' +
+      '<span class="tk-cell-t"><span class="tk-cell-k">' + esc(k) + '</span>' +
+        '<span class="tk-cell-v">' + esc(v) + '</span>' +
+        (sub ? '<span class="tk-cell-s">' + esc(sub) + '</span>' : '') + '</span></div>';
+  }
+  function stepCell(days, risk, closed, label) {
+    if (closed) return cell('timer', 'At this step', 'Closed', '', 'muted');
+    if (days == null) return cell('timer', 'At this step', '—', label || '', 'muted');
+    return cell('timer', 'At this step', fmtDays(days), risk === 2 ? 'Late: over the time this step should take' : risk === 1 ? 'Due soon' : label || 'On track',
+      risk === 2 ? 'bad' : risk === 1 ? 'warn' : '');
+  }
+  function cameCell(at, by) {
+    var t = ms(at);
+    var ago = t != null ? fmtDays(Math.max(0, (Date.now() - t) / 86400000)) + ' ago' : '';
+    return cell('inbox', 'Came in', fmtDate(at) || '—', [by ? 'by ' + by : '', ago].filter(Boolean).join(' · '), '');
+  }
+  function section(title, body, cls, extra) {
+    return body ? '<section class="tk-sec' + (cls ? ' ' + cls : '') + '"><header class="tk-sec-h"><h3 class="tk-h">' + esc(title) + '</h3>' + (extra || '') + '</header>' + body + '</section>' : '';
   }
   function facts(rows) {
     var list = rows.filter(function (r) { return r && r[1] != null && String(r[1]).trim() !== ''; });
@@ -221,22 +279,31 @@
     }).join('') + '</dl>';
   }
   function flagsHtml(list) {
-    if (!list.length) return '<p class="tk-muted">Nothing to watch out for.</p>';
+    if (!list.length) return '<p class="tk-muted tk-calm"><span class="tk-calm-m" aria-hidden="true">✓</span>Nothing to watch out for.</p>';
     return '<ul class="tk-flags">' + list.map(function (f) {
       return '<li class="tk-flag tk-flag-' + esc(f[0]) + '"><span class="tk-flag-dot" aria-hidden="true"></span><span>' +
         '<strong>' + esc(f[1]) + '</strong>' + (f[2] ? '<span class="tk-flag-s">' + esc(f[2]) + '</span>' : '') + '</span></li>';
     }).join('') + '</ul>';
   }
+  // 1.23: the photo drop opens on request (or when it already holds photos).
+  var trayOpen = false, histAll = false;
+  var HIST_SHOWN = 8;
   function notesBox() {
+    var open = trayOpen || trayCount() > 0;
     return '<div class="tk-note-add">' +
       '<label class="tk-vh" for="tk-note">Add a note</label>' +
-      '<textarea id="tk-note" rows="3" placeholder="Add a note for the team…"></textarea>' +
+      '<textarea id="tk-note" rows="2" placeholder="Add a note for the team…"></textarea>' +
       '<div class="tk-note-row">' +
-        '<label class="sv-check"><input type="checkbox" id="tk-note-visible"> The customer can read it</label>' +
+        '<label class="sv-check tk-note-vis"><input type="checkbox" id="tk-note-visible"> The customer can see this note</label>' +
+        '<button type="button" class="tk-ghost" data-tk="photos" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="Add photos to the note" title="Add photos to the note">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13.5" rx="2.5"/><circle cx="12" cy="12.8" r="3.4"/><path d="M8.5 6 10 3.8h4L15.5 6"/></svg></button>' +
         '<button type="button" class="primary-pink-btn tk-small" data-tk="add-note">Add note</button>' +
       '</div>' +
-      '<div class="tk-note-tray"></div>' +
-      '<p class="tk-muted tk-note-hint">Photos go with the note: whoever can read the note sees them.</p>' +
+      '<p class="tk-muted tk-note-hint">Internal unless you tick the box: a ticked note shows on the customer’s tracking page.</p>' +
+      '<div class="tk-note-photobox' + (open ? ' open' : '') + '">' +
+        '<div class="tk-note-tray"></div>' +
+        '<p class="tk-muted tk-note-hint">Photos go with the note: whoever can read the note sees them.</p>' +
+      '</div>' +
       '<div id="tk-note-status" class="sv-status"></div>' +
     '</div>' +
     '<div id="tk-notes" class="tk-notes"><p class="tk-muted">Loading notes…</p></div>';
@@ -251,9 +318,10 @@
       '<div class="tk-head-acts">' +
         // 1.17 (brief §6): everything for this customer, on its own page.
         (phone && window.NeoCustomerHistory ? '<button type="button" class="secondary-btn tk-hist-btn" data-tk="history" data-phone="' + esc(phone) + '" data-name="' + esc(histName || '') + '">Customer history</button>' : '') +
-        '<button type="button" class="primary-pink-btn" data-tk="edit">Edit</button>' +
-        '<button type="button" class="secondary-btn" data-tk="copy-link">Copy tracking link</button>' +
-        '<button type="button" class="tk-x" data-tk="close" aria-label="Close" title="Close">&times;</button>' +
+        '<button type="button" class="secondary-btn tk-link-btn" data-tk="copy-link" title="Copy the customer’s tracking link">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>Tracking link</button>' +
+        '<button type="button" class="primary-pink-btn tk-edit" data-tk="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>Edit</button>' +
+        '<button type="button" class="tk-x" data-tk="close" aria-label="Close" title="Close (Esc)">&times;</button>' +
       '</div>' +
     '</header>';
   }
@@ -281,7 +349,8 @@
     var cat = job.category === 'other' && job.category_other ? job.category_other : m.categoryLabel(job.category);
     var pri = job.priority && job.priority !== 'normal' ? '<span class="tk-chip tk-pri-' + esc(job.priority) + '">' + esc(lbl(m.PRIORITIES && (function () {
       var o = {}; Object.keys(m.PRIORITIES).forEach(function (k) { o[k] = m.PRIORITIES[k].label; }); return o; })(), job.priority)) + ' priority</span>' : '';
-    var sub = [job.customer_phone ? esc(showPhone(job.customer_phone)) : '', esc(job.device_label || '')].filter(Boolean).join(' · ');
+    // 1.23 — under the customer's name: the device first (as on an RMA), then the phone.
+    var sub = [job.device_label ? '<strong class="tk-sub-part">' + esc(job.device_label) + '</strong>' : '', job.customer_phone ? esc(showPhone(job.customer_phone)) : ''].filter(Boolean).join(' · ');
 
     // Main column
     var problem = facts([
@@ -328,7 +397,7 @@
     var flags = [];
     if (job.priority === 'urgent' || job.priority === 'high') flags.push(['red', (job.priority === 'urgent' ? 'Urgent' : 'High priority'), job.priority_reason || '']);
     if (tv.risk === 2) flags.push(['red', 'Late at this step', 'Over the time this step should take']);
-    if (job.promised_at && !closed && job.stage !== 'ready') flags.push([ms(job.promised_at) < now ? 'red' : 'amber', 'Promised for ' + fmtDate(job.promised_at), '']);
+    if (job.promised_at && !closed && job.stage !== 'ready') flags.push([dayEndMs(job.promised_at) < now ? 'red' : 'amber', 'Promised for ' + fmtDate(job.promised_at), '']);
     var held = units.filter(function (u) { return u.holds_ticket && u.stage !== 'closed'; });
     if (held.length) flags.push(['blue', 'Waiting on ' + held.length + ' warranty part' + (held.length === 1 ? '' : 's'), held.map(function (u) { return u.public_code; }).join(', ')]);
     if (job.has_customer_data || job.data_consent) flags.push(['amber', 'Customer data', m.dataConsentLabel(job.data_consent)]);
@@ -339,18 +408,36 @@
     if (qc && qc.status === 'failed') flags.push(['red', 'QC did not pass', fmtDate(qc.finished_at)]);
     if (q && q.status === 'sent') flags.push(['amber', 'Quote waiting for the customer', '']);
     if (job.bill_total != null && paid < Number(job.bill_total) && job.stage === 'ready') flags.push(['amber', 'Not fully paid', inr(Number(job.bill_total) - paid) + ' due']);
-    var status = facts([
-      ['Step', m.staffLabel(job.stage)],
-      ['Technician', job.assignee || (closed ? '' : 'Nobody yet')],
-      ['Type', [m.typeLabel(type), cat].filter(Boolean).join(' · ')],
-      ['Came in', [fmtDate(job.received_at || job.created_at), job.created_by_name ? 'by ' + job.created_by_name : ''].filter(Boolean).join(' ')],
-      ['Closed', closed ? fmtDateTime(job.closed_at) : '']
-    ]);
-    var rail = section('Status', status, 'tk-card') + customerBox('service', job.id) + section('Flags', flagsHtml(flags), 'tk-card') + section('Notes', notesBox(), 'tk-card');
+    // The facts at a glance (they used to be the Status card on the right).
+    var days = m.daysInStage(job, now);
+    var promised = dayEndMs(job.promised_at);
+    var due = closed
+      ? cell('calendar', 'Closed', fmtDateTime(job.closed_at) || 'Yes', m.OUTCOMES ? lbl(m.OUTCOMES, job.outcome) : '', 'ok')
+      : promised != null
+        ? cell('calendar', 'Promised for', fmtDate(job.promised_at), job.stage === 'ready' ? 'Ready for the customer' : promised < now ? 'Past the promised date' : fmtDays((promised - now) / 86400000) + ' left',
+            job.stage === 'ready' ? 'ok' : promised < now ? 'bad' : (promised - now) < 86400000 ? 'warn' : '')
+        : cell('calendar', 'Promised for', 'No date given', 'Set one in Edit', 'muted');
+    var moneyCell;
+    if (job.bill_total != null) {
+      var left = Number(job.bill_total) - paid;
+      moneyCell = cell('rupee', 'Bill', inr(job.bill_total), left <= 0 ? 'Paid in full' : (paid ? inr(paid) + ' paid · ' : '') + inr(left) + ' due', left <= 0 ? 'ok' : job.stage === 'ready' ? 'warn' : '');
+    } else if (q) {
+      moneyCell = cell('rupee', 'Quote', q.total != null ? inr(q.total) : (lbl(m.QUOTE_STATUSES, q.status) || q.status), lbl(m.QUOTE_STATUSES, q.status) || q.status, q.status === 'sent' ? 'warn' : q.status === 'approved' ? 'ok' : '');
+    } else {
+      moneyCell = cell('rupee', 'Quote and bill', 'None yet', pays.length ? inr(paid) + ' paid in advance' : '', 'muted');
+    }
+    var glance = '<div class="tk-glance">' +
+      cell('person', 'Technician', job.assignee || 'Nobody yet', job.assignee ? '' : (closed ? '' : 'Assign one on the ticket'), job.assignee ? '' : closed ? 'muted' : 'warn') +
+      cameCell(job.received_at || job.created_at, job.created_by_name) +
+      stepCell(days, tv.risk, closed, m.staffLabel(job.stage)) +
+      due + moneyCell +
+    '</div>';
+    var rail = section('Flags', flagsHtml(flags), 'tk-card tk-card-flags' + (flags.some(function (f) { return f[0] === 'red'; }) ? ' is-loud' : ''), flags.length ? '<span class="tk-sec-n">' + flags.length + '</span>' : '') +
+      customerBox('service', job.id) + section('Notes', notesBox(), 'tk-card');
 
     return head(job.public_code || '', [m.typeLabel(type), cat].filter(Boolean).join(' · '), job.customer_name || 'Customer', sub, pri, job.customer_phone, job.customer_name) +
-      '<div class="tk-status">' + stepBar(s.steps, states, subs, 'Where this ticket is') +
-        nowRow(tv.ball, tv.sentence, m.daysInStage(job, now), tv.risk, '') + '</div>' +
+      '<div class="tk-status">' + nowBlock(tv.ball, tv.sentence, days, tv.risk, closed) +
+        stepBar(s.steps, states, subs, 'Where this ticket is') + glance + '</div>' +
       '<div class="tk-grid"><div class="tk-main">' + main + '</div><aside class="tk-rail">' + rail + '</aside></div>';
   }
 
@@ -428,8 +515,12 @@
     var risk = m.rmaRisk(u, now, v);
     var owner = u.owner_phone ? (u.owner_name || 'End customer') : (it && it.sender_name) || 'Customer';
     var phone = u.owner_phone || (it && it.sender_phone) || '';
-    var title = [m.itemKindLabel(u.kind), [u.brand, u.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
-    var sub = [esc(owner), phone ? esc(showPhone(phone)) : '', job ? 'from ticket <button type="button" class="tk-link" data-tk-job="' + esc(job.id) + '">' + esc(job.public_code || '') + '</button>' : ''].filter(Boolean).join(' · ');
+    var partName = [m.itemKindLabel(u.kind), [u.brand, u.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+    // 1.23 — the customer's name is the title (as on a Service ticket); the
+    // part comes first on the line under it. Shop stock has no customer.
+    var title = u.owner_name || (it && it.sender_name) || (job && job.customer_name) ||
+      ((it && it.source) === 'stock' || u.source === 'stock' ? 'Shop stock' : owner);
+    var sub = ['<strong class="tk-sub-part">' + esc(partName || 'Part') + '</strong>', phone ? esc(showPhone(phone)) : '', job ? 'from ticket <button type="button" class="tk-link" data-tk-job="' + esc(job.id) + '">' + esc(job.public_code || '') + '</button>' : ''].filter(Boolean).join(' · ');
 
     var part = facts([
       ['Serial', u.serial],
@@ -477,21 +568,35 @@
     if ((u.kind === 'ssd' || u.kind === 'hdd') && !u.data_handling) flags.push(['amber', 'Drive data not recorded', 'Needed before it goes to the centre']);
     if (u.return_confirmed === false && u.stage !== 'closed') flags.push(['blue', 'Return method not decided', 'Asked when the part is back']);
     if (u.purchase_source === 'elsewhere') flags.push(['blue', 'Bought elsewhere', 'Invoice and handling fee needed']);
-    var status = facts([
-      ['Step', 'Step ' + (rs.current + 1) + ' of ' + rs.steps.length + ': ' + rs.steps[rs.current].full],
-      ['Stage', m.rmaStaffLabel(u.stage)],
-      ['Handled by', u.handler_name || 'Nobody yet'],
-      ['Came in', [fmtDate(it && it.received_at || u.created_at), it && it.created_by_name ? 'by ' + it.created_by_name : ''].filter(Boolean).join(' ')]
-    ]);
-    var rail = section('Status', status, 'tk-card') + customerBox('rma', u.id) + section('Flags', flagsHtml(flags), 'tk-card') + section('Notes', notesBox(), 'tk-card');
+    var rail = section('Flags', flagsHtml(flags), 'tk-card tk-card-flags' + (flags.some(function (f) { return f[0] === 'red'; }) ? ' is-loud' : ''), flags.length ? '<span class="tk-sec-n">' + flags.length + '</span>' : '') +
+      customerBox('rma', u.id) + section('Notes', notesBox(), 'tk-card');
 
     // At the centre the stage stays "with vendor" across steps 4-6: count the
     // days from when the current step began, not from the stage.
     var since = u.stage === 'with_vendor' ? (ms(u.vendor_ready_at) || ms(u.vendor_accepted_at) || ms(u.submitted_at) || ms(u.stage_since)) : null;
     var days = since != null ? Math.max(0, (now - since) / 86400000) : m.daysInStage(u, now);
+    var closedU = u.stage === 'closed';
+    var exp = dayEndMs(u.expected_back_at);
+    var centreCell = v || u.submitted_at
+      ? cell('building', 'Service centre', v ? (v.name || v.public_name) : 'Not chosen',
+          [u.vendor_rma_no ? 'No. ' + u.vendor_rma_no : '', exp != null && u.stage === 'with_vendor' && !u.vendor_ready_at ? 'back by ' + fmtShort(u.expected_back_at) : ''].filter(Boolean).join(' · '),
+          exp != null && u.stage === 'with_vendor' && !u.vendor_ready_at && exp < now ? 'bad' : '')
+      : cell('building', 'Service centre', 'Not sent yet', '', 'muted');
+    var wu = dayEndMs(u.warranty_until);
+    var warrantyCell = u.verify_problem
+      ? cell('shield', 'Warranty', lbl(m.RMA_VERIFY_PROBLEMS, u.verify_problem) || 'Problem', u.verified_by ? 'Checked by ' + u.verified_by : '', 'bad')
+      : wu != null
+        ? cell('shield', 'Warranty', 'Valid till ' + fmtDate(u.warranty_until), u.verified_at ? 'Verified ' + fmtShort(u.verified_at) : 'Not verified yet', wu < now ? 'bad' : u.verified_at ? 'ok' : '')
+        : cell('shield', 'Warranty', 'Not checked yet', '', 'muted');
+    var glance = '<div class="tk-glance">' +
+      cell('person', 'Handled by', u.handler_name || 'Nobody yet', '', u.handler_name ? '' : closedU ? 'muted' : 'warn') +
+      cameCell(it && it.received_at || u.created_at, it && it.created_by_name) +
+      stepCell(days, risk, closedU, rs.steps[rs.current] ? rs.steps[rs.current].full : '') +
+      centreCell + warrantyCell +
+    '</div>';
     return head(u.public_code || '', 'Warranty claim', title, sub, '', u.owner_phone || (it && it.sender_phone) || '', u.owner_name || (it && it.sender_name) || '') +
-      '<div class="tk-status">' + stepBar(rs.steps, rs.states, subs, 'Where this RMA is') +
-        nowRow(m.rmaBallOf(u), sentence, days, risk, '') + '</div>' +
+      '<div class="tk-status">' + nowBlock(m.rmaBallOf(u), sentence, days, risk, closedU) +
+        stepBar(rs.steps, rs.states, subs, 'Where this RMA is') + glance + '</div>' +
       '<div class="tk-grid"><div class="tk-main">' + main + '</div><aside class="tk-rail">' + rail + '</aside></div>';
   }
 
@@ -527,7 +632,7 @@
           noteShots[String(e.id)] = shots;
           return '<article class="tk-note' + (e.customer_visible ? ' is-public' : '') + '">' +
             '<div class="tk-note-meta"><strong>' + esc(e.actor_name || 'Staff') + '</strong> · ' + esc(fmtDateTime(e.at)) +
-              (e.customer_visible ? ' <span class="tk-chip tk-chip-public">Customer sees this</span>' : '') + '</div>' +
+              (e.customer_visible ? ' <span class="tk-chip tk-chip-public">Customer sees this</span>' : ' <span class="tk-chip">Internal</span>') + '</div>' +
             '<div class="tk-note-body">' + esc(e.body || '') + '</div>' +
             (shots.length ? '<div class="tk-note-photos">' + shots.map(function (r, i) {
               return r.url && !r.is_heic
@@ -538,13 +643,17 @@
         }).join('') : '<p class="tk-muted">No notes yet.</p>';
       }
       if (hist) {
-        var rows = evs.filter(function (e) { return e.kind !== 'note'; }).slice(0, 60);
-        hist.innerHTML = rows.length ? '<ol class="tk-tl">' + rows.map(function (e) {
+        // 1.23: the same line by the same person, one after another, is one
+        // row with a count; the latest few first, the rest on request.
+        var rows = [];
+        evs.filter(function (e) { return e.kind !== 'note'; }).slice(0, 120).forEach(function (e) {
           var body = e.body || (e.to_stage ? (at.kind === 'job' ? M().staffLabel(e.to_stage) : M().rmaStaffLabel(e.to_stage)) : e.kind);
-          return '<li class="tk-tl-i' + (e.customer_visible ? ' is-public' : '') + '"><span class="tk-tl-when">' + esc(fmtDateTime(e.at)) + '</span>' +
-            '<span class="tk-tl-body">' + esc(body) + '</span>' +
-            '<span class="tk-tl-who">' + esc(e.actor_name || '') + (e.customer_visible ? ' · customer sees this' : '') + '</span></li>';
-        }).join('') + '</ol>' : '<p class="tk-muted">Nothing recorded yet.</p>';
+          var last = rows[rows.length - 1];
+          if (last && last.body === body && last.who === (e.actor_name || '') && last.pub === !!e.customer_visible) { last.n++; last.oldest = e.at; return; }
+          rows.push({ body: body, who: e.actor_name || '', pub: !!e.customer_visible, at: e.at, oldest: null, n: 1 });
+        });
+        lastHist = { at: at, rows: rows };
+        drawHist(hist, rows);
       }
     }
     var ph = root.querySelector('#tk-photos');
@@ -561,6 +670,19 @@
           '<figcaption>' + esc(role) + '</figcaption></figure>';
       }).join('') : '<p class="tk-muted">No photos or documents yet. Add them in Edit → Photos.</p>';
     }
+  }
+
+  var lastHist = null;
+  function drawHist(hist, rows) {
+    var shown = histAll ? rows : rows.slice(0, HIST_SHOWN);
+    hist.innerHTML = rows.length ? '<ol class="tk-tl">' + shown.map(function (r) {
+      return '<li class="tk-tl-i' + (r.pub ? ' is-public' : '') + '"><span class="tk-tl-when">' + esc(fmtDateTime(r.at)) + '</span>' +
+        '<span class="tk-tl-body">' + esc(r.body) + (r.n > 1 ? ' <span class="tk-tl-n">× ' + r.n + (r.oldest ? ', since ' + esc(fmtDateTime(r.oldest)) : '') + '</span>' : '') + '</span>' +
+        '<span class="tk-tl-who">' + esc(r.who) + (r.pub ? (r.who ? ' · ' : '') + 'customer sees this' : '') + '</span></li>';
+    }).join('') + '</ol>' +
+      (rows.length > HIST_SHOWN ? '<button type="button" class="tk-more" data-tk="hist-more" aria-expanded="' + (histAll ? 'true' : 'false') + '">' +
+        (histAll ? 'Show the latest ' + HIST_SHOWN : 'Show all ' + rows.length) + '</button>' : '')
+      : '<p class="tk-muted">Nothing recorded yet.</p>';
   }
 
   function errText(e) {
@@ -643,6 +765,23 @@
       return;
     }
     if (act === 'add-note') { addNote(); return; }
+    if (act === 'photos') {
+      // Photos already in the drop keep it open.
+      trayOpen = trayCount() > 0 ? true : !trayOpen;
+      var box = root.querySelector('.tk-note-photobox');
+      if (box) box.classList.toggle('open', trayOpen);
+      a.setAttribute('aria-expanded', trayOpen ? 'true' : 'false');
+      return;
+    }
+    if (act === 'hist-more') {
+      histAll = !histAll;
+      // Redrawn from the rows already read: the server is not asked again.
+      var hb = root.querySelector('#tk-history');
+      if (hb && lastHist && cur === lastHist.at) drawHist(hb, lastHist.rows);
+      var again = root.querySelector('[data-tk="hist-more"]');
+      if (again) { try { again.focus({ preventScroll: true }); } catch (x) { /* focus is a nicety */ } }
+      return;
+    }
     if (act === 'edit') {
       var at = cur;
       close();

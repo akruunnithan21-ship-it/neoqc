@@ -86,6 +86,17 @@ test('buildView: in testing, on track, newest event first', function () {
   assert.strictEqual(v.events[0].title, 'Testing started');
   assert.strictEqual(v.events.length, 3);
 });
+test('buildView: notes the shop marked for the customer join the timeline (1.23)', function () {
+  var v = T.buildView({
+    code: 'qz7k2p', full: true, status: 'qc_testing', type: 'build', created_at: iso(NOW - 3 * DAY),
+    steps: [{ at: iso(NOW - 5 * HOUR), step: 'qc_testing' }, { at: iso(NOW - 3 * DAY), step: 'created' }],
+    notes: [{ at: iso(NOW - HOUR), body: 'Your graphics card arrives on Monday.' }, { at: 'garbage', body: 'x' }, { at: iso(NOW - 2 * HOUR), body: '   ' }]
+  }, NOW);
+  assert.strictEqual(v.events.length, 3, 'two steps and one good note');
+  assert.strictEqual(v.events[0].title, 'Update from Neo Tokyo');
+  assert.strictEqual(v.events[0].note, 'Your graphics card arrives on Monday.');
+  assert.strictEqual(v.events[1].title, 'Testing started', 'the steps keep their order');
+});
 test('buildView: a missed deadline is owned, not hidden', function () {
   var v = T.buildView({ code: 'AAAAA1', status: 'building', deadline: iso(NOW - HOUR), created_at: iso(NOW - DAY) }, NOW);
   assert.strictEqual(v.due.state, 'late');

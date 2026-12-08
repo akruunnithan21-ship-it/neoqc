@@ -1935,7 +1935,9 @@
     if (!M) return;
     var now = Date.now();
     setText('sv-job-title', titleName(job));
-    setText('sv-job-sub', subLine(job));
+    // 1.23 — under the customer's name: the device first, in bold, then the rest.
+    var subEl = byId('sv-job-sub');
+    if (subEl) subEl.innerHTML = (job.device_label ? '<strong class="sv-sub-part">' + esc(job.device_label) + '</strong> · ' : '') + esc(subLine(job));
     if (head) head.innerHTML = stepperHtml(job) + ballHtml(job, now) + nextHtml(job);
     paintActions();
     paintTabs(job);

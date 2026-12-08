@@ -22,6 +22,21 @@ if (!app.isPackaged && process.env.NEOQC_USER_DATA) {
 // 100–125 % display it otherwise keeps see-through scroll areas on the main
 // thread (to keep coloured LCD text edges) and redraws them on every frame.
 // Text in scroll areas uses greyscale smoothing instead, as on any 4K screen.
+// 1.23 — one copy of Neo Service at a time. A second launch (a double-click
+// while it is open) only brings the open window forward: two copies would each
+// take the other for a crash, share one bench run and one activity queue.
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0);
+  return;
+}
+app.on('second-instance', () => {
+  try {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  } catch (e) { /* the window is gone */ }
+});
 app.commandLine.appendSwitch('enable-prefer-compositing-to-lcd-text');
 const cinebenchLib = require('./cinebench');
 // 1.16: QC after a service: drive health, idle temps, WHEA, PresentMon FPS,
@@ -562,6 +577,10 @@ ipcMain.handle('app:open-logs', async () => {
   catch (e) { return { ok: false, error: e.message }; }
 });
 ipcMain.handle('app:relaunch', () => {
+  // 1.23 — app.exit skips will-quit: mark the quit clean here, or the next
+  // start reports this relaunch as a crash.
+  try { crashWatch.markClean(); } catch (e) { /* ignore */ }
+  try { activity.add({ kind: 'app-quit', summary: 'Neo Service restarted from Settings' }); } catch (e) { /* ignore */ }
   app.relaunch();
   app.exit(0);
   return true;
@@ -1637,7 +1656,10 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
     };
     // The temperatures so far, every 30 s, for a run the app does not live to finish.
     const tempsTimer = setInterval(() => {
-      benchJournal.partial(run, 'temps', { cpu: summary(cpuTemps), gpu: summary(gpuTemps), seconds: Math.round((Date.now() - runStartedAt) / 1000) });
+      // 1.23 — a board thermal zone is not a CPU sensor (the final result
+      // drops it too): a cut-off run must not keep it as the CPU temperature.
+      const cpuReal = cpuTempSource !== 'thermal-zone-perf-counter';
+      benchJournal.partial(run, 'temps', { cpu: cpuReal ? summary(cpuTemps) : null, gpu: summary(gpuTemps), seconds: Math.round((Date.now() - runStartedAt) / 1000) });
     }, 30000);
     let cpuTemps = [];
     let gpuTemps = [];
@@ -2087,7 +2109,30 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
 
     let furmarkDone = false;
     let furmarkScore = 0;
+    // 1.23 — FurMark that cannot start (blocked by antivirus) or never closes
+    // (a driver reset) used to leave the run open for good, and every later
+    // test on this PC said "A test is already running". It now ends this part
+    // with no score: NOT MEASURED, as any other FurMark failure.
+    let fmGuard = null, fmGuard2 = null;
+    const furmarkGaveUp = (why) => {
+      if (furmarkDone) return;
+      clearTimeout(fmGuard); clearTimeout(fmGuard2);
+      phaseEnd('furmark');
+      out.send('sys:diag-log', `[WARN] FurMark ${why} — the GPU score is NOT MEASURED.`);
+      benchJournal.partial(run, 'furmark', { score: null });
+      furmarkDone = true;
+      checkAllDone();
+    };
+    furmarkProc.on('error', (err) => { log.warn('FurMark failed to start:', err && err.message); furmarkGaveUp('could not start (' + ((err && err.message) || 'error') + ')'); });
+    fmGuard = setTimeout(() => {
+      if (furmarkDone) return;
+      out.send('sys:diag-log', '[WARN] FurMark did not close after its time — stopping it.');
+      try { furmarkProc.kill(); } catch (e) { /* gone */ }
+      fmGuard2 = setTimeout(() => furmarkGaveUp('did not close'), 15000);
+    }, (Number(duration) + 240) * 1000);
     furmarkProc.on('exit', () => {
+      if (furmarkDone) return;
+      clearTimeout(fmGuard); clearTimeout(fmGuard2);
       phaseEnd('furmark');
       // Parse FurMark_GPU_Benchmark_Log.csv (semicolon-delimited, score at col index 8)
       try {

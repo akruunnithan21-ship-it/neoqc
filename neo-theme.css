@@ -880,3 +880,41 @@ body.dark-mode .bs-overlay { background: rgba(3, 3, 6, 0.62); }
 .modal-overlay, .modal-overlay.active { backdrop-filter: none; -webkit-backdrop-filter: none; }
 .modal-overlay { background: rgba(10, 10, 15, 0.28); }
 body.dark-mode .modal-overlay { background: rgba(5, 5, 8, 0.6); }
+
+/* ── 1.23 audit fixes (every screen checked in light and dark, 1600 and 1280) ── */
+/* "With us", "Waiting on…" labels: readable on light themes (the bright teal
+   and violet were made for dark). */
+body:not(.dark-mode) .sv-ball-shop, body:not(.dark-mode) .ov-ball-shop { color: #0f766e; }
+body:not(.dark-mode) .sv-ball-customer, body:not(.dark-mode) .ov-ball-customer { color: #b45309; }
+body:not(.dark-mode) .sv-ball-third_party, body:not(.dark-mode) .ov-ball-third_party { color: #6d28d9; }
+body.dark-mode .sv-ball-shop { color: #2dd4bf; }
+body.dark-mode .sv-ball-third_party { color: #a78bfa; }
+/* The chosen view (Board, To assign, Visits…) readable on dark themes. */
+body.dark-mode .sv2-seg-btn.on, body.dark-mode .rma-seg-btn.on { color: var(--nt-brand); }
+/* Passed / done greens: readable on light themes. */
+body:not(.dark-mode) .cv-gate-note.ok,
+body:not(.dark-mode) .build-timer.done,
+body:not(.dark-mode) .stress-pct.complete,
+body:not(.dark-mode) .dr-pill.dr-status-pass { color: var(--nt-success-text); }
+/* RMA board: the five lanes fit a 1280-wide window (the last was cut off). */
+.sv-board.rma-board .sv-col { flex: 1 1 200px; min-width: 196px; }
+/* Neo Forge has nothing to show until a build is chosen: no empty bar. */
+#neo-forge:empty { display: none; }
+/* Build form: the cooler type is three radio buttons in a row, not three
+   empty boxes with a dot above each label. */
+.form-group .radio-label {
+  display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer;
+  font-size: 0.88rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-dark);
+}
+.form-group .radio-label input[type="radio"] {
+  flex: none; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0;
+  border: 0; background: none; box-shadow: none; accent-color: var(--primary-pink);
+}
+/* Build form: the activity log says it opens, and takes little room shut. */
+.event-log-section.collapsed { padding-bottom: 14px; }
+#event-log-header { display: flex; align-items: center; gap: 10px; }
+#event-log-header .badge { margin-left: auto; }
+#event-log-header::after { content: 'Show ▾'; font: 600 0.78rem var(--nt-font); color: var(--nt-brand); white-space: nowrap; }
+.event-log-section:not(.collapsed) #event-log-header::after { content: 'Hide ▴'; }
+/* The × on a toast: a target a finger or a hurried mouse can hit. */
+.neo-toast-close { min-width: 26px; min-height: 26px; display: inline-grid; place-items: center; }

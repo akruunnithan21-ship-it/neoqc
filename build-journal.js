@@ -147,9 +147,13 @@
       var dd = day(x.at), head = '';
       if (dd !== lastDay) { lastDay = dd; head = '<li class="bj-day">' + esc(dd) + '</li>'; }
       var del = x.note && x.note.can_delete ? '<button type="button" class="bj-del" data-bj-del="' + esc(x.note.id) + '" title="Take this note back">Take back</button>' : '';
+      // 1.23 — who can read the note.
+      var tag = x.note ? (x.note.customer_visible
+        ? ' <span class="bj-tag is-public">Customer sees this</span>'
+        : ' <span class="bj-tag">Internal</span>') : '';
       return head + '<li class="bj-item is-' + x.kind + (x.verdict ? ' v-' + esc(x.verdict) : '') + '">' +
         '<span class="bj-ico" aria-hidden="true">' + ICON[x.kind] + '</span>' +
-        '<div class="bj-body"><p>' + esc(x.text) + '</p><small>' + esc(clock(x.at)) + (x.who ? ' · ' + esc(x.who) : '') + '</small></div>' + del +
+        '<div class="bj-body"><p>' + esc(x.text) + '</p><small>' + esc(clock(x.at)) + (x.who ? ' · ' + esc(x.who) : '') + tag + '</small></div>' + del +
       '</li>';
     }).join('') + '</ol>';
   }
@@ -162,7 +166,9 @@
     return '<div class="bj-note-box">' +
       '<label class="bj-label" for="bj-note-text">Add a note</label>' +
       '<textarea id="bj-note-text" rows="2" maxlength="2000" placeholder="What happened, what to watch for, what the customer said…"></textarea>' +
-      '<div class="bj-note-row"><span class="bj-hint">Everyone who opens this build sees it. You can take it back for 15 minutes.</span>' +
+      // 1.23 — internal unless ticked; ticked notes show on the customer's tracking page.
+      '<label class="sv-check bj-vis"><input type="checkbox" id="bj-note-visible"' + (state.draftVisible && state.draftId === state.id ? ' checked' : '') + '> The customer can see this note</label>' +
+      '<div class="bj-note-row"><span class="bj-hint">Notes are internal unless you tick the box: a ticked note shows on the customer’s tracking page. You can take a note back for 15 minutes.</span>' +
       '<button type="button" class="primary-pink-btn bj-add" data-bj-add' + (state.busy ? ' disabled' : '') + '>Add note</button></div>' +
     '</div>';
   }
@@ -174,8 +180,16 @@
     // "discard your changes?" because of it.
     if (!root.dataset.bjGuard) {
       root.dataset.bjGuard = '1';
-      ['input', 'change'].forEach(function (n) { root.addEventListener(n, function (e) { e.stopPropagation(); }); });
+      ['input', 'change'].forEach(function (n) { root.addEventListener(n, function (e) {
+        // 1.23 — the note being typed survives the box being drawn again.
+        if (e.target && e.target.id === 'bj-note-text') { state.draft = e.target.value; state.draftId = state.id; }
+        if (e.target && e.target.id === 'bj-note-visible') { state.draftVisible = !!e.target.checked; state.draftId = state.id; }
+        e.stopPropagation();
+      }); });
     }
+    var oldBox = el('bj-note-text');
+    var hadFocus = !!(oldBox && document.activeElement === oldBox);
+    var caret = hadFocus ? [oldBox.selectionStart, oldBox.selectionEnd] : null;
     var t = ticket();
     if (!t) { root.classList.add('hidden'); return; }
     root.classList.remove('hidden');
@@ -189,6 +203,9 @@
         '<div class="bj-col bj-col-notes"><div class="bj-col-title">Notes</div>' + notesBoxHtml(t) + '</div></div>' : '');
     var feed = root.querySelector('.bj-feed');
     if (feed) feed.scrollTop = feed.scrollHeight;
+    var box = el('bj-note-text');
+    if (box && state.draft && state.draftId === state.id) box.value = state.draft;
+    if (box && hadFocus) { try { box.focus({ preventScroll: true }); if (caret) box.setSelectionRange(caret[0], caret[1]); } catch (e) { /* focus is a nicety */ } }
   }
 
   async function load() {
@@ -222,18 +239,25 @@
     var t = ticket(), d = D();
     if (!body) { if (box) box.focus(); return; }
     if (!t || !d) return;
+    var forId = state.id;
+    var visBox = el('bj-note-visible');
+    var visible = !!(visBox && visBox.checked);
     state.busy = true; render();
     try {
-      var n = await d.addBuildNote(t.id, body);
-      state.notes = (state.notes || []).concat([n]);
-      toast('Note added.', 'success');
+      var n = await d.addBuildNote(t.id, body, visible);
+      // 1.23 — another build opened meanwhile: the note is saved on its own
+      // build, and must not show in this one's list.
+      if (state.id === forId) state.notes = (state.notes || []).concat([n]);
+      if (state.draftId === forId) { state.draft = ''; state.draftVisible = false; state.draftId = null; }
+      toast(visible ? 'Note added. The customer will see it on their tracking page.' : 'Note added as an internal note.', 'success');
     } catch (e) {
       toast('The note was not added: ' + errText(e), 'error');
       state.busy = false; render();
-      var b2 = el('bj-note-text'); if (b2) b2.value = body;
       return;
     }
     state.busy = false;
+    var b3 = el('bj-note-text'); if (b3 && state.id === forId) b3.value = '';
+    var v3 = el('bj-note-visible'); if (v3 && state.id === forId) v3.checked = false;
     render();
   }
 

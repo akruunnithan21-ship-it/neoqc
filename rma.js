@@ -1086,23 +1086,51 @@
     if (it && it.sender_name) parts.push(it.sender_name);
     return parts.join(' · ');
   }
+  // 1.23 — the name people look for first, as on a Service card: the end
+  // customer, else whoever sent the part in, else the linked ticket's customer.
+  // A part from the shop's own stock has no customer.
+  function customerOf(u) {
+    var it = intakeOf(u);
+    if (u && u.owner_name) return u.owner_name;
+    if (it && it.sender_name) return it.sender_name;
+    var job = jobOf(u);
+    if (job && job.customer_name) return job.customer_name;
+    return sourceOf(u) === 'stock' ? sourceLabel('stock') : 'Customer';
+  }
+  // The line under it: where it came from, and the sender when that is
+  // someone other than the customer named above (a dealer, a technician).
+  function cameFromLine(u) {
+    var it = intakeOf(u);
+    var parts = [sourceLabel(sourceOf(u))];
+    if (it && it.sender_name && it.sender_name !== customerOf(u)) {
+      parts.push('sent by ' + it.sender_name + (it.sender_kind && it.sender_kind !== 'customer' ? ' (' + senderKindLabel(it.sender_kind).toLowerCase() + ')' : ''));
+    }
+    return parts.join(' · ');
+  }
 
   function cardHtml(u, now, risk) {
     var v = vendorOf(u);
     var idle = model().daysInStage(u, now);
     var lines = '';
-    if (u.owner_name) lines += '<div class="rma-card-line"><span class="sv-k">For</span> ' + esc(u.owner_name) + '</div>';
+    // 1.23 — the customer's name is the card's title now (no "For …" line).
     if (u.stage === 'with_vendor' && v) lines += '<div class="rma-card-line">' + vendorDaysLine(u, v, now) + '</div>';
     else if (v && u.stage !== 'closed') lines += '<div class="rma-card-line"><span class="sv-k">Vendor</span> ' + esc(vendorName(v)) + '</div>';
     var chips = ticketChip(u) + feeChip(u);
-    var label = (u.public_code || '') + ' ' + kindLabel(u.kind) + ' ' + brandModel(u);
+    var who = customerOf(u);
+    var part = kindLabel(u.kind) + ' · ' + brandModel(u);
+    var label = who + ', ' + part + ', ' + (u.public_code || '');
+    // 1.23 — like a Service card: the customer first and biggest, the part
+    // right under it, then where it came from.
     return '<div class="rma-card' + riskClass(risk) + '" role="button" tabindex="0" data-unit="' + esc(u.id) + '" aria-label="' + esc(label) + '">' +
       '<div class="rma-card-top">' +
-        '<span class="rma-kind" title="' + esc(kindLabel(u.kind)) + '">' + kindIcon(u.kind) + '</span>' +
-        '<span class="rma-card-name">' + esc(brandModel(u)) + '</span>' +
+        '<span class="rma-card-name">' + esc(who) + '</span>' +
         '<span class="rma-idle" title="Time in the current stage">' + esc(fmtDays(idle)) + '</span>' +
       '</div>' +
-      '<div class="rma-card-who">' + esc(senderLine(u)) + '</div>' +
+      '<div class="rma-card-part" title="' + esc(part) + '">' +
+        '<span class="rma-kind" title="' + esc(kindLabel(u.kind)) + '">' + kindIcon(u.kind) + '</span>' +
+        '<span class="rma-card-pt">' + esc(part) + '</span>' +
+      '</div>' +
+      '<div class="rma-card-who">' + esc(cameFromLine(u)) + '</div>' +
       '<div class="rma-card-stage">' + esc(staffStage(u.stage)) + (risk === 2 ? ' ' + lateTag() : '') + '</div>' +
       lines +
       (chips ? '<div class="rma-card-chips">' + chips + '</div>' : '') +
@@ -1716,11 +1744,13 @@
     var it = intakeOf(u);
     var job = jobOf(u);
 
-    setText('rma-unit-title', (u.public_code || 'RMA') + ' · ' + kindLabel(u.kind) + ' · ' + brandModel(u));
-    var sub = [sourceLabel(sourceOf(u))];
-    if (it && it.sender_name) sub.push(it.sender_name + (it.sender_kind && it.sender_kind !== 'customer' ? ' (' + senderKindLabel(it.sender_kind).toLowerCase() + ')' : ''));
+    // 1.23 — the customer's name is the title (as on a Service ticket); the
+    // part, the claim number and where it came from go on the line under it.
+    setText('rma-unit-title', customerOf(u));
+    var sub = [u.public_code || 'RMA', cameFromLine(u)];
     if (u.service_job_id) sub.push((job && job.public_code ? job.public_code : 'Linked ticket') + (u.holds_ticket && u.stage !== 'closed' ? ' — holds the ticket' : ''));
-    setText('rma-unit-sub', sub.join(' · '));
+    var subEl = el('rma-unit-sub');
+    if (subEl) subEl.innerHTML = '<strong class="sv-sub-part">' + esc(kindLabel(u.kind) + ' · ' + brandModel(u)) + '</strong> · ' + esc(sub.join(' · '));
 
     var host = el('rma-u-head');
     if (!host) return;

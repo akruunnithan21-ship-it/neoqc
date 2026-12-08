@@ -75,3 +75,9 @@
 @media (max-width: 900px) {
   .bj-cols { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 1.23 — who can read a note: internal (grey) or the customer too (blue). */
+.bj-vis { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; font-size: 0.8rem; }
+.bj-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 0.66rem; font-weight: 700; vertical-align: 1px;
+  background: var(--nt-sunken); color: var(--text-muted); border: 1px solid var(--nt-hairline); }
+.bj-tag.is-public { background: var(--nt-info-tint); color: var(--nt-info-text); border-color: transparent; }

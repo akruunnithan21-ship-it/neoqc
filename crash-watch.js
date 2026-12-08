@@ -109,10 +109,16 @@ module.exports = function createCrashWatch(opts) {
       uptimeMin: Math.round(process.uptime() / 60),
       sent: false
     }, r || {});
+    // 1.23 — when this record was written (rec.at can be the last heartbeat
+    // of a run that ended long ago): the app waits for Windows' events from here.
+    rec.recordedAt = new Date().toISOString();
     saveReport(rec);
     try { log.error(`[crash] ${rec.kind}${rec.reason ? ' (' + rec.reason + (rec.exitCode != null ? ', exit ' + rec.exitCode : '') + ')' : ''} at ${rec.at} — ${rec.activity || 'no activity recorded'} — ${rec.memory ? rec.memory.freeMB + ' MB free of ' + rec.memory.totalMB : ''}`); } catch (e) { /* ignore */ }
     windowsEvents(rec.at, (events) => {
       rec.windowsEvents = events;
+      // Already sent without them: keep it marked sent (the server keeps the first copy).
+      const stored = readReports().find(x => x.id === rec.id);
+      if (stored && stored.sent) rec.sent = true;
       saveReport(rec);
       if (events.length) {
         try { events.forEach(e => log.error(`[crash] Windows ${e.source} ${e.id} at ${e.at}: ${e.text}`)); } catch (x) { /* ignore */ }

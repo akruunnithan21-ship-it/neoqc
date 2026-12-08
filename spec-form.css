@@ -152,3 +152,29 @@ body.dark-mode .autocomplete-list { background: #17171d; box-shadow: 0 18px 48px
   .ac-spin { animation-duration: 2.4s; }
   .iv-drop { transition: none; }
 }
+
+/* ── 1.23 RAM sticks × size picker (under the RAM name in the build form) ── */
+.ram-pick { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--nt-sunken); border: 1px solid var(--nt-hairline); display: flex; flex-direction: column; gap: 8px; }
+.ram-pick .rp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ram-pick .rp-k { flex: none; width: 44px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.ram-pick .rp-opts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.ram-pick .rp-opts button {
+  min-width: 38px; height: 32px; padding: 0 11px; border-radius: 9px; cursor: pointer;
+  font: 600 0.84rem var(--nt-font); font-variant-numeric: tabular-nums; color: var(--text-dark);
+  background: var(--nt-surface); border: 1px solid var(--nt-input-border); box-shadow: none;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.ram-pick .rp-opts button:hover { border-color: var(--primary-pink); color: var(--nt-brand); }
+.ram-pick .rp-opts button.on { background: var(--primary-pink); border-color: var(--primary-pink); color: #fff; }
+.ram-pick .rp-opts button:focus-visible { outline: 2px solid var(--primary-pink); outline-offset: 2px; }
+.ram-pick input[type="number"] { width: 84px; height: 32px; min-height: 0; padding: 4px 8px; font-size: 0.84rem; }
+.ram-pick .rp-sum { margin: 0; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); }
+.ram-pick .rp-sum.is-ok { color: var(--nt-success-text); }
+.ram-pick .rp-sum.is-warn { color: var(--nt-warning-text); }
+.ram-pick .rp-sum.is-todo { color: var(--text-muted); font-weight: 500; }
+
+/* 1.23 — under Storage: the drive's generation and the QC minimum it gets. */
+.ssd-spec-line { margin: 6px 0 0; font-size: 0.78rem; font-weight: 600; color: var(--nt-info-text); line-height: 1.4; }
+.ssd-spec-line:empty { display: none; }
+.ssd-spec-line.is-warn { color: var(--nt-warning-text); }
+.ssd-spec-line.is-busy { color: var(--text-muted); font-weight: 500; }

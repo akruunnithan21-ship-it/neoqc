@@ -700,3 +700,17 @@ body.dark-mode #client-screen .portcert-mobo-row { background: rgba(255, 255, 25
   #client-screen .pulse-dot.testing { animation: none; }
   #client-welcome-screen .bench-card:hover { transform: none; }
 }
+
+/* 1.23 — a build whose checklist is not ticked is greyed out on My Bench:
+   it cannot be opened for the stress test until QC ticks every check
+   (benchLockOf in app.js). The reason stays readable. */
+#client-welcome-screen .bench-card.is-locked { cursor: not-allowed; background: var(--nt-sunken); box-shadow: none; }
+#client-welcome-screen .bench-card.is-locked > :not(.bench-card-foot):not(.bench-lock-list) { opacity: 0.5; filter: grayscale(1); }
+#client-welcome-screen .bench-card.is-locked::before { background: rgba(127, 127, 140, 0.5); opacity: 0.6; }
+#client-welcome-screen .bench-card.is-locked:hover { transform: none; box-shadow: none; }
+#client-welcome-screen .bench-card.is-locked .bench-deadline { opacity: 0.6; }
+#client-welcome-screen .bench-lock { color: var(--text-muted); font-weight: 700; }
+#client-welcome-screen .bench-lock-list {
+  margin-top: 8px; padding: 6px 9px; border-radius: 8px; text-align: left;
+  font-size: 0.74rem; line-height: 1.35; color: var(--nt-warning-text); background: var(--nt-warning-tint);
+}

@@ -169,6 +169,7 @@ function run(opts) {
     let st = {};          // this launch: ceilingHit, stalled, restarting, rendering, resultSeen
     let ceilingTimer = null, startupTimer = null, graceTimer = null, watchTimer = null, lastResortTimer = null;
 
+    let cancelled = false;   // 1.23: Stop (Neo Forge) — no relaunch, keep a score already printed
     const secsNow = () => Math.round((Date.now() - t0) / 1000);
     const stopTimers = () => {
       clearTimeout(ceilingTimer); clearTimeout(startupTimer); clearTimeout(graceTimer);
@@ -205,9 +206,22 @@ function run(opts) {
     };
 
     if (!o.exe || !logPath) { done('not started', 'exe and logPath are required'); return; }
+    // 1.23 — the caller may stop the run (Neo Forge's Stop button).
+    if (typeof o.onHandle === 'function') {
+      try {
+        o.onHandle({ stop: () => {
+          if (settled || cancelled) return;
+          cancelled = true;
+          say('Stopping Cinebench...');
+          kill();
+          lastResortTimer = setTimeout(() => done('stopped'), 5000);
+        } });
+      } catch (e) { /* the caller's problem */ }
+    }
     try { fs.mkdirSync(path.dirname(logPath), { recursive: true }); } catch (e) {}
 
     const launch = () => {
+      if (cancelled) { done('stopped'); return; }
       attempt++;
       st = { ceilingHit: false, stalled: false, restarting: false, rendering: false, resultSeen: false };
       try { fs.rmSync(logPath, { force: true }); }
@@ -260,7 +274,8 @@ function run(opts) {
         if (settled || me !== proc) return;
         stopTimers();
         if (st.restarting) { launch(); return; }
-        const how = st.stalled ? 'stuck starting up'
+        const how = cancelled ? 'stopped'
+          : st.stalled ? 'stuck starting up'
           : st.ceilingHit ? 'ceiling reached'
           : st.resultSeen ? 'closed after its result'
           : `exit code ${code != null ? code : signal}`;

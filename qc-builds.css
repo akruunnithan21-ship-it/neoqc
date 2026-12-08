@@ -239,3 +239,10 @@ body.dark-mode #staff-screen .qb-stage.s-waiting_qc { background: rgba(139, 92, 
 @media (prefers-reduced-motion: reduce) {
   #staff-screen .qb-card, #staff-screen .qb-card:hover { transition: none; transform: none; }
 }
+
+/* 1.23: the technician's name no longer squeezes to "N…" beside Assign and
+   the due date; the due date drops to its own line when the card is narrow. */
+#staff-screen .qb-card-foot { flex-wrap: wrap; row-gap: 8px; }
+#staff-screen .qb-foot-who { flex: 1 1 auto; }
+#staff-screen .qb-tech { flex: 0 1 auto; }
+#staff-screen .qb-due { margin-left: auto; }
