@@ -626,6 +626,12 @@
         // be used to confirm that a code exists.
         return showError('We could not find anything with that code and phone number. Check both and try again.');
       }
+      // Server v2.23: 8 wrong tries for one code in 15 minutes lock it.
+      if (rec.locked) {
+        stopPolling();
+        lastArgs = null;
+        return showError('Too many tries for this code. Wait 15 minutes and try again.');
+      }
       lastArgs = args;
       if (args.kind === 'rma') renderRma(rec); else renderStatus(rec);
       setUpdated();
