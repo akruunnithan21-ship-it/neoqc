@@ -136,27 +136,27 @@ test('claimRisk: 0 under 3 h, 1 from 3 h, 2 from 4 h; 0 when assigned or never q
   assert.strictEqual(q(4), 2);
   assert.strictEqual(q(30), 2);
   assert.strictEqual(q(30, { assignee_email: 'x@y.z' }), 0, 'assigned');
-  assert.strictEqual(q(30, { assignee_email: null, assignee_name: 'Jagath' }), 0, 'legacy name-only build counts as assigned');
+  assert.strictEqual(q(30, { assignee_email: null, assignee_name: 'Hari' }), 0, 'legacy name-only build counts as assigned');
   assert.strictEqual(W.claimRisk({ kind: 'build', claim_due: iso(NOW - MIN) }, NOW), 2, 'claim_due alone');
   assert.strictEqual(W.claimRisk({ kind: 'build' }, NOW), 0, 'never queued');
   assert.strictEqual(W.claimRisk({ queuedAt: iso(NOW - 3.5 * HOUR), technician: '', technicianEmail: null }, NOW), 1, 'desktop ticket');
-  assert.strictEqual(W.claimRisk({ queuedAt: iso(NOW - 5 * HOUR), technician: 'Adhil' }, NOW), 0, 'desktop ticket with a technician');
+  assert.strictEqual(W.claimRisk({ queuedAt: iso(NOW - 5 * HOUR), technician: 'Abin' }, NOW), 0, 'desktop ticket with a technician');
 });
 
 // ═══ offers ═══════════════════════════════════════════════════════════════
 
 test('offerOf reads the feed, the desktop ticket and a raw row; offerLeftMs / offerLive', function () {
-  var feed = { offer: { to_email: 'amal@x', to_name: 'Amal C', kind: 'auto', by_name: 'Neo OS', reason: 'r', offered_at: iso(NOW - 12 * MIN), expires_at: iso(NOW + 18 * MIN) } };
+  var feed = { offer: { to_email: 'akhil@x', to_name: 'Akhil C', kind: 'auto', by_name: 'Neo OS', reason: 'r', offered_at: iso(NOW - 12 * MIN), expires_at: iso(NOW + 18 * MIN) } };
   var o = W.offerOf(feed);
-  assert.strictEqual(o.toName, 'Amal C');
+  assert.strictEqual(o.toName, 'Akhil C');
   assert.strictEqual(o.kind, 'auto');
   assert.strictEqual(W.offerLeftMs(feed, NOW), 18 * MIN);
   assert.strictEqual(W.offerLive(feed, NOW), true);
-  var ticket = { offer: { toEmail: 'amal@x', toName: 'Amal', expiresAt: iso(NOW - SEC) } };
+  var ticket = { offer: { toEmail: 'akhil@x', toName: 'Akhil', expiresAt: iso(NOW - SEC) } };
   assert.strictEqual(W.offerLeftMs(ticket, NOW), -SEC);
   assert.strictEqual(W.offerLive(ticket, NOW), false, 'expired');
-  var row = { offered_to_email: 'adhil@x', offered_to_name: 'Adhil M', offer_kind: 'manager', offer_expires_at: iso(NOW + 5 * MIN) };
-  assert.strictEqual(W.offerOf(row).toEmail, 'adhil@x');
+  var row = { offered_to_email: 'abin@x', offered_to_name: 'Abin M', offer_kind: 'manager', offer_expires_at: iso(NOW + 5 * MIN) };
+  assert.strictEqual(W.offerOf(row).toEmail, 'abin@x');
   assert.strictEqual(W.offerLeftMs(row, NOW), 5 * MIN);
   assert.strictEqual(W.offerOf({ offer: null }), null);
   assert.strictEqual(W.offerOf({ offer_expires_at: null }), null);
@@ -179,7 +179,7 @@ test('sortItems: offered to me (expiry), open (claim due, nulls last), mine (dea
     { id: 'open-no-due', assignee_email: null },
     { id: 'offer-me-later', offered_to_me: true, assignee_email: null, offer: { expires_at: iso(NOW + 20 * MIN) } },
     { id: 'open-due-soon', assignee_email: null, claim_due: iso(NOW + HOUR) },
-    { id: 'lead-sees-offer', assignee_email: 'adhil@x', offer: { to_email: 'amal@x', expires_at: iso(NOW + 9 * MIN) } },
+    { id: 'lead-sees-offer', assignee_email: 'abin@x', offer: { to_email: 'akhil@x', expires_at: iso(NOW + 9 * MIN) } },
     { id: 'mine-no-deadline', mine: true, assignee_email: 'me@x', deadline: null },
     { id: 'offer-me-soon', offered_to_me: true, assignee_email: null, offer: { expires_at: iso(NOW + 2 * MIN) } },
     { id: 'open-due-later', assignee_email: null, queued_at: iso(NOW) },
@@ -202,7 +202,7 @@ test('isQueuedBuild / isQuoteBuild', function () {
   var quote = { technician: null, technicianEmail: null, queuedAt: null, status: 'awaiting' };
   assert.strictEqual(W.isQueuedBuild(quote), false);
   assert.strictEqual(W.isQuoteBuild(quote), true);
-  assert.strictEqual(W.isQueuedBuild({ technician: 'Adhil', queuedAt: iso(NOW) }), false, 'legacy name counts as assigned');
+  assert.strictEqual(W.isQueuedBuild({ technician: 'Abin', queuedAt: iso(NOW) }), false, 'legacy name counts as assigned');
   assert.strictEqual(W.isQueuedBuild({ technician: '  ', technicianEmail: 'a@x', queuedAt: iso(NOW) }), false);
   assert.strictEqual(W.isQueuedBuild({ queuedAt: iso(NOW), status: 'completed' }), false);
   assert.strictEqual(W.isQuoteBuild({ status: 'completed' }), false);
@@ -214,15 +214,15 @@ test('isQueuedBuild / isQuoteBuild', function () {
 
 test('buildAssignText: every state, with its tone', function () {
   function txt(t) { return W.buildAssignText(t, NOW); }
-  assert.deepStrictEqual(txt({ technician: 'Adhil', technicianEmail: 'adhil.m@x', assignedVia: 'claim', assignedAt: iso(NOW - 2 * HOUR - 5 * MIN) }),
-    { label: 'Claimed by Adhil · 2h ago', tone: 'ok' });
-  assert.deepStrictEqual(txt({ technician: 'Amal', technicianEmail: 'amal.c@x', assignedVia: 'manager', assignedAt: iso(NOW - 3 * MIN) }),
-    { label: 'Assigned to Amal · 3m ago', tone: 'ok' });
-  assert.deepStrictEqual(txt({ technician: 'Adhil', technicianEmail: null }), { label: 'Adhil (old assignment)', tone: 'muted' });
-  assert.deepStrictEqual(txt({ technician: 'Adhil', technicianEmail: 'adhil.m@x', assignedVia: 'legacy' }), { label: 'Adhil (old assignment)', tone: 'muted' });
+  assert.deepStrictEqual(txt({ technician: 'Abin', technicianEmail: 'abin.m@x', assignedVia: 'claim', assignedAt: iso(NOW - 2 * HOUR - 5 * MIN) }),
+    { label: 'Claimed by Abin · 2h ago', tone: 'ok' });
+  assert.deepStrictEqual(txt({ technician: 'Akhil', technicianEmail: 'akhil.c@x', assignedVia: 'manager', assignedAt: iso(NOW - 3 * MIN) }),
+    { label: 'Assigned to Akhil · 3m ago', tone: 'ok' });
+  assert.deepStrictEqual(txt({ technician: 'Abin', technicianEmail: null }), { label: 'Abin (old assignment)', tone: 'muted' });
+  assert.deepStrictEqual(txt({ technician: 'Abin', technicianEmail: 'abin.m@x', assignedVia: 'legacy' }), { label: 'Abin (old assignment)', tone: 'muted' });
   assert.deepStrictEqual(txt({ technician: '', technicianEmail: null, queuedAt: iso(NOW - 10 * MIN), status: 'awaiting',
-                               offer: { toEmail: 'amal.c@x', toName: 'Amal C Abi', expiresAt: iso(NOW + 12 * MIN + 30 * SEC) } }),
-    { label: 'Offered to Amal · 12m left', tone: 'warn' });
+                               offer: { toEmail: 'akhil.c@x', toName: 'Akhil C Raj', expiresAt: iso(NOW + 12 * MIN + 30 * SEC) } }),
+    { label: 'Offered to Akhil · 12m left', tone: 'warn' });
   // 1.12.3: builds have no queue — a build with nobody waits on the Builds
   // desk, whether or not an old row still carries a queued time.
   assert.deepStrictEqual(txt({ technician: '', queuedAt: iso(NOW - 50 * MIN), status: 'awaiting' }),
@@ -231,17 +231,17 @@ test('buildAssignText: every state, with its tone', function () {
     { label: 'No technician yet', tone: 'warn' });
   assert.deepStrictEqual(txt({ technician: null, queuedAt: null, status: 'awaiting' }), { label: 'No technician yet', tone: 'warn' });
   // An expired offer reads as "no technician yet".
-  assert.strictEqual(txt({ queuedAt: iso(NOW - HOUR), status: 'awaiting', offer: { toName: 'Amal', expiresAt: iso(NOW - MIN) } }).label,
+  assert.strictEqual(txt({ queuedAt: iso(NOW - HOUR), status: 'awaiting', offer: { toName: 'Akhil', expiresAt: iso(NOW - MIN) } }).label,
     'No technician yet');
   // A lead's reassignment offer is shown next to who has it now.
-  assert.strictEqual(txt({ technician: 'Adhil', technicianEmail: 'adhil.m@x', assignedVia: 'claim', assignedAt: iso(NOW - HOUR),
-                           offer: { toEmail: 'amal.c@x', toName: 'Amal', expiresAt: iso(NOW + 20 * MIN) } }).label,
-    'Claimed by Adhil · 1h ago · offered to Amal (20m left)');
+  assert.strictEqual(txt({ technician: 'Abin', technicianEmail: 'abin.m@x', assignedVia: 'claim', assignedAt: iso(NOW - HOUR),
+                           offer: { toEmail: 'akhil.c@x', toName: 'Akhil', expiresAt: iso(NOW + 20 * MIN) } }).label,
+    'Claimed by Abin · 1h ago · offered to Akhil (20m left)');
   // The website's server-row shape.
   assert.deepStrictEqual(W.buildAssignText({ technician: null, technician_email: null, queued_at: iso(NOW), status: 'awaiting',
-                                             offered_to_name: 'Athul Sudheer', offer_expires_at: iso(NOW + 29 * MIN) }, NOW),
-    { label: 'Offered to Athul · 29m left', tone: 'warn' });
-  assert.strictEqual(txt({ technician: null, technicianEmail: 'athul.sudheer@x', assignedVia: 'claim' }).label, 'Claimed by Athul');
+                                             offered_to_name: 'Asif Varma', offer_expires_at: iso(NOW + 29 * MIN) }, NOW),
+    { label: 'Offered to Asif · 29m left', tone: 'warn' });
+  assert.strictEqual(txt({ technician: null, technicianEmail: 'asif.sudheer@x', assignedVia: 'claim' }).label, 'Claimed by Asif');
   assert.deepStrictEqual(txt({ status: 'completed' }), { label: 'No technician recorded', tone: 'muted' });
   assert.ok(txt(null).label, 'null never throws');
 });
@@ -299,8 +299,8 @@ test('whyNot mirrors _work_why_not: staff, role, pool, then seniority', function
 
 test('isAssigned: §1 for every shape', function () {
   assert.strictEqual(W.isAssigned({ assignee_email: 'a@x' }), true);
-  assert.strictEqual(W.isAssigned({ assignee_email: null, assignee_name: 'Jagath' }), true);
-  assert.strictEqual(W.isAssigned({ technician: 'Jagath', technicianEmail: null }), true);
+  assert.strictEqual(W.isAssigned({ assignee_email: null, assignee_name: 'Hari' }), true);
+  assert.strictEqual(W.isAssigned({ technician: 'Hari', technicianEmail: null }), true);
   assert.strictEqual(W.isAssigned({ technician: ' ', technicianEmail: null }), false);
   assert.strictEqual(W.isAssigned({ technician_email: 'a@x' }), true);
   assert.strictEqual(W.isAssigned({}), false);

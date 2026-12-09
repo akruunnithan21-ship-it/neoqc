@@ -249,12 +249,12 @@ update public.profiles set full_name = 'Zqhr Guest', tier = 1, is_staff = false,
  where email = 'zq.hr.guest@neotokyo.test';
 
 -- (the real tier 3 head may be inactive now: active again inside this transaction only)
-update public.profiles set active = true, is_staff = true where lower(email) = 'jophy.joseph@neotokyo.in' and tier = 3;
+update public.profiles set active = true, is_staff = true where lower(email) = 'liju.george@example.test' and tier = 3;
 
 insert into neo_hrt.users (alias, id, email, tier, name)
 select a.alias, p.id, lower(p.email), p.tier, p.full_name
-  from (values ('owner', 'ananthakrishnan@neotokyo.in'), ('ceo', 'ajay.joy@neotokyo.in'), ('cto', 'rony.thomas@neotokyo.in'),
-               ('head', 'jophy.joseph@neotokyo.in'),
+  from (values ('owner', 'owner@example.test'), ('ceo', 'rohan.das@example.test'), ('cto', 'tony.mathew@example.test'),
+               ('head', 'liju.george@example.test'),
                ('tech', 'zq.hr.tech@neotokyo.test'), ('walk', 'zq.hr.walk@neotokyo.test'), ('lead', 'zq.hr.lead@neotokyo.test'),
                ('sales', 'zq.hr.sales@neotokyo.test'), ('plain', 'zq.hr.plain@neotokyo.test'), ('flex', 'zq.hr.flex@neotokyo.test'),
                ('lock', 'zq.hr.lock@neotokyo.test'), ('night', 'zq.hr.night@neotokyo.test'), ('brk', 'zq.hr.break@neotokyo.test'),

@@ -107,7 +107,6 @@
       });
     });
   }
-  function isMissingFn(e) { return !!e && (e.code === 'PGRST202' || e.status === 404); }
 
   async function fetchRecord(kind, code, pin, signal) {
     if (DEMO_MODE) {
@@ -118,17 +117,9 @@
     }
     if (kind === 'repair') return rpc('get_service_public', { code: code, phone4: pin }, signal);
     if (kind === 'warranty') return rpc('get_rma_public', { code: code, phone4: pin }, signal);
-    try {
-      return await rpc('get_build_public', { code: code, phone4: pin }, signal);
-    } catch (e) {
-      if (!isMissingFn(e)) throw e;
-      // Until sql/tracker-build-public.sql is applied: the old code-only
-      // lookup, shown as the limited view (no name, no QC report).
-      var rows = await rpc('get_ticket_public', { code: code.toLowerCase() }, signal);
-      if (!Array.isArray(rows) || rows.length !== 1) return null;
-      var t = rows[0];
-      return { code: code, full: false, status: t.status, type: t.type, created_at: t.created_at, deadline: t.deadline, completed_at: t.completed_at, steps: [] };
-    }
+    // 9 Dec 2026 (security #15): no fallback to the old code-only lookup
+    // (get_ticket_public): the server refuses it since v2.22.
+    return rpc('get_build_public', { code: code, phone4: pin }, signal);
   }
   function toView(kind, rec) {
     var now = Date.now();

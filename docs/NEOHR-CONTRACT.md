@@ -49,14 +49,14 @@ Daily Logger's local Room database stays the source of truth for the person's ow
 ### Sign-in
 NeoHR 2.1 (contract version 3) signs in over plain REST with OkHttp — the exact requests and answers, refresh and sign-out are in §8.1. The SDK example below is kept for reference.
 
-Staff accounts are the same accounts as the desktop app and the website. The password is the person's PIN: 6 digits for tiers 1–3, 8 digits for tiers 4–5.
+Staff accounts are the same accounts as the desktop app and the website. The password is the person's PIN: at least 6 digits for tiers 1–3, at least 8 for tiers 4–5, and since 9 Dec 2026 up to 20 digits (the website's Change PIN accepts longer PINs). The sign-in screen must accept any length from 6 to 20 digits.
 
 ```
 POST {URL}/auth/v1/token?grant_type=password
 apikey: <publishable key>
 Content-Type: application/json
 
-{"email": "athul.sudheer@neotokyo.in", "password": "<PIN>"}
+{"email": "asif.varma@example.test", "password": "<PIN>"}
 ```
 
 The response carries `access_token` (a JWT that lasts about one hour) and `refresh_token`. Refresh with `grant_type=refresh_token` before the access token expires. With `supabase-kt` (`io.github.jan-tennert.supabase`), the Auth plugin does this for you:
@@ -252,7 +252,7 @@ POST {URL}/rest/v1/rpc/tech_activity
 - The answer is a JSON array, newest day first, then by email (`[]` when there is nothing):
 
 ```json
-[{"employee_email": "athul.sudheer@neotokyo.in", "employee_name": "Athul Sudheer", "day": "2026-10-23",
+[{"employee_email": "asif.varma@example.test", "employee_name": "Asif Varma", "day": "2026-10-23",
   "claims": 2, "releases": 0, "released_by_lead": 0, "manager_assigns": 1,
   "visits_left": 1, "visits_arrived": 1, "visits_done": 1, "revisits": 0, "parts_needed": 0, "customer_absent": 0,
   "punch_ins": 1, "punch_outs": 1,
@@ -356,7 +356,7 @@ A replay of the same `client_request_id`:
 
 Any other combination is still **recorded**, with `applied: false` and an `applied_note` explaining why. Show that sentence:
 - "No change: ticket is at Work done — awaiting sign-off."
-- "No change: this ticket is with Adhil M."
+- "No change: this ticket is with Abin M."
 - "No change: take the ticket from the queue first."
 - "No change: check-ins only move on-site tickets."
 - "Recorded." (for punch, note and photo kinds)
@@ -392,13 +392,13 @@ Responses:
 ```json
 {"ok": true, "job": { "...": "the full ticket row" }}
 {"ok": true, "already": true, "job": { "...": "the full ticket row" }}
-{"ok": false, "reason": "taken", "by": "Athul Sudheer", "by_email": "athul.sudheer@neotokyo.in", "at": "2026-10-23T08:59:41+00:00"}
+{"ok": false, "reason": "taken", "by": "Asif Varma", "by_email": "asif.varma@example.test", "at": "2026-10-23T08:59:41+00:00"}
 {"ok": false, "reason": "closed"}
 {"ok": false, "reason": "not_found"}
 ```
 - `"already": true` means the job is already yours: an earlier tap got through but its answer was lost, or a lead assigned it to you. Treat it as success. A retry after a timeout is therefore safe.
-- "Taken" is a normal answer, not an error: two people tapped at once and the other was first. Remove the card and say "Taken by Athul Sudheer". **Never queue a claim offline**: by the time it syncs, someone else has the job.
-- **Version 3:** the caller must be in the service pool (`NEO_GATE: You aren't in the service pool.`). A job with a live offer to someone else answers `{"ok": false, "reason": "offered", "by": "Adhil M", "by_email": "adhil.m@neotokyo.in", "to_name": "Adhil M", "expires_at": "…"}` and changes nothing; a job offered to the caller is accepted (§8.6, with `job`). New NeoHR builds use `work_claim` (§8.5), which answers the same plus `item`.
+- "Taken" is a normal answer, not an error: two people tapped at once and the other was first. Remove the card and say "Taken by Asif Varma". **Never queue a claim offline**: by the time it syncs, someone else has the job.
+- **Version 3:** the caller must be in the service pool (`NEO_GATE: You aren't in the service pool.`). A job with a live offer to someone else answers `{"ok": false, "reason": "offered", "by": "Abin M", "by_email": "abin.m@example.test", "to_name": "Abin M", "expires_at": "…"}` and changes nothing; a job offered to the caller is accepted (§8.6, with `job`). New NeoHR builds use `work_claim` (§8.5), which answers the same plus `item`.
 
 ### 6.3 `service_release(p_job_id, p_reason)` — online only
 ```json
@@ -441,7 +441,7 @@ Photos are never public. The customer sees one only when desk staff tick "show c
 ### 6.6 `service_tech_list()` — read helper
 `{}` →
 ```json
-[{"email": "...", "name": "Athul Sudheer", "designation": "Technician", "role": "tech",
+[{"email": "...", "name": "Asif Varma", "designation": "Technician", "role": "tech",
   "open_count": 3, "visits_today": 1, "in_queue_requested": 1,
   "service_pool": true, "build_pool": true, "build_level": "junior", "points": 2, "jobs": 1, "capacity_points": 5, "max_jobs": 3}]
 ```
@@ -501,7 +501,7 @@ These are for the counter; NeoHR does not call them. Their signatures, for refer
 ### 6.10 Device password — `service_get_password(p_job_id)` / `service_set_password(p_job_id, p_secret)` (online only, never cached)
 From `sql/service-v2.1.sql`. A customer leaving a device may give its password or PIN, so the technician can sign in. The value lives in `service_secrets`, which has row-level security with no policies and no grants: nobody reads it with a `select`, only through these two functions. `service_jobs.has_device_password` (boolean) says whether one is on file; that flag is safe to show.
 
-- `service_get_password(p_job_id)` → `{"secret": "…", "set_by_name": "Anagha K C", "set_at": "…"}`, or `{"secret": null, …}` when none is on file. Needs a `service` role (desk, tech or lead). **Every call that returns a password writes an internal timeline line "Device password viewed by <name>"**, so call it only when the person taps Show, never to pre-fill or cache. Show it hidden by default, hide it again after 30 seconds, and never write it to Room, a log, a crash report or a notification.
+- `service_get_password(p_job_id)` → `{"secret": "…", "set_by_name": "Anju K C", "set_at": "…"}`, or `{"secret": null, …}` when none is on file. Needs a `service` role (desk, tech or lead). **Every call that returns a password writes an internal timeline line "Device password viewed by <name>"**, so call it only when the person taps Show, never to pre-fill or cache. Show it hidden by default, hide it again after 30 seconds, and never write it to Room, a log, a crash report or a notification.
 - `service_set_password(p_job_id, p_secret)` saves or changes it (stored exactly as typed, at most 500 characters); an empty or blank `p_secret` removes it. Returns `{"ok": true, "has_device_password": true, "job": {…}}`. Refused with `NEO_GATE` on a closed job.
 - Closing a job deletes its password in the same update, however it is closed, and leaves "Device password deleted — ticket closed" on the internal timeline.
 - Errors: `NEO_DENIED` without a `service` role, `NEO_GATE` for a missing or closed job or a password over 500 characters.
@@ -559,12 +559,12 @@ POST {URL}/auth/v1/token?grant_type=password
 apikey: <anon key>
 Content-Type: application/json
 
-{"email": "athul.sudheer@neotokyo.in", "password": "<PIN>"}
+{"email": "asif.varma@example.test", "password": "<PIN>"}
 ```
 `200`:
 ```json
 {"access_token": "eyJhbGciOi…", "token_type": "bearer", "expires_in": 3600, "expires_at": 1761126000,
- "refresh_token": "v1.MjAyNi…", "user": {"id": "b115a7bf-7d5f-4c9e-9f2a-165aea55159a", "email": "athul.sudheer@neotokyo.in", "…": "…"}}
+ "refresh_token": "v1.MjAyNi…", "user": {"id": "11111111-2222-4333-8444-555555555555", "email": "asif.varma@example.test", "…": "…"}}
 ```
 - Keep `access_token`, `refresh_token`, `expires_at` (Unix seconds), `user.id` and `user.email` in the `neo_auth` DataStore (never in Room). Ignore every other key.
 - A wrong email or PIN answers `400`. Depending on the Auth version the body is `{"error": "invalid_grant", "error_description": "Invalid login credentials"}` or `{"code": 400, "error_code": "invalid_credentials", "msg": "Invalid login credentials"}`: read `error_code` / `error`, then `msg` / `error_description`, and show **"Wrong email or PIN."** for any `400` from this call.
@@ -601,7 +601,7 @@ The answer body is the function's JSON value itself. Errors are PostgREST's body
 ### 8.2 `my_work_profile()` — right after sign-in, cached for offline start
 `{}` →
 ```json
-{"id": "b115a7bf-7d5f-4c9e-9f2a-165aea55159a", "email": "athul.sudheer@neotokyo.in", "full_name": "Athul Sudheer",
+{"id": "11111111-2222-4333-8444-555555555555", "email": "asif.varma@example.test", "full_name": "Asif Varma",
  "designation": "Service Engineer", "department": "service", "tier": 2,
  "modules": {"service": "tech", "rma": "tech", "qc": "tech", "neohr": null, "tier": 2,
              "build_pool": true, "service_pool": true, "build_level": "junior"},
@@ -626,7 +626,7 @@ The answer body is the function's JSON value itself. Errors are PostgREST's body
 `{}` →
 ```json
 {"now": "2026-10-22T08:58:18.347+00:00", "claim_hours": 4, "offer_minutes": 30,
- "me": {"email": "athul.sudheer@neotokyo.in", "name": "Athul Sudheer", "designation": "Service Engineer", "tier": 2,
+ "me": {"email": "asif.varma@example.test", "name": "Asif Varma", "designation": "Service Engineer", "tier": 2,
         "build_pool": true, "service_pool": true, "build_level": "junior", "capacity_points": 5, "max_jobs": 3,
         "points": 2, "jobs": 1, "lead_builds": false, "lead_service": false, "desk_builds": true, "desk_service": true},
  "items": [
@@ -635,7 +635,7 @@ The answer body is the function's JSON value itself. Errors are PostgREST's body
    "build_tier": null, "needs_senior": false, "deadline": null,
    "queued_at": "2026-10-22T08:58:18.318+00:00", "claim_due": "2026-10-22T12:58:18.318+00:00", "cost": 2,
    "assignee_email": null, "assignee_name": null, "assigned_via": null, "assigned_at": null,
-   "offer": {"to_email": "athul.sudheer@neotokyo.in", "to_name": "Athul Sudheer", "kind": "manager", "by_name": "Jophy Joseph",
+   "offer": {"to_email": "asif.varma@example.test", "to_name": "Asif Varma", "kind": "manager", "by_name": "Liju George",
              "reason": "Closest to Kakkanad", "offered_at": "2026-10-22T08:58:18.337+00:00", "expires_at": "2026-10-22T09:28:18.337+00:00"},
    "declined_count": 0, "mine": false, "offered_to_me": true, "can_claim": true, "why_not": null},
   {"kind": "build", "id": "t_wqlegacy_queued", "code": "QUEUED", "title": "Legacy Waiting Build", "sub": "Ryzen 5 7600 · RTX 4060",
@@ -670,12 +670,12 @@ The answer body is the function's JSON value itself. Errors are PostgREST's body
 | `can_claim` | show **Claim** (an item offered to me is claimable: claiming = accepting) |
 | `why_not` | otherwise, the sentence to show instead (below), or `null` |
 
-`why_not` sentences (exact): "You don't have the Builds technician role." · "You don't have the Service technician role." · "You aren't in the build pool." · "You aren't in the service pool." · "This is a high-value build — only senior builders can take it." · "Offered to Athul Sudheer until 14:58." (India time).
+`why_not` sentences (exact): "You don't have the Builds technician role." · "You don't have the Service technician role." · "You aren't in the build pool." · "You aren't in the service pool." · "This is a high-value build — only senior builders can take it." · "Offered to Asif Varma until 14:58." (India time).
 
 `alerts` (leads only, of the kinds they lead, newest first, at most 50):
 ```json
 [{"id": 1, "kind": "declined", "item_kind": "service", "item_id": "s_mvjb6hjraugjf", "item_code": "NT-6V6KTW7J",
-  "title": "Networking", "body": "Adhil M declined NT-6V6KTW7J: Two visits already today", "person_name": "Adhil M",
+  "title": "Networking", "body": "Abin M declined NT-6V6KTW7J: Two visits already today", "person_name": "Abin M",
   "created_at": "2026-10-22T08:58:18.404+00:00"}]
 ```
 `kind`: `declined` (also "Offer to X ended — …" when the person was no longer eligible), `expired` ("No answer from X on CODE in 30 minutes."), `no_candidate` ("Nobody free can take CODE — offer it to someone or wait for room.").
@@ -691,10 +691,10 @@ The answer body is the function's JSON value itself. Errors are PostgREST's body
 ```
 Visit times are for service tickets only (as `service_claim`, §6.2); they are ignored for builds. Answers:
 ```json
-{"ok": true, "item": {"kind": "build", "id": "t_wqlegacy_queued", "mine": true, "assigned_via": "claim", "assignee_name": "Adhil", "…": "…"}}
+{"ok": true, "item": {"kind": "build", "id": "t_wqlegacy_queued", "mine": true, "assigned_via": "claim", "assignee_name": "Abin", "…": "…"}}
 {"ok": true, "already": true, "item": {…}}
-{"ok": false, "reason": "taken", "by": "Adhil", "by_email": "adhil.m@neotokyo.in", "at": "2026-10-22T08:58:18.383+00:00"}
-{"ok": false, "reason": "offered", "by": "Athul Sudheer", "to_name": "Athul Sudheer", "expires_at": "2026-10-22T09:28:18.337+00:00"}
+{"ok": false, "reason": "taken", "by": "Abin", "by_email": "abin.m@example.test", "at": "2026-10-22T08:58:18.383+00:00"}
+{"ok": false, "reason": "offered", "by": "Asif Varma", "to_name": "Asif Varma", "expires_at": "2026-10-22T09:28:18.337+00:00"}
 {"ok": false, "reason": "not_queued"}
 {"ok": false, "reason": "closed"}
 {"ok": false, "reason": "not_found"}
@@ -745,26 +745,26 @@ Service: every rule of `service_release` (§6.3) applies and its `"job"` is in t
 ### 8.8 `work_offer(p_kind, p_id, p_email, p_reason, p_expected)` — leads, online only
 `p_expected` is the assignee email the lead's screen showed (`null` = it showed the item unassigned). An empty `p_email` withdraws the live offer. After a withdrawal the server waits at least 10 minutes before it offers the item again by itself, so "withdraw, then offer to someone else" is never beaten by the clock. Withdrawing the app's own offer (`kind` `auto`) also skips that person for the item; a lead can still offer it to them by name.
 ```json
-{"p_kind": "service", "p_id": "s_mvjb6hjraugjf", "p_email": "athul.sudheer@neotokyo.in", "p_reason": "Closest to Kakkanad", "p_expected": null}
+{"p_kind": "service", "p_id": "s_mvjb6hjraugjf", "p_email": "asif.varma@example.test", "p_reason": "Closest to Kakkanad", "p_expected": null}
 ```
 ```json
-{"ok": true, "item": {"offer": {"to_email": "athul.sudheer@neotokyo.in", "kind": "manager", "expires_at": "…", "…": "…"}, "…": "…"}}
+{"ok": true, "item": {"offer": {"to_email": "asif.varma@example.test", "kind": "manager", "expires_at": "…", "…": "…"}, "…": "…"}}
 {"ok": true, "unchanged": true, "item": {…}}
 {"ok": true, "withdrawn": true, "item": {…}}
 {"ok": true, "withdrawn": false, "item": {…}}
-{"ok": false, "reason": "changed", "by": "Athul Sudheer", "by_email": "athul.sudheer@neotokyo.in", "at": "2026-10-22T08:58:18.374+00:00"}
-{"ok": false, "reason": "offered", "to_name": "Adhil M", "expires_at": "2026-10-22T09:28:18.398+00:00"}
+{"ok": false, "reason": "changed", "by": "Asif Varma", "by_email": "asif.varma@example.test", "at": "2026-10-22T08:58:18.374+00:00"}
+{"ok": false, "reason": "offered", "to_name": "Abin M", "expires_at": "2026-10-22T09:28:18.398+00:00"}
 ```
-`changed`: someone took or changed it since the screen loaded — refresh. `offered`: someone else holds a live offer — withdraw it first. An item that someone holds can be offered to someone else (a reassignment): the holder keeps it until the target accepts. Errors: `NEO_DENIED: Only a lead can offer work to a technician.`, `NEO_GATE: Say why you're offering it to them.`, `NEO_GATE: This one is finished.`, `NEO_GATE: No active staff account with that email.`, `NEO_GATE: Adhil M can't take this — they aren't in the build pool.` (and the other `why_not` reasons, said of them).
+`changed`: someone took or changed it since the screen loaded — refresh. `offered`: someone else holds a live offer — withdraw it first. An item that someone holds can be offered to someone else (a reassignment): the holder keeps it until the target accepts. Errors: `NEO_DENIED: Only a lead can offer work to a technician.`, `NEO_GATE: Say why you're offering it to them.`, `NEO_GATE: This one is finished.`, `NEO_GATE: No active staff account with that email.`, `NEO_GATE: Abin M can't take this — they aren't in the build pool.` (and the other `why_not` reasons, said of them).
 
 ### 8.9 `work_team()` — leads, `neohr` leads and tier 3+
 `{}` →
 ```json
 {"now": "2026-10-22T08:58:18.413+00:00",
- "people": [{"email": "adhil.m@neotokyo.in", "name": "Adhil M", "designation": "Senior System Integrator / Service Engineer", "tier": 2,
+ "people": [{"email": "abin.m@example.test", "name": "Abin M", "designation": "Senior System Integrator / Service Engineer", "tier": 2,
              "build_pool": true, "service_pool": true, "build_level": "senior", "capacity_points": 8, "max_jobs": 5,
              "points": 2, "jobs": 1, "qc_role": "tech", "service_role": "tech",
-             "items": [{"kind": "build", "id": "t_wqlegacy_adhil1", "code": "ADHIL1", "title": "Legacy Adhil Build", "stage": "building",
+             "items": [{"kind": "build", "id": "t_wqlegacy_abin1", "code": "ABIN01", "title": "Legacy Abin Build", "stage": "building",
                         "deadline": null, "assigned_at": "2026-10-21T08:58:18.054+00:00", "cost": 2}],
              "offers": [{"kind": "service", "id": "s_…", "code": "NT-…", "title": "…", "expires_at": "…", "offer_kind": "auto"}],
              "last_seen_at": "2026-10-22T08:40:02+00:00", "logs_today": 3}],
@@ -876,7 +876,7 @@ Shop days (India), inclusive, at most 62 days per call; `p_email` optional (one 
 ```
 ```json
 {"from": "2026-10-21", "to": "2026-10-21", "more": false,
- "rows": [{"id": "0b7d6a52-1f3e-4c1a-9d2e-5a6b7c8d9e0f", "employee_email": "athul.sudheer@neotokyo.in", "employee_name": "Athul Sudheer",
+ "rows": [{"id": "0b7d6a52-1f3e-4c1a-9d2e-5a6b7c8d9e0f", "employee_email": "asif.varma@example.test", "employee_name": "Asif Varma",
            "day": "2026-10-21", "title": "Re-cabled the office switch", "description": "Two ports dead", "category": "Networking",
            "location_name": "Kakkanad", "latitude": 10.0159, "longitude": 76.3419,
            "created_at": "2026-10-21T04:01:12+00:00", "updated_at": "2026-10-21T04:01:12+00:00"}]}
@@ -896,7 +896,7 @@ NeoHR 2.1 is a module of Neo OS: one Neo OS account, and everything a technician
 Any active staff member; `{}` →
 ```json
 {"now": "2026-10-22T11:12:40.096+00:00",
- "me": {"name": "Athul Sudheer", "designation": "Service Engineer", "tier": 2},
+ "me": {"name": "Asif Varma", "designation": "Service Engineer", "tier": 2},
  "mine": {"items": 0, "offers": 1, "due_today": 0, "overdue": 0},
  "queue": {"open": 3, "overdue": 2, "oldest_minutes": 360},
  "service": {"open": 3, "on_us": 2, "on_customer": 0, "on_supplier": 1, "ready_to_collect": 0, "visits_today": 0, "late": 1},
@@ -937,7 +937,7 @@ and a person with no work role and no pool (for example sales) gets only `{"now"
 | 1 | my build past its deadline / my late service job | "Past its deadline." / "Late — Diagnosing." (the stage's staff label, §12) | the deadline / when it entered the stage |
 | 2 | an unresolved alert of a kind I lead | the alert's `body` (§8.3) | when it was raised |
 | 3 | an open item past its 4 hours with no live offer that I could claim (eligible, not declined by me), or any such item of a kind I lead | "Nobody has claimed it in 4 hours." | its claim due time |
-| 4 | anyone's late work of a kind I lead | "Past its deadline. Adhil has it." / "Late — Parts on order. Ananthakrishnan A R has it." / "… Nobody has it." | as 1 |
+| 4 | anyone's late work of a kind I lead | "Past its deadline. Abin has it." / "Late — Parts on order. Owner Name has it." / "… Nobody has it." | as 1 |
 | 5 | my item due later today | "Due today at HH:MM." | its deadline |
 
 Refresh it on open, on pull-to-refresh and every 30 s while the tab is visible (after a fire-and-forget `work_tick()`). Offline: show the last answer with "as of HH:MM" (its `now`). Errors: only `NEO_DENIED: Sign in with an active staff account to do this.`
@@ -1007,8 +1007,8 @@ Use the `email` exactly as `my_work_profile()` returned it. Stage labels are in 
    Content-Type: application/json
 
    {"job_id": "s_mgx1k2abcde", "rma_case_id": null, "service_item_id": null, "path": "s_mgx1k2abcde/mh1v7k2c-4f9q2x7a.jpg",
-    "phase": "during", "role": "during", "remark": "Dust in the PSU fan", "remark_by": "Athul Sudheer",
-    "remark_at": "2026-10-22T11:20:05.000Z", "uploaded_by": "athul.sudheer@neotokyo.in", "uploaded_name": "Athul Sudheer"}
+    "phase": "during", "role": "during", "remark": "Dust in the PSU fan", "remark_by": "Asif Varma",
+    "remark_at": "2026-10-22T11:20:05.000Z", "uploaded_by": "asif.varma@example.test", "uploaded_name": "Asif Varma"}
    ```
    → `201` `[{…the row, with its id}]`. `role` from the phone: `condition`, `damage`, `during`, `after` or `other` (never `invoice`, `serial_label`, `vendor_doc`). `phase` follows the role: `condition` / `damage` → `intake`; `during` → `during`; `after` → `after`; `other` → `during`. `remark` is optional; when it is set, `remark_by` is the person's name (else their email) and `remark_at` now, otherwise all three are `null`. `service_item_id` may name one of the job's items (§10.2).
 5. **If the row is refused** (any HTTP error answer), remove the file — the uploader may delete their own:
@@ -1263,7 +1263,7 @@ What `invalid` accepts: `at` is ISO-8601 (`YYYY-MM-DDTHH:MM[:SS[.fraction]]`, th
 ### 14.5 Reads for the person
 **`hr_my_day(p_day, p_email)`** — `p_day` default today; `p_email` someone else's (approvers only: `NEO_DENIED: Only a head or a NeoHR lead can see someone else's day.`, `NEO_GATE: There is no staff account with that email.`). `{"p_day": "2026-10-21"}; returns` the day record (§14.1) plus:
 ```json
-{"now": "2026-10-22T15:23:49.087+00:00", "email": "athul.s@neotokyo.test", "name": "Athul Sudheer",
+{"now": "2026-10-22T15:23:49.087+00:00", "email": "asif.s@neotokyo.test", "name": "Asif Varma",
  "events": [{"id": "a1a1a1a1-0000-4000-8000-000000000001", "kind": "punch_in", "at": "2026-10-21T04:22:00+00:00",
              "device_at": "2026-10-21T04:22:00+00:00", "time_source": "device", "source": "phone", "note": null,
              "voided_at": null, "void_reason": null, "clock_mark": null}, "…"],
@@ -1272,13 +1272,13 @@ What `invalid` accepts: `at` is ISO-8601 (`YYYY-MM-DDTHH:MM[:SS[.fraction]]`, th
              "outcome": "done", "assumed_arrival": false, "open": false}],
  "requests": [{"id": "50353a75-e502-42cb-89af-79c9070c2992", "kind": "missed_punch", "status": "pending", "…": "…"}],
  "tracking": {"enabled": true, "reason": null, "…": "…"},
- "viewed_by": [{"name": "Jophy Joseph", "at": "2026-10-22T15:23:49.120+00:00"}]}
+ "viewed_by": [{"name": "Liju George", "at": "2026-10-22T15:23:49.120+00:00"}]}
 ```
 `events`: the punches of the day's sessions (voided ones included, with `voided_at` / `void_reason`); `clock_mark` is filled only on someone else's day (approvers, §14.12). `visits`: the on-site jobs of the day (applied `arrived` → next `departed` of the same job; `travel_min` from the latest `left_base`; a departed with no arrival → `minutes: null, assumed_arrival: true`; an arrival with no departure → `open: true`, minutes up to now / the punch-out / the cap). `tracking` and `viewed_by` (who opened your route that day) only on your own day.
 
-**`hr_route(p_email, p_day)`** — your own route, or (approvers) someone else's, which is **recorded in `hr_route_views`** and shown to the person. `{"p_email": "athul.s@neotokyo.test", "p_day": "2026-10-21"}; returns`
+**`hr_route(p_email, p_day)`** — your own route, or (approvers) someone else's, which is **recorded in `hr_route_views`** and shown to the person. `{"p_email": "asif.s@neotokyo.test", "p_day": "2026-10-21"}; returns`
 ```json
-{"now": "2026-10-22T15:23:49.12+00:00", "email": "athul.s@neotokyo.test", "name": "Athul Sudheer", "day": "2026-10-21",
+{"now": "2026-10-22T15:23:49.12+00:00", "email": "asif.s@neotokyo.test", "name": "Asif Varma", "day": "2026-10-21",
  "points": [{"at": "2026-10-21T09:30:00+00:00", "lat": 10.0159, "lng": 76.3419}, "…"],
  "stops": [{"arrived": "2026-10-21T09:30:00+00:00", "left": "2026-10-21T09:36:00+00:00", "minutes": 6,
             "lat": 10.015909, "lng": 76.34190914999999, "place_hint": "Shop"}, "…"],
@@ -1290,7 +1290,7 @@ What `invalid` accepts: `at` is ISO-8601 (`YYYY-MM-DDTHH:MM[:SS[.fraction]]`, th
 
 **`hr_my_month(p_month)`** — any day of the month (default this month). `{"p_month": "2026-10-01"}; returns`
 ```json
-{"now": "2026-10-22T15:23:49.129+00:00", "email": "athul.s@neotokyo.test", "month": "2026-10-01",
+{"now": "2026-10-22T15:23:49.129+00:00", "email": "asif.s@neotokyo.test", "month": "2026-10-01",
  "days": ["…one day record per day from the 1st to today (or the month's end)…"],
  "totals": {"present": 0, "late": 1, "half_day": 0, "absent": 0, "leave": 0, "off": 0, "worked_hours": 10.22, "km": 1.00,
             "ta": {"eligible": true, "rate": null, "amount": null, "approved": null}}}
@@ -1323,7 +1323,7 @@ The top-level shift fields are a display copy of the default row that was in for
 **`hr_request_create(p)`** `p = {"kind": "flexible_day", "date_from": "2026-10-22", "date_to": null, "reason": "RMA pickup at the distributor", "ref_code": "RM-7KQ2PX4D", "id": null}; returns`
 ```json
 {"ok": true, "duplicate": false,
- "request": {"id": "81268e70-d5ac-48f2-9568-2bbeb67e0415", "email": "athul.s@neotokyo.test", "name": "Athul Sudheer",
+ "request": {"id": "81268e70-d5ac-48f2-9568-2bbeb67e0415", "email": "asif.s@neotokyo.test", "name": "Asif Varma",
              "kind": "flexible_day", "date_from": "2026-10-22", "date_to": "2026-10-22", "half_day": false, "leave_type": null,
              "reason": "RMA pickup at the distributor", "ref_code": "RM-7KQ2PX4D", "missed_at": null, "missed_kind": null,
              "status": "pending", "decided_by_name": null, "decided_at": null, "decision_note": null,
@@ -1338,17 +1338,17 @@ The top-level shift fields are a display copy of the default row that was in for
 
 `date_to` defaults to `date_from`; ≤ 31 days; `date_from` at most 7 days back; `date_to` at most 90 days ahead (leave) / 31 (others). `reason` 3–500 characters; `ref_code` optional `NT-…` / `RM-…`. An optional client `id` makes a retry safe (`duplicate: true`). Errors: `NEO_GATE: Say what you're telling HR: late start, early leave, flexible day, field day, missed punch or leave.` · `NEO_GATE: Say why — at least 3 characters.` · `NEO_GATE: A job code looks like NT-7KQ2ACDE or RM-7KQ2PX4D.` · `NEO_GATE: Say which punch you missed: punch in, punch out, break start or break end.` · `NEO_GATE: Say when the missed punch was.` · `NEO_GATE: The missed punch can't be in the future.` · `NEO_GATE: Say which day.` · `NEO_GATE: The end date is before the start date.` · `NEO_GATE: Ask for at most 31 days at a time.` · `NEO_GATE: Say what kind of leave: casual, sick or other.` · `NEO_GATE: A half-day leave is for one day.` · `NEO_GATE: Tell HR within 7 days of the day.` · `NEO_GATE: That's too far ahead — ask closer to the date.` · `NEO_GATE: You already asked for leave on one of those days.` · `NEO_GATE: That request id is already used.`
 
-**`hr_request_cancel(p_id, p_note)`** — the owner: a pending request any time, an approved one before its first day; an approver (never their own): pending or approved, with `p_note`. Cancelling removes the roster rows the request made. `{"p_id": "81268e70-…", "p_note": null}; returns {"ok": true, "request": {…"status": "cancelled", "cancelled_by_name": "Athul Sudheer", "cancelled_at": "…"}}`. Already decided: `{"ok": false, "reason": "decided", "status": "cancelled", "by": "Athul Sudheer", "at": "…"}` — `by` / `at` are whoever cancelled it and when for a cancelled request, else whoever approved or rejected it (the same in `hr_request_decide` and `hr_correct`). Errors: `NEO_GATE: That request no longer exists.` · `NEO_DENIED: You can only cancel your own requests.` · `NEO_GATE: Say why you're cancelling it.` · `NEO_GATE: Fix an added punch with Correct… instead.` · `NEO_GATE: It has already started — ask a head or a NeoHR lead to cancel it.` · `NEO_GATE: The note is too long — keep it under 300 characters.`
+**`hr_request_cancel(p_id, p_note)`** — the owner: a pending request any time, an approved one before its first day; an approver (never their own): pending or approved, with `p_note`. Cancelling removes the roster rows the request made. `{"p_id": "81268e70-…", "p_note": null}; returns {"ok": true, "request": {…"status": "cancelled", "cancelled_by_name": "Asif Varma", "cancelled_at": "…"}}`. Already decided: `{"ok": false, "reason": "decided", "status": "cancelled", "by": "Asif Varma", "at": "…"}` — `by` / `at` are whoever cancelled it and when for a cancelled request, else whoever approved or rejected it (the same in `hr_request_decide` and `hr_correct`). Errors: `NEO_GATE: That request no longer exists.` · `NEO_DENIED: You can only cancel your own requests.` · `NEO_GATE: Say why you're cancelling it.` · `NEO_GATE: Fix an added punch with Correct… instead.` · `NEO_GATE: It has already started — ask a head or a NeoHR lead to cancel it.` · `NEO_GATE: The note is too long — keep it under 300 characters.`
 
 **`hr_requests_list(p_scope, p_from, p_to)`** — `mine` (default; optional date overlap filter), `pending` (approvers: everyone's), `all` (approvers: overlapping `p_from`…`p_to`, default the last 31 days to 90 ahead). At most 500, pending first. `{"p_scope": "pending"}; returns {"now": "…", "scope": "pending", "requests": [{…request…, "can_decide": true, "can_cancel": true}]}`. Errors: `NEO_DENIED: Only a head or a NeoHR lead can see everyone's requests.` · `NEO_GATE: The scope is mine, pending or all.`
 
 ### 14.7 Heads: the board, decisions, the register, corrections
-**`hr_request_decide(p_id, p_approve, p_note)`** — approvers, never on their own request. `{"p_id": "afd29cbb-…", "p_approve": true, "p_note": "Enjoy"}; returns {"ok": true, "request": {…"status": "approved", "decided_by_name": "Anagha K C", "decided_at": "…", "decision_note": "Enjoy"}}`. A request no longer pending: `{"ok": false, "reason": "decided", "status": "approved", "by": "Anagha K C", "at": "…"}` (for a cancelled request `by` / `at` are the canceller's, even when it was approved before). Errors: `NEO_DENIED: Only a head or a NeoHR lead can approve requests.` · `NEO_GATE: Say approve or reject.` · `NEO_GATE: That request no longer exists.` · `NEO_GATE: That punch no longer fits the day — use Correct….` (a missed punch whose punch is not taken, or would make a later punch irregular; it stays pending — Correct… approves it with the change it needs, `hr_correct` with `request_id`) · `NEO_GATE: The note is too long — keep it under 300 characters.`
+**`hr_request_decide(p_id, p_approve, p_note)`** — approvers, never on their own request. `{"p_id": "afd29cbb-…", "p_approve": true, "p_note": "Enjoy"}; returns {"ok": true, "request": {…"status": "approved", "decided_by_name": "Anju K C", "decided_at": "…", "decision_note": "Enjoy"}}`. A request no longer pending: `{"ok": false, "reason": "decided", "status": "approved", "by": "Anju K C", "at": "…"}` (for a cancelled request `by` / `at` are the canceller's, even when it was approved before). Errors: `NEO_DENIED: Only a head or a NeoHR lead can approve requests.` · `NEO_GATE: Say approve or reject.` · `NEO_GATE: That request no longer exists.` · `NEO_GATE: That punch no longer fits the day — use Correct….` (a missed punch whose punch is not taken, or would make a later punch irregular; it stays pending — Correct… approves it with the change it needs, `hr_correct` with `request_id`) · `NEO_GATE: The note is too long — keep it under 300 characters.`
 
 **`hr_board()`** — approvers. `{}; returns`
 ```json
 {"now": "2026-10-22T15:23:49.234+00:00", "counts": {"on_duty": 1, "absent": 20},
- "people": [{"email": "athul.s@neotokyo.test", "name": "Athul Sudheer", "designation": "Service Engineer", "self": false,
+ "people": [{"email": "asif.s@neotokyo.test", "name": "Asif Varma", "designation": "Service Engineer", "self": false,
              "status": "on_duty", "since": "2026-10-22T13:23:48.996+00:00", "state": "on_duty", "duty": "shop", "holiday": null,
              "shift": {"start": "09:30", "end": "18:30"}, "first_in": "2026-10-22T13:23:48.996+00:00", "worked_min": 120,
              "break_min": 0, "missed_out": false, "flex": false, "late_min": 553, "km": 0.00, "on_site": null,
@@ -1364,7 +1364,7 @@ Every active staff member. `on_site` is `{"job_id", "code", "title", "since"}` w
 {"ok": true,
  "event": {"id": "a06905d4-7445-445b-af22-2c2b9e1c5fc1", "kind": "punch_in", "at": "2026-10-19T04:11:00+00:00", "source": "hr",
            "time_source": "hr", "note": "Was at the counter, phone off", "voided_at": null, "void_reason": null,
-           "created_by_email": "anagha.hr@neotokyo.test"},
+           "created_by_email": "anju.hr@neotokyo.test"},
  "events": [{"…every change, in the order sent; a request's punch last…": "…"}],
  "day": {"day": "2026-10-19", "status": "half_day", "missed_out": true, "clock_marks": 0, "…": "…"},
  "days": [{"…the day record of every session day the changes touched, oldest first…": "…"}]}
@@ -1383,7 +1383,7 @@ Every active staff member. `on_site` is `{"job_id", "code", "title", "since"}` w
 **`hr_roster_get(p_from, p_to, p_email)`** — your own roster, or everyone's / one person's for an approver; ≤ 62 days, default this week (Monday–Sunday). `{"p_from": "2026-10-22", "p_to": "2026-10-28"}; returns`
 ```json
 {"now": "2026-10-22T15:23:49.082+00:00", "from": "2026-10-22", "to": "2026-10-28",
- "people": [{"email": "athul.s@neotokyo.test", "name": "Athul Sudheer", "designation": "Service Engineer", "self": true,
+ "people": [{"email": "asif.s@neotokyo.test", "name": "Asif Varma", "designation": "Service Engineer", "self": true,
              "days": [{"day": "2026-10-23", "duty": "field", "source": "roster", "note": "Site visits", "request_id": null, "holiday": null},
                       {"day": "2026-10-25", "duty": "leave", "source": "roster", "note": "Leave", "request_id": "afd29cbb-04f1-46bb-a20f-ede182042ae8", "holiday": null},
                       {"day": "2026-10-27", "duty": "off", "source": "holiday", "note": null, "request_id": null, "holiday": "Diwali"}, "…"]}],
@@ -1391,16 +1391,16 @@ Every active staff member. `on_site` is `{"job_id", "code", "title", "since"}` w
 ```
 Errors: `NEO_DENIED: Only a head or a NeoHR lead can see someone else's roster.` · `NEO_GATE: The end date is before the start date.` · `NEO_GATE: Ask for at most 62 days at a time.` · `NEO_GATE: There is no staff account with that email.`
 
-**`hr_roster_set(p_email, p_day, p_duty, p_note)`** — approvers, never their own; `p_duty` `shop` / `field` / `off` / `leave` / `wfh`, or `null` to clear; the last 62 days to a year ahead. `{"p_email": "athul.s@neotokyo.test", "p_day": "2026-10-23", "p_duty": "field", "p_note": "Site visits"}; returns {"ok": true, "email": "athul.s@neotokyo.test", "day": "2026-10-23", "duty": "field", "source": "roster", "note": "Site visits"}` (after a clear: the duty that now applies). Errors: `NEO_DENIED: Only a head or a NeoHR lead can change the roster.` · `NEO_GATE: There is no active staff account with that email.` · `NEO_GATE: Say which day.` · `NEO_GATE: Pick a day within the last 62 days or the next year.` · `NEO_GATE: A duty is shop, field, off, leave or wfh (work from home).` · `NEO_GATE: The note is too long — keep it under 200 characters.`
+**`hr_roster_set(p_email, p_day, p_duty, p_note)`** — approvers, never their own; `p_duty` `shop` / `field` / `off` / `leave` / `wfh`, or `null` to clear; the last 62 days to a year ahead. `{"p_email": "asif.s@neotokyo.test", "p_day": "2026-10-23", "p_duty": "field", "p_note": "Site visits"}; returns {"ok": true, "email": "asif.s@neotokyo.test", "day": "2026-10-23", "duty": "field", "source": "roster", "note": "Site visits"}` (after a clear: the duty that now applies). Errors: `NEO_DENIED: Only a head or a NeoHR lead can change the roster.` · `NEO_GATE: There is no active staff account with that email.` · `NEO_GATE: Say which day.` · `NEO_GATE: Pick a day within the last 62 days or the next year.` · `NEO_GATE: A duty is shop, field, off, leave or wfh (work from home).` · `NEO_GATE: The note is too long — keep it under 200 characters.`
 
 **`hr_holiday_set(p_day, p_name)`** — approvers; a null or empty name deletes it. `{"p_day": "2026-10-27", "p_name": "Diwali"}; returns {"ok": true, "day": "2026-10-27", "name": "Diwali"}`. Errors: `NEO_DENIED: Only a head or a NeoHR lead can change the roster.` · `NEO_GATE: Say which day.` · `NEO_GATE: A holiday's name is 2 to 80 characters.`
 
 ### 14.9 Settings (desktop, tier 4+)
 **`hr_settings_set(p)`** — keys: `shift_start`, `shift_end` (`"HH:MM"`), `grace_min`, `weekly_off` (`[0, 6]`), `half_day_min` — these take `effective_from` (default tomorrow, never before today) and write the default shift row; `track_interval_s`, `track_distance_m`, `retention_days`, `ta_rate_per_km` (null clears it), `office_lat` + `office_lng` (both or neither), `office_radius_m`, `max_session_h`, `attendance_from` (a date) apply at once. A new `max_session_h` re-folds every past session the server closed (its runs and worked time end at the new cap), so it drops every cached day km (`hr_day_km` rows with `final = false`; the final rows of purged days stay). A shift must end after it starts on every day, also for a person whose own row sets only a start or only an end and takes the other from the default row of that day: a default change that would break that for someone is refused, naming them. Returns `hr_settings_get()` plus `{"ok": true, "effective_from": "2026-10-23"}` (`null` when no shift key was sent). Errors: `NEO_DENIED: Only tier 4 and above can change attendance settings.` · `NEO_GATE: "<key>" is not a setting you can change here.` · `NEO_GATE: Grace must be between 0 and 120.` · `NEO_GATE: Half-day threshold must be between 60 and 600.` · `NEO_GATE: Tracking interval must be between 30 and 600.` · `NEO_GATE: Tracking distance must be between 25 and 1000.` · `NEO_GATE: Retention must be between 30 and 365.` · `NEO_GATE: Office radius must be between 50 and 2000.` · `NEO_GATE: Longest shift must be between 4 and 24.` · `NEO_GATE: The shift must end after it starts.` · `NEO_GATE: The shift must end after it starts — with <name>'s own start or end time it would not. Change theirs first.` · `NEO_GATE: Weekly off days are 0 (Sunday) to 6 (Saturday), each at most once.` · `NEO_GATE: Shift start must be a time like 09:30.` · `NEO_GATE: Changes apply from today onwards.` · `NEO_GATE: Travel allowance rate must be between 0 and 1000.` · `NEO_GATE: The office point needs both a latitude and a longitude.` · `NEO_GATE: That office point is not on the map.` · `NEO_GATE: Say from which day attendance counts.`
 
-**`hr_person_set(p_email, p)`** — tier 4+; a tier 4 changes only tier 1–3 accounts (`NEO_DENIED: Only the owner can change a tier 4 or 5 account.`); your own row only as tier 5. Keys: the shift keys (+ `effective_from`; `null` = use the default) and `ta_eligible`, `track_location`, `attendance_required` (at once). `{"p_email": "athul.s@neotokyo.test", "p": {"shift_start": "10:00", "shift_end": "19:00", "track_location": true}}; returns`
+**`hr_person_set(p_email, p)`** — tier 4+; a tier 4 changes only tier 1–3 accounts (`NEO_DENIED: Only the owner can change a tier 4 or 5 account.`); your own row only as tier 5. Keys: the shift keys (+ `effective_from`; `null` = use the default) and `ta_eligible`, `track_location`, `attendance_required` (at once). `{"p_email": "asif.s@neotokyo.test", "p": {"shift_start": "10:00", "shift_end": "19:00", "track_location": true}}; returns`
 ```json
-{"ok": true, "email": "athul.s@neotokyo.test", "effective_from": "2026-10-23",
+{"ok": true, "email": "asif.s@neotokyo.test", "effective_from": "2026-10-23",
  "person": {"ta_eligible": true, "track_location": true, "attendance_required": true, "shift_start": null, "shift_end": null, "weekly_off": null}}
 ```
 `person`'s `shift_start`, `shift_end`, `weekly_off` are the display copy of the person's own row in force **today** (India) — `null` when none is yet (today follows the default). The change above starts tomorrow, so it is not in them; it is in `hr_settings_get().people[].upcoming` until its day.
@@ -1410,15 +1410,15 @@ Errors: `NEO_DENIED: Only a head or a NeoHR lead can see someone else's roster.`
 **`hr_ta_report(p_month)`** — `{"p_month": "2026-09-01"}; returns`
 ```json
 {"now": "2026-10-22T15:23:49.356+00:00", "month": "2026-09-01", "closed": true, "rate": 8.50,
- "people": [{"email": "athul.s@neotokyo.test", "name": "Athul Sudheer", "self": false, "eligible": true,
+ "people": [{"email": "asif.s@neotokyo.test", "name": "Asif Varma", "self": false, "eligible": true,
              "days": [{"day": "2026-09-28", "km": 1.00}], "km": 1.00, "rate": 8.50, "amount": 8.50, "live_km": 1.00, "changed": false,
              "approved": null, "can_approve": true}, "…"]}
 ```
 Every active staff member (and anyone approved that month). `rate` = the settings rate for an eligible person (0 if not eligible). An approved month shows its snapshot (`km`, `rate`, `amount`) with `approved: {"by", "at", "note"}`, plus `live_km` and `changed` (`live_km` ≠ `km`).
 
-**`hr_ta_approve(p_email, p_month, p_note, p_expected_km)`** — send the km you showed. `{"p_email": "athul.s@neotokyo.test", "p_month": "2026-09-01", "p_note": "September visits", "p_expected_km": 1.00}; returns {"ok": true, "km": 1.00, "rate": 8.50, "amount": 8.50}`. The km changed since: `{"ok": false, "reason": "changed", "km": 1.00}` (refresh, "The km changed since you opened this — check and approve again."); already approved: `{"ok": false, "reason": "approved", "by": "Anagha K C", "at": "…"}`. Errors, in this order: the own-row sentence · `NEO_GATE: Approve a month after it ends.` · `NEO_GATE: Set the travel allowance rate first.` · `NEO_GATE: <name> isn't eligible for travel allowance.` — and `NEO_DENIED: Only a head or a NeoHR lead can approve travel allowance.` · `NEO_GATE: Say which month.` · `NEO_GATE: There is no staff account with that email.` · `NEO_GATE: The note is too long — keep it under 300 characters.`
+**`hr_ta_approve(p_email, p_month, p_note, p_expected_km)`** — send the km you showed. `{"p_email": "asif.s@neotokyo.test", "p_month": "2026-09-01", "p_note": "September visits", "p_expected_km": 1.00}; returns {"ok": true, "km": 1.00, "rate": 8.50, "amount": 8.50}`. The km changed since: `{"ok": false, "reason": "changed", "km": 1.00}` (refresh, "The km changed since you opened this — check and approve again."); already approved: `{"ok": false, "reason": "approved", "by": "Anju K C", "at": "…"}`. Errors, in this order: the own-row sentence · `NEO_GATE: Approve a month after it ends.` · `NEO_GATE: Set the travel allowance rate first.` · `NEO_GATE: <name> isn't eligible for travel allowance.` — and `NEO_DENIED: Only a head or a NeoHR lead can approve travel allowance.` · `NEO_GATE: Say which month.` · `NEO_GATE: There is no staff account with that email.` · `NEO_GATE: The note is too long — keep it under 300 characters.`
 
-**`hr_ta_unapprove(p_email, p_month, p_note)`** — tier 4+, never your own, with a note. `{"p_email": "athul.s@neotokyo.test", "p_month": "2026-09-01", "p_note": "Recount"}; returns {"ok": true, "removed": true}`. Errors: `NEO_DENIED: Only tier 4 and above can take a travel allowance approval back.` · `NEO_GATE: Say why you're taking the approval back.` · `NEO_GATE: Say which month.` · `NEO_DENIED: Only a head or a NeoHR lead can see travel allowance.` (the report)
+**`hr_ta_unapprove(p_email, p_month, p_note)`** — tier 4+, never your own, with a note. `{"p_email": "asif.s@neotokyo.test", "p_month": "2026-09-01", "p_note": "Recount"}; returns {"ok": true, "removed": true}`. Errors: `NEO_DENIED: Only tier 4 and above can take a travel allowance approval back.` · `NEO_GATE: Say why you're taking the approval back.` · `NEO_GATE: Say which month.` · `NEO_DENIED: Only a head or a NeoHR lead can see travel allowance.` (the report)
 
 ### 14.11 Distance, stops and km (HR-SPEC §9.5, verbatim)
 The shared fixtures (one line of JSON each, so their bytes never change with line endings):

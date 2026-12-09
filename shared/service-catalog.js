@@ -910,7 +910,7 @@
   //   copied         [10:14 am, 21/10/2026] Name: text
   //
   // opts.shopNames (optional): staff names the shop phone may be saved as,
-  // e.g. ['Anagha K C'], so their messages are never read as the customer's.
+  // e.g. ['Anju K C'], so their messages are never read as the customer's.
   var DATE = '(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})';
   var TIME = '(\\d{1,2})[:.](\\d{2})(?:[:.](\\d{2}))?(?:\\s*([ap])\\.?\\s?m\\.?)?';
   var RE_ANDROID = new RegExp('^' + DATE + ',?\\s+' + TIME + '\\s*[-\\u2013\\u2014]\\s+(.*)$', 'i');

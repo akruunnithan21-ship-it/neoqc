@@ -3355,8 +3355,8 @@ function populateWelcomeTicketSelect() {
 // ══════════════════════════════════════════════════════════════════════════
 //  THE BENCH (v2.0.0 Chunk E) — the Testing Client's own board.
 //  A technician signs in and sees the builds that are actually theirs. Tickets
-//  store a SHORT technician name ("Athul") while profiles carry the full name
-//  ("Athul Sudheer"), so the two are matched on shared name tokens rather than
+//  store a SHORT technician name ("Asif") while profiles carry the full name
+//  ("Asif Varma"), so the two are matched on shared name tokens rather than
 //  string equality. Service heads and above see everything — they supervise.
 // ══════════════════════════════════════════════════════════════════════════
 let benchShowAll = false;
@@ -6557,9 +6557,8 @@ function openSettingsModal() {
   document.getElementById('settings-default-test-duration').value = appState.settings.defaultTestDuration || '60';
   document.getElementById('settings-auto-pdf').checked = !!appState.settings.autoPdf;
 
-  // Dashboard portal tab
-  const pinEl = document.getElementById('settings-dashboard-pin');
-  if (pinEl) { pinEl.value = appState.settings.dashboardPin || '9374'; pinEl.type = 'password'; }
+  // Dashboard portal tab (9 Dec 2026: the shared "Dashboard Staff PIN" is gone;
+  // the website has used personal sign-ins since v2.0).
   const urgentEl = document.getElementById('settings-urgent-hours');
   if (urgentEl) urgentEl.value = appState.settings.urgentHours || 48;
 
@@ -7354,7 +7353,6 @@ async function saveSettingsNow() {
   appState.settings.minFurmark = parseInt(document.getElementById('settings-min-furmark').value) || 5000;
   appState.settings.defaultTestDuration = document.getElementById('settings-default-test-duration').value;
   appState.settings.autoPdf = document.getElementById('settings-auto-pdf').checked;
-  appState.settings.dashboardPin = (document.getElementById('settings-dashboard-pin')?.value || '').trim() || '9374';
   appState.settings.urgentHours  = parseInt(document.getElementById('settings-urgent-hours')?.value) || 48;
 
   await saveDatabase();
@@ -7518,33 +7516,6 @@ function setupEventListeners() {
       }
     });
   }
-  // Dashboard PIN — show/hide toggle
-  const btnTogglePin = document.getElementById('btn-toggle-pin-visibility');
-  if (btnTogglePin) {
-    btnTogglePin.addEventListener('click', () => {
-      const pinInput = document.getElementById('settings-dashboard-pin');
-      if (!pinInput) return;
-      const isHidden = pinInput.type === 'password';
-      pinInput.type = isHidden ? 'text' : 'password';
-      btnTogglePin.textContent = isHidden ? '🙈' : '👁';
-    });
-  }
-
-  // Dashboard PIN — copy to clipboard
-  const btnCopyPin = document.getElementById('btn-copy-dashboard-pin');
-  if (btnCopyPin) {
-    btnCopyPin.addEventListener('click', async () => {
-      const pin = document.getElementById('settings-dashboard-pin')?.value;
-      if (!pin) return;
-      try {
-        await navigator.clipboard.writeText(pin);
-        const orig = btnCopyPin.textContent;
-        btnCopyPin.textContent = 'Copied!';
-        setTimeout(() => { btnCopyPin.textContent = orig; }, 1500);
-      } catch (_) {}
-    });
-  }
-
   document.getElementById('btn-reseed-data').addEventListener('click', async () => {
     if (await showConfirm("This will overwrite your current tickets with mock demo data. Proceed?", { title: 'Reseed demo data', okText: 'Overwrite', danger: true })) {
       seedMockTickets();

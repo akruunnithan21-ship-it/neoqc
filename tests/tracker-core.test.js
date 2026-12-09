@@ -75,7 +75,7 @@ test('visit ranges share the am/pm when they can', function () {
 // ── Builds ──────────────────────────────────────────────────────────────────
 test('buildView: in testing, on track, newest event first', function () {
   var v = T.buildView({
-    code: 'qz7k2p', full: true, status: 'qc_testing', type: 'build', first_name: 'Arjun', technician: 'Athul',
+    code: 'qz7k2p', full: true, status: 'qc_testing', type: 'build', first_name: 'Arjun', technician: 'Asif',
     created_at: iso(NOW - 3 * DAY), deadline: iso(NOW + 2 * DAY),
     steps: [{ at: iso(NOW - 5 * HOUR), step: 'qc_testing' }, { at: iso(NOW - DAY), step: 'building' }, { at: iso(NOW - 3 * DAY), step: 'created' }]
   }, NOW);

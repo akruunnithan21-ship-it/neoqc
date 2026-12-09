@@ -31,12 +31,12 @@ function unit(o) {
 var intake = { id: 'i1', source: 'walk_in', sender_kind: 'customer', sender_name: 'Anjali M', sender_phone: '919847001002', received_at: ago(2 * D) };
 function buildT(o) {
   return Object.assign({ id: 't_abc123', customerName: 'Rahul P', customerPhone: '9847001099', status: 'building', createdAt: ago(4 * D),
-    updatedAt: ago(H), deadline: null, technician: 'Adhil M', specs: { cpu: 'Ryzen 7', gpu: 'RTX 4070' }, diagnostics: {} }, o);
+    updatedAt: ago(H), deadline: null, technician: 'Abin M', specs: { cpu: 'Ryzen 7', gpu: 'RTX 4070' }, diagnostics: {} }, o);
 }
 var nextId = 1;
 function contact(o) {
   return Object.assign({ id: nextId++, kind: 'service', ref_id: 'j1', at: ago(H), channel: 'call', outcome: 'told',
-    stage_key: 'diagnosing', stage_label: 'Diagnosing', by_name: 'Ancy Baby' }, o);
+    stage_key: 'diagnosing', stage_label: 'Diagnosing', by_name: 'Aparna Paul' }, o);
 }
 function run(o) {
   return K.build(Object.assign({ M: M, C: C, now: NOW, jobs: [], units: [], intakes: [intake], vendors: [], builds: [], contacts: [] }, o));
@@ -184,7 +184,7 @@ test('a build knows when each step was reached, and drops changes that changed n
     { timestamp: ago(20 * H), event: 'Deadline changed: 28/11 12:30 → 28/11 12:30 UTC', user: 'Neo Tokyo Kochi' }] } })] });
   var t = K.stepTimes(c, [], NOW);
   assert.strictEqual(t[2].at, Date.parse(ago(30 * H)));
-  assert.strictEqual(t[2].by, 'Adhil M');
+  assert.strictEqual(t[2].by, 'Abin M');
   assert.strictEqual(t[2].took, 30 * H);
   assert.strictEqual(K.feed(c, [], M, NOW).filter(function (x) { return /Deadline/.test(x.text); }).length, 0);
 });
@@ -251,16 +251,16 @@ test('RMA wording never names our distributor', function () {
 });
 test('a part ready at the centre: the date is our collect-by date', function () {
   var c = one({ units: [unit({ stage: 'with_vendor', submitted_at: ago(9 * D), vendor_accepted_at: ago(8 * D), vendor_ready_at: ago(4 * D), vendor_ready_via: 'collect',
-    expected_back_at: ago(2 * D), check_result: 'fault_confirmed', verified_at: ago(10 * D), handler_name: 'Anagha K C' })] });
+    expected_back_at: ago(2 * D), check_result: 'fault_confirmed', verified_at: ago(10 * D), handler_name: 'Anju K C' })] });
   assert.strictEqual(c.promiseKind, 'collect');
   assert.ok(/To collect from the centre by/.test(c.reasons[0].text), c.reasons[0].text);
-  assert.ok(/Ask Anagha K C when it will be collected/.test(K.whenLine(c, NOW)));
+  assert.ok(/Ask Anju K C when it will be collected/.test(K.whenLine(c, NOW)));
 });
 test('every RMA step has its date, person and time taken', function () {
-  var c = one({ units: [unit({ stage: 'with_vendor', checked_at: ago(40 * H), checked_by: 'anagha.kc@neotokyo.in', verified_at: ago(30 * H), verified_by: 'Anagha K C',
-    submitted_at: ago(10 * H), submitted_by: 'Anagha K C', check_result: 'fault_confirmed' })] });
+  var c = one({ units: [unit({ stage: 'with_vendor', checked_at: ago(40 * H), checked_by: 'anju.kc@example.test', verified_at: ago(30 * H), verified_by: 'Anju K C',
+    submitted_at: ago(10 * H), submitted_by: 'Anju K C', check_result: 'fault_confirmed' })] });
   var t = K.stepTimes(c, [], NOW);
-  assert.strictEqual(t[1].by, 'anagha.kc');
+  assert.strictEqual(t[1].by, 'anju.kc');
   assert.strictEqual(t[1].took, 10 * H);
   assert.strictEqual(t[3].took, 10 * H);      // the step it is on, so far
 });
@@ -276,7 +276,7 @@ test('shop stock has no customer and is left out', function () {
   assert.strictEqual(run({ intakes: [{ id: 'i1', source: 'stock', sender_kind: 'shop', sender_name: 'Neo Tokyo stock' }], units: [unit()] }).cases.length, 0);
 });
 test('our own technician is never taken for the customer', function () {
-  var r = run({ intakes: [{ id: 'i1', source: 'field', sender_kind: 'our_tech', sender_name: 'Jagath', sender_phone: '9999999999' }],
+  var r = run({ intakes: [{ id: 'i1', source: 'field', sender_kind: 'our_tech', sender_name: 'Hari', sender_phone: '9999999999' }],
     jobs: [job()], units: [unit({ service_job_id: 'j1' })] });
   var c = r.cases.filter(function (x) { return x.kind === 'rma'; })[0];
   assert.strictEqual(c.customer, 'Anjali M');
@@ -337,10 +337,10 @@ test('plain words: no jargon, no spec sheet when read aloud', function () {
 test('feed: newest first, contacts in, the assigning noise out', function () {
   var c = one({ jobs: [job()], contacts: [contact({ at: ago(2 * H), body: 'Told them we are checking' })] });
   var f = K.feed(c, [
-    { kind: 'stage', to_stage: 'received', at: ago(30 * H), actor_name: 'Vinayakan S' },
+    { kind: 'stage', to_stage: 'received', at: ago(30 * H), actor_name: 'Varun S' },
     { kind: 'offer', at: ago(29 * H) },
-    { kind: 'stage', to_stage: 'diagnosing', at: ago(5 * H), actor_name: 'Adhil M' },
-    { kind: 'note', at: ago(H), body: 'RAM looks bad', actor_name: 'Adhil M' }
+    { kind: 'stage', to_stage: 'diagnosing', at: ago(5 * H), actor_name: 'Abin M' },
+    { kind: 'note', at: ago(H), body: 'RAM looks bad', actor_name: 'Abin M' }
   ], M, NOW);
   assert.deepStrictEqual(f.map(function (x) { return x.type; }), ['note', 'contact', 'step', 'step']);
   assert.strictEqual(K.sinceTold(f, c).length, 0);
@@ -348,11 +348,11 @@ test('feed: newest first, contacts in, the assigning noise out', function () {
 test('step times: when each step was reached, by whom, for how long', function () {
   var c = one({ jobs: [job({ stage: 'quoted', received_at: ago(30 * H) })] });
   var t = K.stepTimes(c, [
-    { to_stage: 'received', at: ago(30 * H), actor_name: 'Vinayakan S' },
-    { to_stage: 'diagnosing', at: ago(20 * H), actor_name: 'Adhil M' },
-    { to_stage: 'quoted', at: ago(5 * H), actor_name: 'Adhil M' }
+    { to_stage: 'received', at: ago(30 * H), actor_name: 'Varun S' },
+    { to_stage: 'diagnosing', at: ago(20 * H), actor_name: 'Abin M' },
+    { to_stage: 'quoted', at: ago(5 * H), actor_name: 'Abin M' }
   ], NOW);
-  assert.strictEqual(t[0].by, 'Vinayakan S');
+  assert.strictEqual(t[0].by, 'Varun S');
   assert.strictEqual(t[0].took, 10 * H);
   assert.strictEqual(t[1].took, 15 * H);
   assert.strictEqual(t[2].took, 5 * H);

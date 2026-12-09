@@ -40,13 +40,13 @@ $$;
 do $$
 declare r record;
 begin
-  for r in select * from (values ('owner@t', 'Owner', 5), ('anagha@t', 'Anagha', 2), ('vina@t', 'Vinayakan', 2), ('ancy@t', 'Ancy', 2), ('sales@t', 'Sales', 1), ('lead@t', 'Lead', 4)) x(e, n, t) loop
+  for r in select * from (values ('owner@t', 'Owner', 5), ('anju@t', 'Anju', 2), ('vina@t', 'Varun', 2), ('aparna@t', 'Aparna', 2), ('sales@t', 'Sales', 1), ('lead@t', 'Lead', 4)) x(e, n, t) loop
     insert into auth.users values (gen_random_uuid());
     insert into public.profiles (id, email, full_name, tier, active, is_staff)
     select u.id, r.e, r.n, r.t, true, true from auth.users u where not exists (select 1 from public.profiles p where p.id = u.id) limit 1;
   end loop;
-  insert into public.module_access (profile_id, module, role) select id, 'rma', 'desk' from public.profiles where email in ('anagha@t', 'ancy@t', 'vina@t');
-  insert into public.module_access (profile_id, module, role) select id, 'service', 'desk' from public.profiles where email in ('anagha@t', 'ancy@t');
+  insert into public.module_access (profile_id, module, role) select id, 'rma', 'desk' from public.profiles where email in ('anju@t', 'aparna@t', 'vina@t');
+  insert into public.module_access (profile_id, module, role) select id, 'service', 'desk' from public.profiles where email in ('anju@t', 'aparna@t');
   insert into public.module_access (profile_id, module, role) select id, 'service', 'lead' from public.profiles where email in ('vina@t', 'lead@t');
   insert into public.rma_vendors (name, public_name, kind, typical_tat_days) values ('Centre', 'Centre', 'service_centre', 7);
 end $$;
@@ -54,14 +54,14 @@ end $$;
 \ir service-v2.18.sql
 \ir service-v2.19.sql
 
-insert into public.ticket_deleters (profile_id) select id from public.profiles where email in ('anagha@t', 'vina@t');
+insert into public.ticket_deleters (profile_id) select id from public.profiles where email in ('anju@t', 'vina@t');
 
 do $$
 declare
   r jsonb; v_job text; v_code text; v_item text; v_other text; v_case text; v_case2 text; v_in text; m1 bigint; m2 bigint; m3 bigint; d bigint; d2 bigint; n int;
   v_before jsonb; v_rma jsonb; v_crid uuid := gen_random_uuid();
 begin
-  perform public._as('anagha@t');
+  perform public._as('anju@t');
   r := public.service_create(jsonb_build_object('client_request_id', v_crid, 'service_type', 'in_store', 'channel', 'walk_in', 'category', 'repair',
     'customer_name', 'Arun', 'customer_phone', '9847002001', 'in_hand', true, 'reported_fault', 'Will not boot', 'data_consent', 'customer_backed_up', 'has_customer_data', true,
     'items', jsonb_build_array(jsonb_build_object('kind', 'laptop', 'label', 'Laptop X', 'purchase_source', 'unknown'), jsonb_build_object('kind', 'ssd', 'label', 'SSD Y', 'serial', 'S-1', 'purchase_source', 'unknown'))));
@@ -76,12 +76,12 @@ begin
   perform public._ok((select sender_phone is not null and sender_name = 'Arun' from public.rma_intakes where id = v_in), 'the RMA has the customer of its own');
 
   -- 1. who, and why
-  perform public._as('ancy@t'); perform public._refused(format('select public.service_delete(%L, ''because I say so'')', v_job), 'NEO_DENIED%');
+  perform public._as('aparna@t'); perform public._refused(format('select public.service_delete(%L, ''because I say so'')', v_job), 'NEO_DENIED%');
   perform public._as('lead@t'); perform public._refused(format('select public.service_delete(%L, ''because I say so'')', v_job), 'NEO_DENIED%');
   perform public._ok((public.rma_can_delete() ->> 'service')::boolean is false, 'a lead sees no button');
   perform set_config('request.jwt.claims', '{}', true); perform public._refused(format('select public.service_delete(%L, ''because I say so'')', v_job), 'NEO_DENIED%');
-  perform public._as('anagha@t');
-  perform public._ok((public.rma_can_delete() ->> 'service')::boolean and not (public.rma_can_delete() ->> 'owner')::boolean, 'anagha can, with a reason');
+  perform public._as('anju@t');
+  perform public._ok((public.rma_can_delete() ->> 'service')::boolean and not (public.rma_can_delete() ->> 'owner')::boolean, 'anju can, with a reason');
   perform public._refused(format('select public.service_delete(%L, ''  x '')', v_job), '%why this ticket%');
   perform public._refused(format('select public.service_delete(%L, null)', v_job), '%why this ticket%');
   perform public._refused(format('select public.service_delete(%L, %L)', v_job, repeat('x', 501)), '%500%');
@@ -99,7 +99,7 @@ begin
   -- 3. a running trip holds it back
   insert into public.hr_trips (id, employee_email, kind, ref_code, ref_id, started_at) values (gen_random_uuid(), 'vina@t', 'on_site', v_code, v_job, now());
   update public.hr_trips set profile_id = (select id from public.profiles where email = 'vina@t');
-  perform public._refused(format('select public.service_delete(%L, null)', v_job), '%Vinayakan is on a trip%');
+  perform public._refused(format('select public.service_delete(%L, null)', v_job), '%Varun is on a trip%');
   update public.hr_trips set ended_at = now();
 
   -- 4. all it carries
@@ -110,7 +110,7 @@ begin
   insert into public.service_quotes (id, job_id, version, status, lines, total, gst_included, sent_at) values ('q1', v_job, 1, 'sent', '[{"label":"x","price":100}]', 100, true, now());
   insert into public.service_payments (id, job_id, amount, method) values ('p1', v_job, 700, 'cash'), ('p2', v_job, 50.5, 'upi');
   insert into public.service_qc (id, job_id, status, goals, charge, stability_minutes, results, updated_at) values (nextval('service_qc_id_seq'), v_job, 'testing', '[]', 'free', 30, '{}', now());
-  insert into public.customer_questions (kind, ref_id, question, asked_by_email) values ('service', v_job, 'When?', 'ancy@t');
+  insert into public.customer_questions (kind, ref_id, question, asked_by_email) values ('service', v_job, 'When?', 'aparna@t');
   update public.rma_cases set followup_job_id = v_job where id = v_case;
   perform public._ok((select has_device_password from public.service_jobs where id = v_job) and exists (select 1 from public.service_secrets where job_id = v_job), 'it has a password');
   v_before := public._whole(v_job);
@@ -136,18 +136,18 @@ begin
   -- 5. the owner's list, and back exactly as it was
   perform public._as('owner@t');
   r := public.rma_deleted_list();
-  perform public._ok(jsonb_array_length(r) = 1 and r -> 0 ->> 'kind' = 'service' and r -> 0 ->> 'reason' = 'Entered twice by mistake' and r -> 0 ->> 'deleted_by_name' = 'Vinayakan'
+  perform public._ok(jsonb_array_length(r) = 1 and r -> 0 ->> 'kind' = 'service' and r -> 0 ->> 'reason' = 'Entered twice by mistake' and r -> 0 ->> 'deleted_by_name' = 'Varun'
     and r -> 0 ->> 'customer_name' = 'Arun' and (r -> 0 ->> 'paid')::numeric = 750.5 and not (r -> 0 ? 'snapshot'), 'the owner sees who, why and what was paid');
   r := public.rma_restore(d);
   perform public._ok(r ->> 'kind' = 'service' and r ->> 'public_code' = v_code, 'one restore for both kinds');
   perform public._ok(public._whole(v_job) = v_before, 'restored exactly: ' || (select string_agg(k, ', ') from jsonb_object_keys(v_before) k where public._whole(v_job) -> k is distinct from v_before -> k));
   perform public._ok((select not has_device_password from public.service_jobs where id = v_job), 'no password any more');
-  perform public._ok((select count(*) = 1 from public.service_events where job_id = v_job and body like 'Restored. It had been deleted by Vinayakan: Entered twice by mistake. The device password was not kept%' and not customer_visible), 'one line in its history');
+  perform public._ok((select count(*) = 1 from public.service_events where job_id = v_job and body like 'Restored. It had been deleted by Varun: Entered twice by mistake. The device password was not kept%' and not customer_visible), 'one line in its history');
   perform public._ok((select (to_jsonb(x) - 'updated_at') = (v_rma - 'updated_at') from public.rma_cases x where id = v_case), 'its RMA is linked again, the same as before');
   perform public._ok((select count(*) = 2 from public.service_items where job_id = v_job), 'no second item was made');
   perform public._refused(format('select public.rma_restore(%s)', d), 'NEO_STALE%');
   -- it works on as before: the same request makes no second ticket, it moves, it is tracked
-  perform public._as('anagha@t');
+  perform public._as('anju@t');
   r := public.service_create(jsonb_build_object('client_request_id', v_crid, 'service_type', 'in_store', 'channel', 'walk_in', 'category', 'repair', 'customer_name', 'Arun', 'customer_phone', '9847002001',
     'in_hand', true, 'reported_fault', 'Will not boot', 'data_consent', 'customer_backed_up', 'items', '[{"kind":"laptop","label":"Laptop X","purchase_source":"unknown"}]'::jsonb));
   perform public._ok(r ->> 'id' = v_job, 'a retry finds it');
@@ -173,7 +173,7 @@ begin
   perform public._ok((select customer_id is null and build_ticket_id is null and stage = 'closed' from public.service_jobs where id = v_job), 'links to what is gone are left out');
   perform public._ok(exists (select 1 from public.service_media where id = m2 and job_id = v_job and rma_case_id is null), 'the shared photo came back with the ticket');
   -- a ticket made meanwhile with the same code
-  perform public._as('anagha@t');
+  perform public._as('anju@t');
   r := public.service_create(jsonb_build_object('client_request_id', gen_random_uuid(), 'service_type', 'on_site', 'channel', 'phone', 'category', 'repair', 'customer_name', 'B', 'customer_phone', '9847002002',
     'reported_fault', 'x', 'site_address', 'Road 1', 'site_area', 'Kaloor', 'site_pincode', '682017', 'items', '[{"kind":"pc","label":"PC","purchase_source":"unknown"}]'::jsonb));
   v_other := r ->> 'id';
@@ -190,7 +190,7 @@ end $$;
 do $$
 declare j jsonb; r jsonb; v text;
 begin
-  perform public._as('anagha@t');
+  perform public._as('anju@t');
   j := public.rma_create('{"source":"walk_in","in_hand":true,"sender_kind":"customer","sender_name":"Old","sender_phone":"9847001001","units":[{"kind":"psu","brand":"ANT","model":"X","fault":"dead","purchase_source":"neo_tokyo"}]}');
   v := j -> 'units' -> 0 ->> 'id';
   r := public.rma_delete(v, 'A test part');
@@ -221,7 +221,7 @@ reset role;
 -- and back to v2.18
 \ir service-v2.19-rollback.sql
 do $$ declare j jsonb; r jsonb; begin
-  perform public._as('anagha@t');
+  perform public._as('anju@t');
   perform public._ok(not (public.rma_can_delete() ? 'service') and not exists (select 1 from public.deleted_tickets where kind = 'service'), 'v2.18 again');
   j := public.rma_create('{"source":"walk_in","in_hand":true,"sender_kind":"customer","sender_name":"New","sender_phone":"9847001009","units":[{"kind":"psu","brand":"ANT","model":"X","fault":"dead","purchase_source":"neo_tokyo"}]}');
   r := public.rma_delete(j -> 'units' -> 0 ->> 'id', 'A test part');

@@ -9,7 +9,7 @@
 
 ### Prerequisites
 1. Install **Node.js** (LTS version recommended) on the development PC.
-2. In this project folder (`c:\Users\Rony Thomas\Desktop\Aladeen`), double-click or run PowerShell and install dependencies:
+2. In this project folder (`c:\Users\<you>\Desktop\Aladeen`), double-click or run PowerShell and install dependencies:
    ```bash
    npm install
    ```
@@ -36,7 +36,7 @@ To keep multiple computers in your shop synchronized so everyone can see ticket 
 1. Create a free account at [Supabase](https://supabase.com).
 2. Create a new project named **Neo QC**.
 3. Open the **SQL Editor** in the Supabase sidebar.
-4. Open the [database.sql](file:///c:/Users/Rony%20Thomas/Desktop/Aladeen/database.sql) file from this folder, copy its contents, paste them into the Supabase SQL editor, and click **Run**.
+4. Open the [database.sql](file:///c:/Users/%3Cyou%3E/Desktop/Aladeen/database.sql) file from this folder, copy its contents, paste them into the Supabase SQL editor, and click **Run**.
 5. Go to your Supabase **Project Settings -> API** and copy:
    - **Project URL**
    - **anon / public API Key**

@@ -46,7 +46,7 @@ async function as(profile, answer) {
   return ctx.NeoQcModules;
 }
 
-var JAGATH = { id: 'u-jagath', full_name: 'Jagath', tier: 2, active: true };
+var HARI = { id: 'u-hari', full_name: 'Hari', tier: 2, active: true };
 var TECH = { service: 'tech', rma: null, qc: null, neohr: null, tier: 2,
              build_pool: false, service_pool: true, build_level: 'junior' };
 function withFlag(base, v) { var o = JSON.parse(JSON.stringify(base)); o.phone_only = v; return o; }
@@ -55,7 +55,7 @@ var tests = [];
 function test(name, fn) { tests.push({ name: name, fn: fn }); }
 
 test('phone-only technician: nothing opens, no home screen', async function () {
-  var M = await as(JAGATH, withFlag(TECH, true));
+  var M = await as(HARI, withFlag(TECH, true));
   assert.strictEqual(M.phoneOnly(), true);
   assert.strictEqual(M.firstHome(), null);
   ['overview', 'service', 'rma', 'builds', 'bench', 'settings', 'staff', 'client'].forEach(function (id) {
@@ -67,7 +67,7 @@ test('phone-only technician: nothing opens, no home screen', async function () {
 });
 
 test('same roles without the flag still land on Service', async function () {
-  var M = await as(JAGATH, TECH);
+  var M = await as(HARI, TECH);
   assert.strictEqual(M.phoneOnly(), false);
   assert.strictEqual(M.firstHome(), 'service');
   assert.strictEqual(M.canOpen('service'), true);
@@ -75,7 +75,7 @@ test('same roles without the flag still land on Service', async function () {
 });
 
 test('flag false behaves like no flag', async function () {
-  var M = await as(JAGATH, withFlag(TECH, false));
+  var M = await as(HARI, withFlag(TECH, false));
   assert.strictEqual(M.phoneOnly(), false);
   assert.strictEqual(M.firstHome(), 'service');
 });
@@ -83,7 +83,7 @@ test('flag false behaves like no flag', async function () {
 test('a malformed flag never blocks anyone', async function () {
   var vals = ['true', 1, 'yes', {}, null];
   for (var i = 0; i < vals.length; i++) {
-    var M = await as(JAGATH, withFlag(TECH, vals[i]));
+    var M = await as(HARI, withFlag(TECH, vals[i]));
     assert.strictEqual(M.phoneOnly(), false, JSON.stringify(vals[i]));
     assert.strictEqual(M.firstHome(), 'service', JSON.stringify(vals[i]));
   }
@@ -99,7 +99,7 @@ test('tier 3+ is never phone-only on the desktop', async function () {
 
 test('the flag is remembered on this PC (cached answer)', async function () {
   var ctx = load(withFlag(TECH, true));
-  ctx.currentProfile = JAGATH;
+  ctx.currentProfile = HARI;
   await ctx.NeoQcModules.refreshAccess();
   // The server then fails: the cached answer must still say phone-only.
   ctx.supabaseClient.rpc = function () { return Promise.resolve({ data: null, error: { message: 'offline' } }); };
@@ -110,11 +110,11 @@ test('the flag is remembered on this PC (cached answer)', async function () {
 });
 
 // ── 1.18: the customer success edition ──────────────────────────────────────
-var ANCY = { id: 'u-ancy', full_name: 'Ancy Baby', designation: 'Customer Success Executive', tier: 2, active: true };
+var APARNA = { id: 'u-aparna', full_name: 'Aparna Paul', designation: 'Customer Success Executive', tier: 2, active: true };
 var DESK = { service: 'desk', rma: 'desk', qc: null, neohr: null, tier: 2, build_pool: false, service_pool: false, build_level: null };
 
 test('customer success lands on the Customer desk, with a short rail', async function () {
-  var M = await as(ANCY, DESK);
+  var M = await as(APARNA, DESK);
   assert.strictEqual(M.edition(), 'care');
   assert.strictEqual(M.firstHome(), 'care');
   assert.strictEqual(M.canOpen('care'), true);
@@ -122,18 +122,18 @@ test('customer success lands on the Customer desk, with a short rail', async fun
   ['overview', 'bench'].forEach(function (id) { assert.strictEqual(M.onRail(id), false, id); });
 });
 test('the edition opens no door the roles do not: builds stay closed', async function () {
-  var M = await as(ANCY, DESK);
+  var M = await as(APARNA, DESK);
   assert.strictEqual(M.canOpen('staff'), false);
   assert.strictEqual(M.roleFor('qc'), null);
   assert.strictEqual(M.roleFor('service'), 'desk');
 });
 test('customer success without a Service or RMA role does not get the desk', async function () {
-  var M = await as(ANCY, { tier: 2 });
+  var M = await as(APARNA, { tier: 2 });
   assert.strictEqual(M.canOpen('care'), false);
   assert.notStrictEqual(M.firstHome(), 'care');
 });
 test('other desk staff are unchanged: no Customer desk, same home', async function () {
-  var M = await as({ id: 'u-anagha', designation: 'RMA Coordinator & QC Lead', tier: 2, active: true }, Object.assign({}, DESK, { qc: 'lead' }));
+  var M = await as({ id: 'u-anju', designation: 'RMA Coordinator & QC Lead', tier: 2, active: true }, Object.assign({}, DESK, { qc: 'lead' }));
   assert.strictEqual(M.edition(), 'standard');
   assert.strictEqual(M.canOpen('care'), false);
   assert.strictEqual(M.firstHome(), 'service');
@@ -146,12 +146,12 @@ test('leads can open the Customer desk, and still land on Overview', async funct
   assert.strictEqual(M.onRail('bench'), true);
 });
 test('a lead whose designation says customer success keeps the full app', async function () {
-  var M = await as(Object.assign({}, ANCY, { tier: 3 }), DESK);
+  var M = await as(Object.assign({}, APARNA, { tier: 3 }), DESK);
   assert.strictEqual(M.edition(), 'standard');
   assert.strictEqual(M.firstHome(), 'overview');
 });
 test('an inactive account gets nothing', async function () {
-  var M = await as(Object.assign({}, ANCY, { active: false }), DESK);
+  var M = await as(Object.assign({}, APARNA, { active: false }), DESK);
   assert.strictEqual(M.canOpen('care'), false);
   assert.strictEqual(M.firstHome(), null);
 });

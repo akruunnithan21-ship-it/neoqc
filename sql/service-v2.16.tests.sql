@@ -14,7 +14,7 @@ grant usage on schema public to anon, authenticated;
 create table public.profiles (email text primary key, full_name text, roles jsonb);
 create table public.service_jobs (id text primary key, public_code text, stage text);
 create table public.rma_cases (id text primary key, public_code text, stage text);
-insert into public.profiles values ('ancy@t', 'Ancy', '{"service":1,"rma":1}'), ('svc@t', 'Svc', '{"service":2}'), ('rma@t', 'Rma', '{"rma":1}'), ('none@t', 'None', '{}');
+insert into public.profiles values ('aparna@t', 'Aparna', '{"service":1,"rma":1}'), ('svc@t', 'Svc', '{"service":2}'), ('rma@t', 'Rma', '{"rma":1}'), ('none@t', 'None', '{}');
 insert into public.service_jobs values ('j1', 'NT-1', 'diagnosing'), ('j2', 'NT-2', 'closed');
 insert into public.rma_cases values ('u1', 'RM-1', 'with_vendor');
 create function public._who() returns text language sql stable as $$ select current_setting('t.who', true) $$;
@@ -46,9 +46,9 @@ begin
   perform set_config('t.who', 'rma@t', true);
   perform public._refused($q$select public.care_ask('{"kind":"service","ref_id":"j1","question":"x"}')$q$, 'NEO_DENIED%');
 
-  perform set_config('t.who', 'ancy@t', true);
+  perform set_config('t.who', 'aparna@t', true);
   r := public.care_ask('{"kind":"service","ref_id":"j1","question":"  Is the data safe? ","asked_by_email":"boss@t","code":"X","answer":"yes","status":"answered"}');
-  if r ->> 'question' <> 'Is the data safe?' or r ->> 'asked_by_email' <> 'ancy@t' or r ->> 'code' <> 'NT-1' or r ->> 'status' <> 'open' or r ->> 'answer' is not null then raise exception 'ask: %', r; end if;
+  if r ->> 'question' <> 'Is the data safe?' or r ->> 'asked_by_email' <> 'aparna@t' or r ->> 'code' <> 'NT-1' or r ->> 'status' <> 'open' or r ->> 'answer' is not null then raise exception 'ask: %', r; end if;
   q := (r ->> 'id')::bigint;
   r := public.care_ask('{"kind":"rma","ref_id":"u1","question":"When?"}');
   if r ->> 'code' <> 'RM-1' then raise exception 'rma code'; end if;
@@ -86,7 +86,7 @@ set role authenticated;
 do $$
 declare n int; ok boolean;
 begin
-  perform set_config('t.who', 'ancy@t', true); select count(*) into n from public.customer_questions; if n <> 3 then raise exception 'ancy reads %', n; end if;
+  perform set_config('t.who', 'aparna@t', true); select count(*) into n from public.customer_questions; if n <> 3 then raise exception 'aparna reads %', n; end if;
   perform set_config('t.who', 'svc@t', true); select count(*) into n from public.customer_questions where kind = 'rma'; if n <> 0 then raise exception 'service reads rma'; end if;
   perform set_config('t.who', 'none@t', true); select count(*) into n from public.customer_questions; if n <> 0 then raise exception 'none reads %', n; end if;
   ok := false; begin insert into public.customer_questions (kind, ref_id, question, asked_by_email) values ('service','j1','x','x'); exception when insufficient_privilege then ok := true; end; if not ok then raise exception 'insert'; end if;

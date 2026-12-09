@@ -7,7 +7,7 @@
 */
 'use strict';
 
-var VERSION = 'tracker-v4';
+var VERSION = 'tracker-v5';
 var SHELL = [
   '/',
   '/brand/logo.svg',
@@ -49,6 +49,12 @@ self.addEventListener('fetch', function (e) {
     e.respondWith(fetch(req).catch(function () { return caches.match('/'); }));
     return;
   }
+
+  // Only the tracker's own shell files are answered from the cache. Anything
+  // else (the staff portal's /app.js, /service.js, /shared/*, /vendor/*) goes to
+  // the network every time, so a fix reaches staff on the next load (v5,
+  // security list #19; v4 served every same-site file from the cache first).
+  if (SHELL.indexOf(url.pathname) === -1) return;
 
   // Shell files: answer from the cache, refresh it in the background.
   e.respondWith(caches.open(VERSION).then(function (cache) {

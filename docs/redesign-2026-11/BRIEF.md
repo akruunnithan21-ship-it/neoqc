@@ -49,7 +49,7 @@ warranty, and the customer gets a clear reason and reply.
 - After submitting, attach the **PDF or a photo of the receipt / job sheet**, and
   the **RMA reference / job no.**
 
-## 3. Service centres and brand portals (fields mostly manual; Anagha, RMA coordinator and QC, fills them in)
+## 3. Service centres and brand portals (fields mostly manual; Anju, RMA coordinator and QC, fills them in)
 
 | Centre | Brands | How it works |
 |---|---|---|
@@ -100,7 +100,7 @@ warranty, and the customer gets a clear reason and reply.
 ## 8. Look and feel
 
 - The Overview looks dull. Overhaul the UI with the **Neo Configurator** theme (the
-  owner's, not Rony's).
+  owner's, not Tony's).
 
 ## 9. Access
 
@@ -123,11 +123,11 @@ warranty, and the customer gets a clear reason and reply.
 
 ## Decisions so far (24 Nov 2026)
 
-- **Who keeps the desktop app:** Sreeraj P G (Service Team Lead, new; login to be
-  created by the owner), Anagha K C, Vinayakan S, Ancy Baby, Adhil M. The leads keep
-  it as always (owner, Ajay, Rony).
-  - Everyone else who works service is phone-only (Jagath today; Sreehari and
-    Anuranch when their logins exist).
+- **Who keeps the desktop app:** Gokul P G (Service Team Lead, new; login to be
+  created by the owner), Anju K C, Varun S, Aparna Paul, Abin M. The leads keep
+  it as always (owner, Rohan, Tony).
+  - Everyone else who works service is phone-only (Hari today; Sajan and
+    Bibin when their logins exist).
 - **RMA history after the warranty ends:** hidden from RMA lookups and repeat-claim
   suggestions, but kept in the customer's history. Nothing is deleted.
 - **RMA steps:** the owner wants the full list explained so they can put the steps

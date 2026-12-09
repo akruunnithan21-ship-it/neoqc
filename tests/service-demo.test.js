@@ -181,7 +181,7 @@ test('phones are obviously fake and A1-normalised, emails are example.com, staff
     if (e) assert.ok(/@([a-z]+\.)?example\.com$/.test(e), e);
   });
   assert.deepStrictEqual(d.staff.map(function (p) { return p.full_name; }).sort(),
-    ['Adhil M', 'Amal C Abi', 'Anagha K C', 'Ancy Baby', 'Athul Sudheer', 'Vinayakan S']);
+    ['Abin M', 'Akhil C Raj', 'Anju K C', 'Aparna Paul', 'Asif Varma', 'Varun S']);
   assert.strictEqual(new Set(d.staff.map(function (p) { return p.email; })).size, 6);
 });
 
@@ -323,7 +323,7 @@ test('the ten planned tickets are there as described', function () {
   near(NOW - ms(vi.stage_since), 16 * DAY, MIN, 'Vishnu 16 d');
 
   var kf = jobBy('Kerala Freight Co.');
-  assert.ok(kf.service_type === 'on_site' && kf.stage === 'on_site' && kf.assignee === 'Athul Sudheer' && kf.assigned_via === 'claim');
+  assert.ok(kf.service_type === 'on_site' && kf.stage === 'on_site' && kf.assignee === 'Asif Varma' && kf.assigned_via === 'claim');
   near(NOW - ms(kf.stage_since), 2 * HOUR, MIN, 'Kerala Freight 2 h');
   assert.ok(kf.visit_count >= 1 && ms(kf.visit_start) < NOW);
 
@@ -470,7 +470,7 @@ test('A4: a part linked to the ticket\'s own primary item is a whole-device RMA 
   });
 });
 
-test('A8: the field pull from Ramesh Iyer is with Athul, linked but not holding', function () {
+test('A8: the field pull from Ramesh Iyer is with Asif, linked but not holding', function () {
   var ra = jobBy('Ramesh Iyer');
   var pulled = d.units.filter(function (u) { return u.stage === 'with_tech'; });
   assert.strictEqual(pulled.length, 1);
@@ -478,8 +478,8 @@ test('A8: the field pull from Ramesh Iyer is with Athul, linked but not holding'
   var ik = INTAKES[u.intake_id];
   assert.strictEqual(ik.source, 'field');
   assert.strictEqual(ik.sender_kind, 'our_tech');
-  assert.strictEqual(ik.sender_name, 'Athul Sudheer');
-  assert.strictEqual(u.handler_name, 'Athul Sudheer');
+  assert.strictEqual(ik.sender_name, 'Asif Varma');
+  assert.strictEqual(u.handler_name, 'Asif Varma');
   assert.strictEqual(u.service_job_id, ra.id);
   assert.strictEqual(u.holds_ticket, false, 'non-holding: the ticket waits for the new PSU, not this one');
   assert.strictEqual(u.owner_name, 'Ramesh Iyer');
@@ -669,7 +669,7 @@ test('"closed today" stays today at any hour, and the build never throws', funct
 // ═══ Staff, technicians, customer lookup ════════════════════════════════
 
 test('techs mirror service_tech_list() and count from the jobs', function () {
-  assert.deepStrictEqual(d.techs.map(function (t) { return t.name; }), ['Adhil M', 'Amal C Abi', 'Athul Sudheer', 'Vinayakan S']);
+  assert.deepStrictEqual(d.techs.map(function (t) { return t.name; }), ['Abin M', 'Akhil C Raj', 'Asif Varma', 'Varun S']);
   d.techs.forEach(function (t) {
     // v2.2 (sql/work-queue.sql §2.7.13 + WQ-C12): + pools, level, load and capacity.
     assert.deepStrictEqual(Object.keys(t).sort(), ['build_level', 'build_pool', 'capacity_points', 'designation', 'email',
@@ -688,11 +688,11 @@ test('techs mirror service_tech_list() and count from the jobs', function () {
     assert.strictEqual(t.jobs, load.length, t.name + ' jobs');
     assert.strictEqual(t.points, load.reduce(function (s, j) { return s + (j.service_type === 'on_site' ? 2 : 1); }, 0), t.name + ' points');
   });
-  var amal = d.techs.filter(function (t) { return t.name === 'Amal C Abi'; })[0];
-  assert.strictEqual(amal.jobs, amal.open_count + 1, 'the live offer to Amal counts toward his load');
-  var athul = d.techs.filter(function (t) { return t.name === 'Athul Sudheer'; })[0];
-  assert.strictEqual(athul.in_queue_requested, 1);
-  var vin = d.techs.filter(function (t) { return t.name === 'Vinayakan S'; })[0];
+  var akhil = d.techs.filter(function (t) { return t.name === 'Akhil C Raj'; })[0];
+  assert.strictEqual(akhil.jobs, akhil.open_count + 1, 'the live offer to Akhil counts toward his load');
+  var asif = d.techs.filter(function (t) { return t.name === 'Asif Varma'; })[0];
+  assert.strictEqual(asif.in_queue_requested, 1);
+  var vin = d.techs.filter(function (t) { return t.name === 'Varun S'; })[0];
   assert.strictEqual(vin.visits_today, 1, "Nisha's visit today");
 });
 
@@ -707,7 +707,7 @@ test('lookupCustomer answers in the lookup_customer() shape', function () {
   assert.strictEqual(r.open_jobs[0].stage, 'at_vendor');
   assert.strictEqual(r.jobs_total, 1);
   assert.strictEqual(r.open_rma.length, 2);
-  assert.strictEqual(r.past_techs[0].name, 'Athul Sudheer');
+  assert.strictEqual(r.past_techs[0].name, 'Asif Varma');
   assert.ok(!('serial' in r.open_rma[0]), 'no serials in the lookup');
   var owner = Demo.lookupCustomer(d, '9847001021');
   assert.strictEqual(owner.open_rma.length, 1, 'an end customer finds their part by their own phone');

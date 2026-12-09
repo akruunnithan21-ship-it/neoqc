@@ -684,7 +684,7 @@
         <input id="pf-confirm-pin" class="pf-input" type="password" inputmode="numeric" placeholder="Confirm PIN" autocomplete="new-password">
         <button id="pf-pin-save" class="btn-primary">Update PIN</button>
       </div>
-      <p class="pf-pinhint">Use the same number of digits as your current PIN.</p>
+      <p class="pf-pinhint">At least 6 digits (8 from tier 4), up to 20. A longer PIN is much harder to guess.</p>
 
       <div id="pf-status" class="pf-status"></div>
     </div>
@@ -719,14 +719,14 @@
     <div class="loading-ring"></div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../vendor/supabase-js/supabase.js"></script>
   <script src="../shared/icons.js"></script>
   <script src="../shared/diagnostics-render.js"></script>
   <script src="../shared/matcher.js"></script>
   <script src="../shared/ppi.js"></script>
   <script src="../shared/ppi-sync.js"></script>
   <script src="../shared/invoice-import.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script src="../vendor/pdfjs/pdf.min.js"></script>
   <script src="../shared/service-status.js"></script>
   <script src="../shared/service-catalog.js"></script>
   <script src="boot.js"></script>

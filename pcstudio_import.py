@@ -82,7 +82,7 @@ RETRY_BACKOFF = 2.0      # base seconds for exponential backoff between retries 
 CHECKPOINT_EVERY = 100   # flush catalog.json every N products so a mid-run drop never loses progress
 
 HEADERS = {
-    "User-Agent": "NeoQC-PriceIndexBot/1.0 (internal tool; contact akruunnithan21@gmail.com)",
+    "User-Agent": "NeoQC-PriceIndexBot/1.0 (internal tool; +https://service.neotokyo.in)",
     "Accept-Language": "en-IN,en;q=0.9",
 }
 

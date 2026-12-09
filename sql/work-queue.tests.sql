@@ -193,11 +193,11 @@ revoke all on function neo_wqt.room(text, int, int) from public, anon, authentic
 -- ── 1. Test users, their roles and work settings ────────────────────────────
 insert into neo_wqt.users (alias, id, email, tier, name)
 select a.alias, p.id, p.email, p.tier, p.full_name
-  from (values ('owner', 'ananthakrishnan@neotokyo.in'), ('ceo', 'ajay.joy@neotokyo.in'),
-               ('cto', 'rony.thomas@neotokyo.in'), ('head', 'jophy.joseph@neotokyo.in'),
-               ('desk', 'anagha.kc@neotokyo.in'), ('tech1', 'athul.sudheer@neotokyo.in'),
-               ('tech2', 'adhil.m@neotokyo.in'), ('tech3', 'amal.c@neotokyo.in'),
-               ('sales', 'kiran.raj@neotokyo.in'), ('plain', 'arathy.shibu@neotokyo.in')) as a(alias, email)
+  from (values ('owner', 'owner@example.test'), ('ceo', 'rohan.das@example.test'),
+               ('cto', 'tony.mathew@example.test'), ('head', 'liju.george@example.test'),
+               ('desk', 'anju.kc@example.test'), ('tech1', 'asif.varma@example.test'),
+               ('tech2', 'abin.m@example.test'), ('tech3', 'akhil.c@example.test'),
+               ('sales', 'vivek.nair@example.test'), ('plain', 'shreya.mohan@example.test')) as a(alias, email)
   join public.profiles p on lower(p.email) = a.email;
 
 do $$
@@ -410,7 +410,7 @@ begin
                          '_build_tier parses safely, clamps 1..5, defaults to 1');
   perform neo_wqt.assert(public._designation_key('  Service   Engineer ') = 'service engineer'
                          and public._designation_key(null) = '', '_designation_key normalises');
-  perform neo_wqt.assert(public._first_name('  Adhil   M ') = 'Adhil' and public._first_name(null) = '', '_first_name');
+  perform neo_wqt.assert(public._first_name('  Abin   M ') = 'Abin' and public._first_name(null) = '', '_first_name');
   perform neo_wqt.assert((public._work_defaults('senior')).capacity = 8 and (public._work_defaults('senior')).max_jobs = 5
                          and (public._work_defaults('junior')).capacity = 5 and (public._work_defaults('junior')).max_jobs = 3
                          and (public._work_defaults(null)).capacity = 6 and (public._work_defaults(null)).max_jobs = 4,
@@ -1014,7 +1014,7 @@ begin
                               missing_components_toggle, missing_components, build_checks, qc_checks, diagnostics, serials, specs)
   values ('t_wqt_web1', now(), now(), 'build', 'Zq Website Quote', now() + interval '5 days', null, 'awaiting', true, '',
           '{"cpuRamSsd":false}', '{}', '{}', '{"motherboard":""}',
-          '{"cpu":"i5","__build":{"salesExec":"kiran.raj@neotokyo.in","importance":"light","tier":1},"__procurement":{"received":false}}');
+          '{"cpu":"i5","__build":{"salesExec":"vivek.nair@example.test","importance":"light","tier":1},"__procurement":{"received":false}}');
   select * into t from public.tickets where id = 't_wqt_web1';
   perform neo_wqt.assert(t.queued_at is null and t.technician_email is null and t.assigned_via is null,
                          'the website''s quote is not queued');

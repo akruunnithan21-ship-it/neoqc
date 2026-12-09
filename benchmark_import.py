@@ -43,7 +43,7 @@ except ImportError:
     raise SystemExit("pip install requests beautifulsoup4 lxml")
 
 HEADERS = {
-    "User-Agent": "NeoQC-BenchmarkBot/1.0 (internal; contact akruunnithan21@gmail.com)",
+    "User-Agent": "NeoQC-BenchmarkBot/1.0 (internal; +https://service.neotokyo.in)",
     "Accept-Language": "en-US,en;q=0.9",
 }
 DELAY = 1.5

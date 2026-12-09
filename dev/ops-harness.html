@@ -38,12 +38,12 @@
     so nothing here can reach a database. No credentials of any kind.
 
     "Viewing as" in the bar switches the signed-in person and re-renders:
-      care   Ancy Baby from the demo staff, tier 2, customer success: the Customer
+      care   Aparna Paul from the demo staff, tier 2, customer success: the Customer
              desk (1.18) with STUBBED contacts kept in memory, so logging works here
              ?log=off   a server without the contact log (v2.15)
       lead   tier 5 owner (lead in every module)
-      tech   Athul Sudheer from the demo staff, tier 2, service tech + RMA tech
-      desk   Anagha K C from the demo staff, tier 1, service desk + RMA desk
+      tech   Asif Varma from the demo staff, tier 2, service tech + RMA tech
+      desk   Anju K C from the demo staff, tier 1, service desk + RMA desk
       sales  a tier-1 salesperson with RMA desk only
       hr     a tier-2 HR person: NeoHR lead and nothing else (lands on NeoHR)
     Module roles reach modules.js the way an offline sign-in does: through
@@ -146,10 +146,10 @@
     <div class="hx-btns">
       <label class="hx-who" for="hx-role">Viewing as</label>
       <select id="hx-role" class="hx-select">
-        <option value="care">Customer success — Ancy, tier 2</option>
+        <option value="care">Customer success — Aparna, tier 2</option>
         <option value="lead">Lead — tier 5 owner</option>
-        <option value="tech">Tech — Athul, tier 2</option>
-        <option value="desk">Desk — Anagha, tier 1</option>
+        <option value="tech">Tech — Asif, tier 2</option>
+        <option value="desk">Desk — Anju, tier 1</option>
         <option value="sales">Sales — tier 1, RMA only</option>
         <option value="hr">HR — tier 2, NeoHR lead</option>
       </select>
@@ -476,13 +476,13 @@ hxStore('neo_demo_ops', '1');
 // The technician and the desk clerk are people from the demo staff, so the
 // demo tickets assigned to them really are theirs ("Mine", claimed jobs).
 var HX_PEOPLE = {
-  care:  { tag: 'CUSTOMER SUCCESS · TIER 2 · SERVICE/RMA DESK', tier: 2, demoId: 'demo_p_ancy', designation: 'Customer Success Executive', ownDesignation: true,
+  care:  { tag: 'CUSTOMER SUCCESS · TIER 2 · SERVICE/RMA DESK', tier: 2, demoId: 'demo_p_aparna', designation: 'Customer Success Executive', ownDesignation: true,
            modules: { service: 'desk', rma: 'desk' } },
   lead:  { tag: 'LEAD · TIER 5 · BOTH POOLS', tier: 5, id: 'harness-owner', email: 'owner@harness.invalid', full_name: 'Harness Owner', designation: 'Owner',
            modules: { service: null, rma: null, qc: null, build_pool: true, service_pool: true, build_level: 'senior' } },
-  tech:  { tag: 'TECH · TIER 2 · SERVICE/RMA/BUILDS TECH · BOTH POOLS', tier: 2, demoId: 'demo_p_athul', designation: 'Technician',
+  tech:  { tag: 'TECH · TIER 2 · SERVICE/RMA/BUILDS TECH · BOTH POOLS', tier: 2, demoId: 'demo_p_asif', designation: 'Technician',
            modules: { service: 'tech', rma: 'tech', qc: 'tech', build_pool: true, service_pool: true, build_level: 'junior' } },
-  desk:  { tag: 'DESK · TIER 1 · SERVICE/RMA/BUILDS DESK', tier: 1, demoId: 'demo_p_anagha', designation: 'Service desk', modules: { service: 'desk', rma: 'desk', qc: 'desk' } },
+  desk:  { tag: 'DESK · TIER 1 · SERVICE/RMA/BUILDS DESK', tier: 1, demoId: 'demo_p_anju', designation: 'Service desk', modules: { service: 'desk', rma: 'desk', qc: 'desk' } },
   sales: { tag: 'SALES · TIER 1 · RMA DESK ONLY', tier: 1, id: 'harness-sales', email: 'sales@harness.invalid', full_name: 'Harness Sales', designation: 'Sales', modules: { service: null, rma: 'desk' } },
   hr:    { tag: 'HR · TIER 2 · NEOHR LEAD ONLY', tier: 2, id: 'harness-hr', email: 'hr@harness.invalid', full_name: 'Harness HR', designation: 'HR', modules: { neohr: 'lead' } }
 };
@@ -540,21 +540,21 @@ function hxSignIn(key) {
 var appState = {
   settings: {},
   tickets: [
-    { id: 't_hxdemo01', customerName: 'Demo build — Rahul P', status: 'building', technician: 'Athul',
+    { id: 't_hxdemo01', customerName: 'Demo build — Rahul P', status: 'building', technician: 'Asif',
       specs: { cpu: 'Ryzen 7 7800X3D', gpu: 'RTX 4070 Super' },
       deadline: new Date(Date.now() + 2 * 86400000).toISOString(),
-      customerPhone: '919847001002', technicianEmail: 'athul@harness.invalid',
+      customerPhone: '919847001002', technicianEmail: 'asif@harness.invalid',
       buildChecks: { cpuRamSsd: true, moboCase: true, cooler: true }, qcChecks: {},
       diagnostics: { eventLog: [
         { timestamp: new Date(Date.now() - 24 * 3600000).toISOString(), event: 'Ticket created', user: 'Harness Owner' },
-        { timestamp: new Date(Date.now() - 5 * 3600000).toISOString(), event: 'Status changed: Awaiting components → Build commenced', user: 'Athul' } ] },
+        { timestamp: new Date(Date.now() - 5 * 3600000).toISOString(), event: 'Status changed: Awaiting components → Build commenced', user: 'Asif' } ] },
       createdAt: new Date(Date.now() - 86400000).toISOString(), updatedAt: new Date(Date.now() - 5 * 3600000).toISOString() },
-    { id: 't_hxdemo02', customerName: 'Demo build — Priya N', status: 'waiting_qc', technician: 'Adhil',
+    { id: 't_hxdemo02', customerName: 'Demo build — Priya N', status: 'waiting_qc', technician: 'Abin',
       specs: { cpu: 'Core i5-14400F', gpu: 'RX 7600' },
       deadline: new Date(Date.now() - 3600000).toISOString(),
       customerPhone: '919847001777', buildChecks: { cpuRamSsd: true, moboCase: true, cooler: true, cables: true, posted: true }, qcChecks: {},
       createdAt: new Date(Date.now() - 3 * 86400000).toISOString(), updatedAt: new Date(Date.now() - 26 * 3600000).toISOString() },
-    { id: 't_hxdemo03', customerName: 'Demo build — Suresh K', status: 'completed', technician: 'Adhil',
+    { id: 't_hxdemo03', customerName: 'Demo build — Suresh K', status: 'completed', technician: 'Abin',
       specs: { cpu: 'Ryzen 5 7600', gpu: 'RTX 4060' }, customerPhone: '919847001778', deadline: new Date(Date.now() + 86400000).toISOString(),
       buildChecks: { cpuRamSsd: true, moboCase: true, cooler: true, cables: true, posted: true }, qcChecks: {}, stressSignedOff: true,
       completedAt: new Date(Date.now() - 6 * 3600000).toISOString(),
@@ -729,7 +729,7 @@ function switchScreen(mode) {
     var n = 0, list = [];
     function add(kind, ref, hoursAgo, channel, outcome, key, label, body, nextHours) {
       list.push({ id: ++n, kind: kind, ref_id: ref, at: new Date(Date.now() - hoursAgo * 3600000).toISOString(), channel: channel, outcome: outcome,
-        stage_key: key, stage_label: label, body: body, by_email: 'ancybaby@neotokyo.in', by_name: 'Ancy Baby',
+        stage_key: key, stage_label: label, body: body, by_email: 'aparna.paul@example.test', by_name: 'Aparna Paul',
         next_update_at: nextHours == null ? null : new Date(Date.now() + nextHours * 3600000).toISOString() });
     }
     add('service', 'demo_s_sandeep', 50, 'call', 'told', 'verifying', 'Verifying / soak', 'Told them the repair is done and it is on test.');
@@ -746,7 +746,7 @@ function switchScreen(mode) {
     var qs = [], qn = 0, subs = [];
     var ask = function (kind, ref, q, hoursAgo, answer, ansHoursAgo) {
       qs.push({ key: 'q:' + (++qn), kind: kind, ref_id: ref, question: q, answer: answer || null, status: answer ? 'answered' : 'open', asked_at: new Date(Date.now() - hoursAgo * 3600000).toISOString(),
-        asked_by: 'Ancy Baby', answered_at: answer ? new Date(Date.now() - ansHoursAgo * 3600000).toISOString() : null, answered_by: answer ? 'Adhil M' : '' });
+        asked_by: 'Aparna Paul', answered_at: answer ? new Date(Date.now() - ansHoursAgo * 3600000).toISOString() : null, answered_by: answer ? 'Abin M' : '' });
     };
     ask('service', 'demo_s_arjun', 'Is the data on the SSD safe?', 5);
     ask('service', 'demo_s_kiran', 'Can it be ready before Friday evening?', 30, 'Yes, testing finishes tomorrow morning.', 2);

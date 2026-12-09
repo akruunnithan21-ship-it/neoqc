@@ -20,7 +20,7 @@ select set_config('neo.migrating', '1', true);
 insert into public.tickets (id, type, customer_name, technician, status, customer_phone, deadline, diagnostics, serials)
 values
   -- A: phone on file, completed, with QC data and an event log
-  ('t_zztest01qz7k2p', 'build', 'Arjun R Kumar', 'Athul Sudheer', 'completed', '+91 90000 00301',
+  ('t_zztest01qz7k2p', 'build', 'Arjun R Kumar', 'Asif Varma', 'completed', '+91 90000 00301',
    now() + interval '1 day',
    jsonb_build_object(
      'cpuTempMax', 79, 'gpuTempMax', '71', 'cinebench', 31250, 'ramStress', 'passed',
@@ -34,10 +34,10 @@ values
         'workers', jsonb_build_array(jsonb_build_object('id', 1, 'errors', 0), jsonb_build_object('id', 2, 'errors', 0))),
      'portScan', jsonb_build_object('usbControllers', jsonb_build_array('{}'::jsonb, '{}'::jsonb), 'audioEndpoints', jsonb_build_array('Speakers')),
      'eventLog', jsonb_build_array(
-        jsonb_build_object('timestamp', '2026-11-18T05:00:00.000Z', 'event', 'Ticket created for Arjun R Kumar (New PC Build)', 'user', 'Athul'),
-        jsonb_build_object('timestamp', '2026-11-19T06:00:00.000Z', 'event', 'Status changed: "Awaiting Components" → "Build Commenced"', 'user', 'Athul'),
-        jsonb_build_object('timestamp', '2026-11-19T07:00:00.000Z', 'event', '⚑ Flag raised (gpu): internal note', 'user', 'Athul'),
-        jsonb_build_object('timestamp', '2026-11-20T08:00:00.000Z', 'event', 'Status changed: "Awaiting QC" → "QC Stress Testing"', 'user', 'Athul'))),
+        jsonb_build_object('timestamp', '2026-11-18T05:00:00.000Z', 'event', 'Ticket created for Arjun R Kumar (New PC Build)', 'user', 'Asif'),
+        jsonb_build_object('timestamp', '2026-11-19T06:00:00.000Z', 'event', 'Status changed: "Awaiting Components" → "Build Commenced"', 'user', 'Asif'),
+        jsonb_build_object('timestamp', '2026-11-19T07:00:00.000Z', 'event', '⚑ Flag raised (gpu): internal note', 'user', 'Asif'),
+        jsonb_build_object('timestamp', '2026-11-20T08:00:00.000Z', 'event', 'Status changed: "Awaiting QC" → "QC Stress Testing"', 'user', 'Asif'))),
    jsonb_build_object('motherboard', 'SERIAL-SHOULD-NOT-LEAK')),
   -- B: no phone on file (made before this release)
   ('t_zztest02lg8m3n', 'build', 'Old Customer', 'Vishnu', 'building', null, null, '{}'::jsonb, '{}'::jsonb),
@@ -68,7 +68,7 @@ begin
   if (r ->> 'full')::boolean is not true then raise exception 'FAIL: phone match should give the full view: %', r; end if;
   if r ->> 'code' <> 'QZ7K2P' then raise exception 'FAIL: code should be QZ7K2P, got %', r ->> 'code'; end if;
   if r ->> 'first_name' <> 'Arjun' then raise exception 'FAIL: first name only, got %', r ->> 'first_name'; end if;
-  if r ->> 'technician' <> 'Athul' then raise exception 'FAIL: technician first name only, got %', r ->> 'technician'; end if;
+  if r ->> 'technician' <> 'Asif' then raise exception 'FAIL: technician first name only, got %', r ->> 'technician'; end if;
   if r::text ~* 'SERIAL-SHOULD-NOT-LEAK|secret console|internal note|customer_phone|90000' then
     raise exception 'FAIL: private data leaked: %', r;
   end if;

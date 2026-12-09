@@ -105,21 +105,21 @@ grant execute on all functions in schema neo_test to anon, authenticated;
 -- ── 1. Test users and their module rows ─────────────────────────────────────
 insert into neo_test.users (alias, id, email, tier, name)
 select a.alias, p.id, p.email, p.tier, p.full_name
-  from (values ('owner', 'ananthakrishnan@neotokyo.in'),
-               ('desk',  'anagha.kc@neotokyo.in'),
-               ('tech1', 'athul.sudheer@neotokyo.in'),
-               ('tech2', 'adhil.m@neotokyo.in'),
-               ('sales', 'kiran.raj@neotokyo.in'),
-               ('plain', 'arathy.shibu@neotokyo.in')) as a(alias, email)
+  from (values ('owner', 'owner@example.test'),
+               ('desk',  'anju.kc@example.test'),
+               ('tech1', 'asif.varma@example.test'),
+               ('tech2', 'abin.m@example.test'),
+               ('sales', 'vivek.nair@example.test'),
+               ('plain', 'shreya.mohan@example.test')) as a(alias, email)
   join public.profiles p on lower(p.email) = a.email;
 
 do $$
 declare v_missing text;
 begin
   select string_agg(a.email, ', ') into v_missing
-    from (values ('owner', 'ananthakrishnan@neotokyo.in'), ('desk', 'anagha.kc@neotokyo.in'),
-                 ('tech1', 'athul.sudheer@neotokyo.in'), ('tech2', 'adhil.m@neotokyo.in'),
-                 ('sales', 'kiran.raj@neotokyo.in'), ('plain', 'arathy.shibu@neotokyo.in')) as a(alias, email)
+    from (values ('owner', 'owner@example.test'), ('desk', 'anju.kc@example.test'),
+                 ('tech1', 'asif.varma@example.test'), ('tech2', 'abin.m@example.test'),
+                 ('sales', 'vivek.nair@example.test'), ('plain', 'shreya.mohan@example.test')) as a(alias, email)
    where not exists (select 1 from neo_test.users u where u.alias = a.alias);
   if v_missing is not null then raise exception 'TEST SETUP: no profile for %', v_missing; end if;
   if exists (select 1 from neo_test.users u join public.profiles p on p.id = u.id

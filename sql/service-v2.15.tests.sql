@@ -24,7 +24,7 @@ create table public.rma_intakes (id text primary key, sender_phone text);
 create table public.rma_cases (id text primary key, public_code text, owner_phone text, intake_id text);
 create table public.tickets (id text primary key, customer_phone text);
 insert into public.profiles values
-  ('ancy@t', 'Ancy', '{"service":1,"rma":1}'), ('qc@t', 'Qc', '{"qc":1}'),
+  ('aparna@t', 'Aparna', '{"service":1,"rma":1}'), ('qc@t', 'Qc', '{"qc":1}'),
   ('svc@t', 'Svc', '{"service":1}'), ('none@t', 'None', '{}');
 insert into public.service_jobs values ('j1', 'NT-1', '98470 01002');
 insert into public.rma_intakes values ('i1', '9847001020');
@@ -71,14 +71,14 @@ begin
   r := public.care_log('{"kind":"build","ref_id":"t_0abcdef","channel":"whatsapp","outcome":"told"}');
   if r ->> 'code' <> 'ABCDEF' or r ->> 'phone_norm' <> '919847001099' then raise exception 'build code/phone: %', r; end if;
 
-  -- Ancy: service, RMA and builds
-  perform set_config('t.who', 'ancy@t', true);
+  -- Aparna: service, RMA and builds
+  perform set_config('t.who', 'aparna@t', true);
   r := public.care_log(good);
-  if r ->> 'code' <> 'NT-1' or r ->> 'phone_norm' <> '919847001002' or r ->> 'by_email' <> 'ancy@t' or r ->> 'by_name' <> 'Ancy'
+  if r ->> 'code' <> 'NT-1' or r ->> 'phone_norm' <> '919847001002' or r ->> 'by_email' <> 'aparna@t' or r ->> 'by_name' <> 'Aparna'
      or r ->> 'body' <> 'Told them.' or r ->> 'stage_key' <> 'quoted' then raise exception 'service row: %', r; end if;
   -- the caller cannot choose who, when, the code or the phone
   r := public.care_log(good || '{"by_email":"boss@t","by_name":"Boss","at":"2001-01-01","code":"NT-X","phone_norm":"1","id":999}');
-  if r ->> 'by_email' <> 'ancy@t' or r ->> 'code' <> 'NT-1' or r ->> 'phone_norm' <> '919847001002' or (r ->> 'at')::timestamptz < now() - interval '1 minute' or (r ->> 'id')::int = 999
+  if r ->> 'by_email' <> 'aparna@t' or r ->> 'code' <> 'NT-1' or r ->> 'phone_norm' <> '919847001002' or (r ->> 'at')::timestamptz < now() - interval '1 minute' or (r ->> 'id')::int = 999
     then raise exception 'spoofed: %', r; end if;
   -- RMA: the owner's phone, else the sender's
   if public.care_log('{"kind":"rma","ref_id":"u1","channel":"call","outcome":"asked"}') ->> 'phone_norm' <> '919847001021' then raise exception 'rma owner phone'; end if;
@@ -107,7 +107,7 @@ begin
   if r ->> 'id' <> r2 ->> 'id' or r2 ->> 'body' <> 'Told them.' then raise exception 'idempotency'; end if;
   perform set_config('t.who', 'svc@t', true);
   perform public._expect(good || '{"client_request_id":"11111111-1111-1111-1111-111111111111"}', 'NEO_GATE%someone else%');
-  perform set_config('t.who', 'ancy@t', true);
+  perform set_config('t.who', 'aparna@t', true);
 
   -- WhatsApp opened twice in two minutes is one row
   r  := public.care_log(good || '{"outcome":"opened","channel":"whatsapp"}');
@@ -124,15 +124,15 @@ set role authenticated;
 do $$
 declare n int; ok boolean;
 begin
-  perform set_config('t.who', 'ancy@t', true);
-  select count(*) into n from public.customer_contacts; if n <> 9 then raise exception 'ancy reads %', n; end if;
+  perform set_config('t.who', 'aparna@t', true);
+  select count(*) into n from public.customer_contacts; if n <> 9 then raise exception 'aparna reads %', n; end if;
   perform set_config('t.who', 'svc@t', true);
   select count(*) into n from public.customer_contacts where kind = 'rma'; if n <> 0 then raise exception 'service must not read RMA contacts'; end if;
   perform set_config('t.who', 'qc@t', true);
   select count(*) into n from public.customer_contacts where kind <> 'build'; if n <> 0 then raise exception 'QC reads only builds'; end if;
   perform set_config('t.who', 'none@t', true);
   select count(*) into n from public.customer_contacts; if n <> 0 then raise exception 'no role reads %', n; end if;
-  perform set_config('t.who', 'ancy@t', true);
+  perform set_config('t.who', 'aparna@t', true);
   ok := false; begin insert into public.customer_contacts (kind, ref_id, channel, outcome, by_email) values ('service','j1','call','told','x'); exception when insufficient_privilege then ok := true; end;
   if not ok then raise exception 'direct insert allowed'; end if;
   ok := false; begin update public.customer_contacts set body = 'x'; exception when insufficient_privilege then ok := true; end;

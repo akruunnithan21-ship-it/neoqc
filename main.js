@@ -2594,7 +2594,7 @@ ipcMain.handle('catalog:fetch-url', async (event, { url }) => {
     const timer = setTimeout(() => controller.abort(), 20000);
     const res = await net.fetch(String(url), {
       headers: {
-        'User-Agent': 'NeoQC-PriceIndexBot/1.0 (internal tool; contact akruunnithan21@gmail.com)',
+        'User-Agent': 'NeoQC-PriceIndexBot/1.0 (internal tool; +https://service.neotokyo.in)',
         'Accept-Language': 'en-IN,en;q=0.9'
       },
       redirect: 'follow',

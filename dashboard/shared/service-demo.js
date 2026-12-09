@@ -98,18 +98,18 @@
   // service_pool / build_pool / build_level are the work-queue fields
   // (sql/work-queue.sql staff_work); they feed `techs` only, never `staff`.
   var STAFF = {
-    athul:   { id: 'demo_p_athul',   email: 'athul.sudheer@neotokyo.in', full_name: 'Athul Sudheer', designation: 'Field technician', active: true, tier: 2, role: 'tech',
+    asif:   { id: 'demo_p_asif',   email: 'asif.varma@example.test', full_name: 'Asif Varma', designation: 'Field technician', active: true, tier: 2, role: 'tech',
                service_pool: true, build_pool: true, build_level: 'junior' },
-    adhil:   { id: 'demo_p_adhil',   email: 'adhil.m@neotokyo.in',       full_name: 'Adhil M',       designation: 'Technician',       active: true, tier: 2, role: 'tech',
+    abin:   { id: 'demo_p_abin',   email: 'abin.m@example.test',       full_name: 'Abin M',       designation: 'Technician',       active: true, tier: 2, role: 'tech',
                service_pool: true, build_pool: true, build_level: 'senior' },
-    amal:    { id: 'demo_p_amal',    email: 'amal.c@neotokyo.in',        full_name: 'Amal C Abi',    designation: 'Technician',       active: true, tier: 2, role: 'tech',
+    akhil:    { id: 'demo_p_akhil',    email: 'akhil.c@example.test',        full_name: 'Akhil C Raj',    designation: 'Technician',       active: true, tier: 2, role: 'tech',
                service_pool: true, build_pool: true, build_level: 'senior' },
-    vinayak: { id: 'demo_p_vinayak', email: 'vinayak.s@neotokyo.in',     full_name: 'Vinayakan S',   designation: 'Field technician', active: true, tier: 2, role: 'tech',
+    varun: { id: 'demo_p_varun', email: 'varun.s@example.test',     full_name: 'Varun S',   designation: 'Field technician', active: true, tier: 2, role: 'tech',
                service_pool: true, build_pool: false, build_level: null },
-    anagha:  { id: 'demo_p_anagha',  email: 'anagha.kc@neotokyo.in',     full_name: 'Anagha K C',    designation: 'Service desk',     active: true, tier: 1, role: 'desk' },
-    ancy:    { id: 'demo_p_ancy',    email: 'ancybaby@neotokyo.in',      full_name: 'Ancy Baby',     designation: 'Service desk',     active: true, tier: 1, role: 'desk' }
+    anju:  { id: 'demo_p_anju',  email: 'anju.kc@example.test',     full_name: 'Anju K C',    designation: 'Service desk',     active: true, tier: 1, role: 'desk' },
+    aparna:    { id: 'demo_p_aparna',    email: 'aparna.paul@example.test',      full_name: 'Aparna Paul',     designation: 'Service desk',     active: true, tier: 1, role: 'desk' }
   };
-  var STAFF_ORDER = ['athul', 'adhil', 'amal', 'vinayak', 'anagha', 'ancy'];
+  var STAFF_ORDER = ['asif', 'abin', 'akhil', 'varun', 'anju', 'aparna'];
 
   // The real seed list (sql/service-v2.sql §2.6): brand, 14 days unless noted.
   var VENDOR_SEED = [
@@ -196,7 +196,7 @@
         '"/><circle cx="200" cy="125" r="44" fill="none" stroke="#fff" stroke-width="10"/><rect x="150" y="80" width="40" height="18" fill="#fff"/>' +
         '<text x="200" y="230" font-family="sans-serif" font-size="30" fill="#fff" text-anchor="middle">' + caption + '</text></svg>';
       return { id: id, job_id: jobId, rma_case_id: null, service_item_id: null, path: 'demo/note-' + id + '.jpg', caption: null,
-               phase: 'during', role: 'note', customer_visible: false, uploaded_by: STAFF.vinayak.email, uploaded_name: STAFF.vinayak.full_name,
+               phase: 'during', role: 'note', customer_visible: false, uploaded_by: STAFF.varun.email, uploaded_name: STAFF.varun.full_name,
                created_at: at, remark: null, remark_by: null, remark_at: null,
                url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) };
     }
@@ -242,7 +242,7 @@
       var row = extend({
         id: 'demo_cu_' + key, phone_norm: null, name: null, email: null, alt_phone: null, kind: 'person',
         address: null, area: null, pincode: null, landmark: null, maps_url: null, lat: null, lng: null,
-        notes: null, created_at: null, updated_at: null, created_by: STAFF.anagha.email
+        notes: null, created_at: null, updated_at: null, created_by: STAFF.anju.email
       }, o);
       row.phone_norm = normPhone(row.phone_norm);
       if (!row.created_at) row.created_at = ago(30 * D);
@@ -547,18 +547,18 @@
       has_customer_data: true, data_consent: 'customer_backed_up', accessories: ['Power cable'], powers_on: true,
       condition_note: 'Scratches on the top panel.', has_device_password: true
     }));
-    creator(t, 'anagha'); assign(t, 'amal', ago(21 * H));
+    creator(t, 'anju'); assign(t, 'akhil', ago(21 * H));
     item('arjun', { kind: 'pc', label: 'Neo Tokyo build — Ryzen 5 5600, RTX 3060', serial: 'NTB-2408-0412',
                     purchase_source: 'neo_tokyo', invoice_no: 'NT/INV/24-25/1187', purchase_date: dateAgo(430),
                     condition_remarks: 'Scratches on the top panel.', accessories: ['Power cable'], powers_on: true });
-    move('arjun', 22 * H, null, 'received', 'anagha',
+    move('arjun', 22 * H, null, 'received', 'anju',
          'Received at counter. Reported fault: Lines on the screen in games, and it restarts by itself a few times a day.');
-    sev('arjun', 21 * H, 'claim', extend(by('amal'), { body: 'Taken by Amal C Abi' }));
-    move('arjun', 9 * H, 'received', 'diagnosing', 'amal');
-    sev('arjun', 7 * H, 'note', extend(by('amal'), {
+    sev('arjun', 21 * H, 'claim', extend(by('akhil'), { body: 'Taken by Akhil C Raj' }));
+    move('arjun', 9 * H, 'received', 'diagnosing', 'akhil');
+    sev('arjun', 7 * H, 'note', extend(by('akhil'), {
       body: 'Artifacts in FurMark within 2 minutes, same card in a second PC. The restarts look like a separate fault — testing RAM and PSU next.'
     }));
-    sev('arjun', 5.5 * H, 'note', extend(by('amal'), {
+    sev('arjun', 5.5 * H, 'note', extend(by('akhil'), {
       body: "Fitted the customer's spare GTX 1650 so we can keep testing the restarts. The 3060 goes to Zotac on its own.",
       customer_visible: true
     }));
@@ -574,15 +574,15 @@
       has_device_password: true,
       condition_note: 'Crack at the bottom-left of the panel; hinge stiff.'
     }));
-    creator(t, 'ancy');
-    // Nobody claimed it in 4 hours: the app offered it. Adhil let an earlier
-    // offer run out; now it waits on Amal's answer.
-    offer(t, 'amal', 12 * MIN, null, 'Not claimed in 4 hours — you have the most room.');
-    t.declined_emails = [STAFF.adhil.email];
+    creator(t, 'aparna');
+    // Nobody claimed it in 4 hours: the app offered it. Abin let an earlier
+    // offer run out; now it waits on Akhil's answer.
+    offer(t, 'akhil', 12 * MIN, null, 'Not claimed in 4 hours — you have the most room.');
+    t.declined_emails = [STAFF.abin.email];
     item('anjali', { kind: 'laptop', label: 'HP Pavilion 15 (2022)', serial: '5CD2341K7Q', purchase_source: 'elsewhere',
                      purchase_date: dateAgo(700), condition_remarks: 'Crack at the bottom-left of the panel; hinge stiff.',
                      accessories: ['Charger', 'Bag'], powers_on: true });
-    move('anjali', 1.6 * D, null, 'received', 'ancy',
+    move('anjali', 1.6 * D, null, 'received', 'aparna',
          'Received at counter. Reported fault: Laptop fell off the table. The screen has lines and a crack in the corner.');
 
     // 3. Meera S — in-store, quote of ₹8,400 sent 4.1 days ago, no answer yet.
@@ -595,17 +595,17 @@
       diagnosis: 'Board does not power on with a known-good PSU. VRM area is shorted to ground. Needs a new B660 board.',
       has_customer_data: false, data_consent: 'no_important_data', accessories: ['Power cable'], powers_on: false
     }));
-    creator(t, 'anagha'); assign(t, 'vinayak', ago(5.9 * D));
+    creator(t, 'anju'); assign(t, 'varun', ago(5.9 * D));
     item('meera', { kind: 'pc', label: 'Desktop — Intel i5-12400, MSI B660', serial: 'MSB660-7D45-021',
                     purchase_source: 'elsewhere', purchase_date: dateAgo(900), accessories: ['Power cable'], powers_on: false,
                     condition_remarks: 'No visible damage. Dusty.' });
-    move('meera', 6 * D, null, 'received', 'anagha', 'Received at counter. Reported fault: PC does not turn on at all. No lights, no fans.');
-    sev('meera', 5.9 * D, 'claim', extend(by('vinayak'), { body: 'Taken by Vinayakan S' }));
-    move('meera', 5.5 * D, 'received', 'diagnosing', 'vinayak');
-    sev('meera', 4.2 * D, 'note', extend(by('vinayak'), {
+    move('meera', 6 * D, null, 'received', 'anju', 'Received at counter. Reported fault: PC does not turn on at all. No lights, no fans.');
+    sev('meera', 5.9 * D, 'claim', extend(by('varun'), { body: 'Taken by Varun S' }));
+    move('meera', 5.5 * D, 'received', 'diagnosing', 'varun');
+    sev('meera', 4.2 * D, 'note', extend(by('varun'), {
       body: 'Quote ₹8,400: MSI PRO B660M-A board ₹7,600 plus ₹800 labour. Sent on WhatsApp.'
     }));
-    move('meera', 4.1 * D, 'diagnosing', 'quoted', 'vinayak', 'Quote sent: ₹8,400 for a replacement motherboard, fitted and tested.');
+    move('meera', 4.1 * D, 'diagnosing', 'quoted', 'varun', 'Quote sent: ₹8,400 for a replacement motherboard, fitted and tested.');
     // 1.13 (sql/service-v2.8.sql): the same quote, itemised, waiting for her answer.
     quotes.push({
       id: 'demo_q_meera1', job_id: 'demo_s_meera', version: 1, status: 'sent',
@@ -614,10 +614,10 @@
         { n: 2, kind: 'labour', text: 'Fitting and testing', qty: 1, price: 800, amount: 800 }
       ],
       total: 8400, approved_total: null, gst_included: true, note: 'Board in stock at Prime ABGB, 2 days.',
-      sent_at: ago(4.1 * D), sent_by_email: STAFF.vinayak.email, sent_by_name: STAFF.vinayak.full_name,
+      sent_at: ago(4.1 * D), sent_by_email: STAFF.varun.email, sent_by_name: STAFF.varun.full_name,
       decided_at: null, decided_by_email: null, decided_by_name: null, decided_via: null, decision_note: null
     });
-    sev('meera', 2 * D, 'note', extend(by('anagha'), { body: 'Called. She will confirm after talking to her husband.' }));
+    sev('meera', 2 * D, 'note', extend(by('anju'), { body: 'Called. She will confirm after talking to her husband.' }));
 
     // 4. Sandeep V — ready to collect for 2.4 days.
     t = job('sandeep', extend(cust('sandeep'), {
@@ -630,21 +630,21 @@
       work_done: 'Cleaned the dust, replaced the CPU thermal paste and the rear exhaust fan. Load temperature down from 94 °C to 71 °C.',
       data_consent: 'no_important_data', accessories: ['Power cable'], powers_on: true
     }));
-    creator(t, 'ancy'); assign(t, 'adhil', ago(4.4 * D));
+    creator(t, 'aparna'); assign(t, 'abin', ago(4.4 * D));
     item('sandeep', { kind: 'pc', label: 'Neo Tokyo build — Ryzen 7 5800X, RX 6700 XT', serial: 'NTB-2311-0198',
                       purchase_source: 'neo_tokyo', invoice_no: 'NT/INV/23-24/0877', purchase_date: dateAgo(700),
                       accessories: ['Power cable'], powers_on: true, condition_remarks: 'Very dusty inside.' });
     item('sandeep', { kind: 'cooler', label: "Customer's spare 120 mm fan", purchase_source: 'unknown',
                       condition_remarks: 'New in box.' });
-    move('sandeep', 4.5 * D, null, 'received', 'ancy', 'Received at counter. Reported fault: Gets very hot and loud in games, then the games stutter.');
-    sev('sandeep', 4.4 * D, 'claim', extend(by('adhil'), { body: 'Taken by Adhil M' }));
-    move('sandeep', 4.3 * D, 'received', 'diagnosing', 'adhil');
-    sev('sandeep', 4.25 * D, 'edit', extend(by('adhil'), { body: 'Promised ' + new Date(now - 2.5 * D).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) }));
-    move('sandeep', 3.6 * D, 'diagnosing', 'in_service', 'adhil');
-    move('sandeep', 2.9 * D, 'in_service', 'verifying', 'adhil');
-    move('sandeep', 2.4 * D, 'verifying', 'ready', 'adhil',
+    move('sandeep', 4.5 * D, null, 'received', 'aparna', 'Received at counter. Reported fault: Gets very hot and loud in games, then the games stutter.');
+    sev('sandeep', 4.4 * D, 'claim', extend(by('abin'), { body: 'Taken by Abin M' }));
+    move('sandeep', 4.3 * D, 'received', 'diagnosing', 'abin');
+    sev('sandeep', 4.25 * D, 'edit', extend(by('abin'), { body: 'Promised ' + new Date(now - 2.5 * D).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) }));
+    move('sandeep', 3.6 * D, 'diagnosing', 'in_service', 'abin');
+    move('sandeep', 2.9 * D, 'in_service', 'verifying', 'abin');
+    move('sandeep', 2.4 * D, 'verifying', 'ready', 'abin',
          'Ready to collect. Cleaned and repasted; temperatures under load down from 94 °C to 71 °C.');
-    sev('sandeep', 1 * D, 'note', extend(by('ancy'), { body: 'Reminder sent on WhatsApp.' }));
+    sev('sandeep', 1 * D, 'note', extend(by('aparna'), { body: 'Reminder sent on WhatsApp.' }));
 
     // 1.16 (v2.13): QC after a service. Kiran's PC waits for the bench; Devika's
     // is on it now; Sandeep's passed before it was marked ready.
@@ -658,13 +658,13 @@
       work_done: 'Clean GPU driver install, XMP profile corrected, Windows updates.',
       data_consent: 'no_important_data', accessories: ['Power cable'], powers_on: true
     }));
-    creator(t, 'ancy'); assign(t, 'adhil', ago(2.9 * D));
+    creator(t, 'aparna'); assign(t, 'abin', ago(2.9 * D));
     item('kiran', { kind: 'pc', label: 'Gaming PC — Ryzen 5 7600, RTX 4060 Ti', serial: null, purchase_source: 'elsewhere',
                     accessories: ['Power cable'], powers_on: true, condition_remarks: 'No visible damage.' });
-    move('kiran', 3 * D, null, 'received', 'ancy', 'Received at counter. Reported fault: Valorant crashes to desktop after 10 minutes.');
-    move('kiran', 2.8 * D, 'received', 'diagnosing', 'adhil');
-    move('kiran', 1.5 * D, 'diagnosing', 'in_service', 'adhil');
-    move('kiran', 3 * H, 'in_service', 'verifying', 'adhil');
+    move('kiran', 3 * D, null, 'received', 'aparna', 'Received at counter. Reported fault: Valorant crashes to desktop after 10 minutes.');
+    move('kiran', 2.8 * D, 'received', 'diagnosing', 'abin');
+    move('kiran', 1.5 * D, 'diagnosing', 'in_service', 'abin');
+    move('kiran', 3 * H, 'in_service', 'verifying', 'abin');
 
     t = job('devika', extend(cust('devika'), {
       public_code: 'NT-DEMOQ3T6', created_at: ago(2 * D), received_at: ago(2 * D),
@@ -676,19 +676,19 @@
       work_done: 'RAM upgraded from 16 GB to 32 GB; GPU acceleration turned on in Premiere.',
       data_consent: 'customer_backed_up', has_customer_data: true, accessories: ['Power cable'], powers_on: true
     }));
-    creator(t, 'anagha'); assign(t, 'vinayak', ago(1.9 * D));
+    creator(t, 'anju'); assign(t, 'varun', ago(1.9 * D));
     item('devika', { kind: 'pc', label: 'Editing PC — i7-12700, RTX 3060', serial: null, purchase_source: 'neo_tokyo',
                      accessories: ['Power cable'], powers_on: true, condition_remarks: 'No visible damage.' });
-    move('devika', 2 * D, null, 'received', 'anagha', 'Received at counter. Reported fault: Premiere Pro crashes when exporting 4K.');
-    move('devika', 1.8 * D, 'received', 'diagnosing', 'vinayak');
-    move('devika', 1 * D, 'diagnosing', 'in_service', 'vinayak');
-    move('devika', 5 * H, 'in_service', 'verifying', 'vinayak');
+    move('devika', 2 * D, null, 'received', 'anju', 'Received at counter. Reported fault: Premiere Pro crashes when exporting 4K.');
+    move('devika', 1.8 * D, 'received', 'diagnosing', 'varun');
+    move('devika', 1 * D, 'diagnosing', 'in_service', 'varun');
+    move('devika', 5 * H, 'in_service', 'verifying', 'varun');
 
     function qcRow(id, jobKey, o) {
       var row = extend({
         id: id, job_id: J[jobKey].id, status: 'queued', goals: [], customer_words: null, charge: 'free', amount: null,
         stability_minutes: 15, results: {}, summary: null,
-        requested_by: STAFF.ancy.email, requested_by_name: STAFF.ancy.full_name, requested_at: ago(2 * H),
+        requested_by: STAFF.aparna.email, requested_by_name: STAFF.aparna.full_name, requested_at: ago(2 * H),
         tested_by: null, tested_by_name: null, started_at: null, finished_at: null, cancel_reason: null, updated_at: ago(2 * H)
       }, o);
       serviceQc.push(row);
@@ -703,13 +703,13 @@
       status: 'testing',
       goals: [{ kind: 'work', app: 'Premiere Pro', task: 'Export the 4K wedding project', max_minutes: 25 },
               { kind: 'game', name: 'Forza Horizon 5', settings: '1080p high', target_fps: 90 }],
-      customer_words: 'The export always crashed at 60%.', requested_by: STAFF.anagha.email, requested_by_name: STAFF.anagha.full_name,
-      requested_at: ago(4 * H), tested_by: STAFF.adhil.email, tested_by_name: STAFF.adhil.full_name, started_at: ago(40 * MIN), updated_at: ago(40 * MIN)
+      customer_words: 'The export always crashed at 60%.', requested_by: STAFF.anju.email, requested_by_name: STAFF.anju.full_name,
+      requested_at: ago(4 * H), tested_by: STAFF.abin.email, tested_by_name: STAFF.abin.full_name, started_at: ago(40 * MIN), updated_at: ago(40 * MIN)
     });
     qcRow(703, 'sandeep', {
       status: 'passed',
       goals: [{ kind: 'game', name: 'Cyberpunk 2077', settings: '1440p high', target_fps: 60 }],
-      requested_at: ago(2.8 * D), tested_by: STAFF.adhil.email, tested_by_name: STAFF.adhil.full_name,
+      requested_at: ago(2.8 * D), tested_by: STAFF.abin.email, tested_by_name: STAFF.abin.full_name,
       started_at: ago(2.7 * D), finished_at: ago(2.5 * D), updated_at: ago(2.5 * D),
       results: { stability: { minutes: 15, cpu_max_c: 71, gpu_max_c: 69, whea: 0, passed: true },
                  goals: [{ avg_fps: 74, low1_fps: 58, passed: true }] },
@@ -729,13 +729,13 @@
       diagnosis: 'Antec PSU failed (burnt smell). RTX 4070 Ti gives no output on a known-good bench. Both raised for RMA.',
       has_customer_data: true, data_consent: 'customer_backed_up', accessories: ['Power cable', 'Wi-Fi antenna'], powers_on: false
     }));
-    creator(t, 'ancy'); assign(t, 'athul', ago(17.9 * D));
+    creator(t, 'aparna'); assign(t, 'asif', ago(17.9 * D));
     item('vishnu', { kind: 'pc', label: 'Neo Tokyo build — i7-13700F, RTX 4070 Ti', serial: 'NTB-2501-0077',
                      purchase_source: 'neo_tokyo', invoice_no: 'NT/INV/24-25/2210', purchase_date: dateAgo(270),
                      accessories: ['Power cable', 'Wi-Fi antenna'], powers_on: false, condition_remarks: 'No visible damage.' });
-    move('vishnu', 18 * D, null, 'received', 'ancy', 'Received at counter. Reported fault: Burning smell, then no display. The fans still spin.');
-    sev('vishnu', 17.9 * D, 'claim', extend(by('athul'), { body: 'Taken by Athul Sudheer' }));
-    move('vishnu', 17.8 * D, 'received', 'diagnosing', 'athul');
+    move('vishnu', 18 * D, null, 'received', 'aparna', 'Received at counter. Reported fault: Burning smell, then no display. The fans still spin.');
+    sev('vishnu', 17.9 * D, 'claim', extend(by('asif'), { body: 'Taken by Asif Varma' }));
+    move('vishnu', 17.8 * D, 'received', 'diagnosing', 'asif');
 
     // 6. Kerala Freight Co. — on-site, technician on site for 2 hours.
     t = job('kfreight', extend(cust('kfreight'), {
@@ -751,20 +751,20 @@
       site_landmark: 'Opposite the Port Trust office', site_maps_url: 'https://www.google.com/maps?q=9.9658,76.2706',
       site_lat: 9.9658, site_lng: 76.2706, site_contact: 'Joseph, office manager — 98470 01014'
     }));
-    creator(t, 'anagha'); assign(t, 'athul', ago(19.5 * H));
+    creator(t, 'anju'); assign(t, 'asif', ago(19.5 * H));
     item('kfreight', { kind: 'other', label: 'Office network — router and 4 PCs' });
-    move('kfreight', 20 * H, null, 'logged', 'anagha', 'Request logged by Anagha K C (Phone).');
-    sev('kfreight', 19.5 * H, 'claim', extend(by('athul'), { body: 'Taken by Athul Sudheer — visit ' + fmtWhen(now - 2 * H - 20 * MIN) }));
-    move('kfreight', 19.5 * H - MIN, 'logged', 'scheduled', 'athul', 'Visit booked for ' + fmtWhen(now - 2 * H - 20 * MIN) + '.');
-    sev('kfreight', 2 * H + 50 * MIN, 'field', extend(by('athul'), {
+    move('kfreight', 20 * H, null, 'logged', 'anju', 'Request logged by Anju K C (Phone).');
+    sev('kfreight', 19.5 * H, 'claim', extend(by('asif'), { body: 'Taken by Asif Varma — visit ' + fmtWhen(now - 2 * H - 20 * MIN) }));
+    move('kfreight', 19.5 * H - MIN, 'logged', 'scheduled', 'asif', 'Visit booked for ' + fmtWhen(now - 2 * H - 20 * MIN) + '.');
+    sev('kfreight', 2 * H + 50 * MIN, 'field', extend(by('asif'), {
       from_stage: 'scheduled', to_stage: 'en_route', body: 'Left the shop.', customer_visible: true,
       meta: { field_activity_id: 'demo_fa_001', lat: null, lng: null }
     }));
-    sev('kfreight', 2 * H, 'field', extend(by('athul'), {
+    sev('kfreight', 2 * H, 'field', extend(by('asif'), {
       from_stage: 'en_route', to_stage: 'on_site', body: 'Checked in on site.', customer_visible: true,
       meta: { field_activity_id: 'demo_fa_002', lat: 9.9658, lng: 76.2706 }
     }));
-    sev('kfreight', 1 * H, 'note', extend(by('athul'), {
+    sev('kfreight', 1 * H, 'note', extend(by('asif'), {
       body: 'Router PSU is failing (restarts when the switch is loaded). Running the office off a spare router while the ISP sends a replacement.'
     }));
 
@@ -783,12 +783,12 @@
       site_maps_url: 'https://www.google.com/maps/@10.0004,76.2995,17z', site_lat: 10.0004, site_lng: 76.2995,
       site_contact: 'Reception — 98470 01015'
     }));
-    creator(t, 'ancy'); assign(t, 'vinayak', ago(24 * H));
+    creator(t, 'aparna'); assign(t, 'varun', ago(24 * H));
     item('nisha', { kind: 'pc', label: 'Clinic reception PC — HP ProDesk 400' });
-    move('nisha', 26 * H, null, 'logged', 'ancy', 'Request logged by Ancy Baby (WhatsApp).');
-    sev('nisha', 24 * H, 'claim', extend(by('vinayak'), { body: 'Taken by Vinayakan S — visit ' + fmtWhen(new Date(dayAt(0, 14, 30)).getTime()) }));
-    move('nisha', 24 * H - MIN, 'logged', 'scheduled', 'vinayak', 'Visit booked for ' + fmtWhen(new Date(dayAt(0, 14, 30)).getTime()) + '.');
-    sev('nisha', 25 * MIN, 'field', extend(by('vinayak'), {
+    move('nisha', 26 * H, null, 'logged', 'aparna', 'Request logged by Aparna Paul (WhatsApp).');
+    sev('nisha', 24 * H, 'claim', extend(by('varun'), { body: 'Taken by Varun S — visit ' + fmtWhen(new Date(dayAt(0, 14, 30)).getTime()) }));
+    move('nisha', 24 * H - MIN, 'logged', 'scheduled', 'varun', 'Visit booked for ' + fmtWhen(new Date(dayAt(0, 14, 30)).getTime()) + '.');
+    sev('nisha', 25 * MIN, 'field', extend(by('varun'), {
       from_stage: 'scheduled', to_stage: 'en_route', body: 'Left the shop.', customer_visible: true,
       meta: { field_activity_id: 'demo_fa_003', lat: null, lng: null }
     }));
@@ -809,41 +809,41 @@
       site_address: '14/220, Temple Road, Thrippunithura', site_area: 'Thrippunithura', site_pincode: '682301',
       site_landmark: 'Behind the Poornathrayeesa temple'
     }));
-    creator(t, 'anagha'); assign(t, 'athul', ago(4.9 * D));
+    creator(t, 'anju'); assign(t, 'asif', ago(4.9 * D));
     item('ramesh', { kind: 'pc', label: 'Home PC — Ryzen 5 3600, Corsair CV550', purchase_source: 'elsewhere' });
-    move('ramesh', 5 * D, null, 'logged', 'anagha', 'Request logged by Anagha K C (Phone).');
-    sev('ramesh', 4.9 * D, 'claim', extend(by('athul'), { body: 'Taken by Athul Sudheer — visit ' + fmtWhen(now - 4 * D) }));
-    move('ramesh', 4.9 * D - MIN, 'logged', 'scheduled', 'athul', 'Visit booked for ' + fmtWhen(now - 4 * D) + '.');
-    sev('ramesh', 4 * D + 40 * MIN, 'field', extend(by('athul'), {
+    move('ramesh', 5 * D, null, 'logged', 'anju', 'Request logged by Anju K C (Phone).');
+    sev('ramesh', 4.9 * D, 'claim', extend(by('asif'), { body: 'Taken by Asif Varma — visit ' + fmtWhen(now - 4 * D) }));
+    move('ramesh', 4.9 * D - MIN, 'logged', 'scheduled', 'asif', 'Visit booked for ' + fmtWhen(now - 4 * D) + '.');
+    sev('ramesh', 4 * D + 40 * MIN, 'field', extend(by('asif'), {
       from_stage: 'scheduled', to_stage: 'en_route', body: 'Left the shop.', customer_visible: true,
       meta: { field_activity_id: 'demo_fa_004', lat: null, lng: null }
     }));
-    sev('ramesh', 4 * D, 'field', extend(by('athul'), {
+    sev('ramesh', 4 * D, 'field', extend(by('asif'), {
       from_stage: 'en_route', to_stage: 'on_site', body: 'Checked in on site.', customer_visible: true,
       meta: { field_activity_id: 'demo_fa_005', lat: 9.9439, lng: 76.3456 }
     }));
-    sev('ramesh', 4 * D - 90 * MIN, 'field', extend(by('athul'), {
+    sev('ramesh', 4 * D - 90 * MIN, 'field', extend(by('asif'), {
       from_stage: 'on_site', to_stage: 'parts_to_order', body: 'Checked out: parts needed. PSU is dead; board and CPU are fine.',
       customer_visible: false, meta: { field_activity_id: 'demo_fa_006', lat: 9.9439, lng: 76.3456 }
     }));
-    move('ramesh', 3 * D, 'parts_to_order', 'parts_on_order', 'athul',
+    move('ramesh', 3 * D, 'parts_to_order', 'parts_on_order', 'asif',
          'Ordered a Corsair CV650 from Rashi Peripherals. We will book the second visit as soon as it arrives.');
 
-    // 9. Sneha T — remote, logged 40 minutes ago, nobody has it, Adhil suggested.
+    // 9. Sneha T — remote, logged 40 minutes ago, nobody has it, Abin suggested.
     t = job('sneha', extend(cust('sneha'), {
       public_code: 'NT-DEMOD9Y4', created_at: ago(40 * MIN), service_type: 'remote', channel: 'whatsapp',
       stage: 'logged', stage_since: ago(40 * MIN),
       category: 'os_software', priority: 'normal', priority_reason: 'Driver problems',
       fault_keys: ['windows_activation', 'driver_crash'], est_minutes: 60,
       reported_fault: 'Windows says it is not activated after the board was replaced. The touchpad driver also stopped working.',
-      suggested_tech_email: STAFF.adhil.email, suggest_reason: 'Served this customer before',
+      suggested_tech_email: STAFF.abin.email, suggest_reason: 'Served this customer before',
       remote_tool: 'anydesk',
       window_start: ahead(1 * H), window_end: ahead(4 * H), window_note: 'Free after college, any time this evening.'
     }));
-    creator(t, 'ancy');
+    creator(t, 'aparna');
     item('sneha', { kind: 'laptop', label: 'ASUS VivoBook 15' });
-    move('sneha', 40 * MIN, null, 'logged', 'ancy', 'Request logged by Ancy Baby (WhatsApp).');
-    sev('sneha', 39 * MIN, 'assign', extend(by('ancy'), { body: 'Suggested Adhil M — Served this customer before' }));
+    move('sneha', 40 * MIN, null, 'logged', 'aparna', 'Request logged by Aparna Paul (WhatsApp).');
+    sev('sneha', 39 * MIN, 'assign', extend(by('aparna'), { body: 'Suggested Abin M — Served this customer before' }));
 
     // 10. Fahad K — started as a remote session, converted to in-store when the
     //     drive turned out to be failing; the laptop arrived 5 hours ago.
@@ -859,20 +859,20 @@
       remote_tool: 'anydesk', remote_session_ref: '1 482 630 917', remote_consent_at: ago(24 * H),
       accessories: ['Charger'], powers_on: true, condition_note: 'No visible damage.'
     }));
-    creator(t, 'anagha'); assign(t, 'adhil', ago(29 * H));
+    creator(t, 'anju'); assign(t, 'abin', ago(29 * H));
     item('fahad', { kind: 'laptop', label: 'Lenovo IdeaPad Slim 3', serial: 'PF3K2L9X', purchase_source: 'elsewhere',
                     purchase_date: dateAgo(500), accessories: ['Charger'], powers_on: true, condition_remarks: 'No visible damage.' });
-    move('fahad', 30 * H, null, 'logged', 'anagha', 'Request logged by Anagha K C (Phone).');
-    sev('fahad', 29 * H, 'claim', extend(by('adhil'), { body: 'Taken by Adhil M — session ' + fmtWhen(now - 24 * H) }));
-    move('fahad', 29 * H - MIN, 'logged', 'session_booked', 'adhil', 'Remote session booked for ' + fmtWhen(now - 24 * H) + '.');
-    move('fahad', 24 * H, 'session_booked', 'in_session', 'adhil');
-    sev('fahad', 23.5 * H, 'note', extend(by('adhil'), {
+    move('fahad', 30 * H, null, 'logged', 'anju', 'Request logged by Anju K C (Phone).');
+    sev('fahad', 29 * H, 'claim', extend(by('abin'), { body: 'Taken by Abin M — session ' + fmtWhen(now - 24 * H) }));
+    move('fahad', 29 * H - MIN, 'logged', 'session_booked', 'abin', 'Remote session booked for ' + fmtWhen(now - 24 * H) + '.');
+    move('fahad', 24 * H, 'session_booked', 'in_session', 'abin');
+    sev('fahad', 23.5 * H, 'note', extend(by('abin'), {
       body: 'Malware reinstalls itself from a scheduled task, and the drive shows 1,100 reallocated sectors. This needs the bench.'
     }));
-    move('fahad', 23 * H, 'in_session', 'logged', 'adhil', 'Converted from Remote to In-store');
-    move('fahad', 5 * H, 'logged', 'received', 'anagha', 'Received at counter. Reported fault: Pop-ups everywhere and the laptop is very slow.');
+    move('fahad', 23 * H, 'in_session', 'logged', 'abin', 'Converted from Remote to In-store');
+    move('fahad', 5 * H, 'logged', 'received', 'anju', 'Received at counter. Reported fault: Pop-ups everywhere and the laptop is very slow.');
 
-    // 11–13. Three more nobody has taken yet; Café Malabar asked for Athul.
+    // 11–13. Three more nobody has taken yet; Café Malabar asked for Asif.
     t = job('thomas', extend(cust('thomas'), {
       public_code: 'NT-DEMOF3G7', created_at: ago(3 * H), service_type: 'on_site', channel: 'phone',
       stage: 'logged', stage_since: ago(3 * H),
@@ -884,9 +884,9 @@
       site_landmark: 'Near the Infopark phase 1 gate', site_maps_url: 'https://www.google.com/maps?q=10.0159,76.3419',
       site_lat: 10.0159, site_lng: 76.3419
     }));
-    creator(t, 'anagha');
+    creator(t, 'anju');
     item('thomas', { kind: 'other', label: 'Home Wi-Fi — 3 floors, new fibre connection' });
-    move('thomas', 3 * H, null, 'logged', 'anagha', 'Request logged by Anagha K C (Phone).');
+    move('thomas', 3 * H, null, 'logged', 'anju', 'Request logged by Anju K C (Phone).');
 
     t = job('lakshmi', extend(cust('lakshmi'), {
       public_code: 'NT-DEMOG4H9', created_at: ago(3.2 * H), received_at: ago(3.2 * H),
@@ -896,13 +896,13 @@
       reported_fault: 'Desktop does not turn on since yesterday. Brought the monitor too, to test with.',
       data_consent: 'no_important_data', accessories: ['Power cable', 'HDMI / DP cable'], powers_on: false
     }));
-    creator(t, 'ancy');
+    creator(t, 'aparna');
     item('lakshmi', { kind: 'pc', label: 'Dell Vostro 3910 desktop', serial: 'DL3910-8HX2K', purchase_source: 'elsewhere',
                       purchase_date: dateAgo(800), accessories: ['Power cable'], powers_on: false,
                       condition_remarks: 'No visible damage.' });
     item('lakshmi', { kind: 'monitor', label: 'Dell 22 inch monitor (E2222H)', purchase_source: 'elsewhere',
                       accessories: ['HDMI / DP cable'], powers_on: true, condition_remarks: 'Scratches on the stand.' });
-    move('lakshmi', 3.2 * H, null, 'received', 'ancy',
+    move('lakshmi', 3.2 * H, null, 'received', 'aparna',
          'Received at counter. Reported fault: Desktop does not turn on since yesterday. Brought the monitor too, to test with.');
 
     t = job('malabar', extend(cust('malabar'), {
@@ -911,16 +911,16 @@
       category: 'installation', priority: 'high', priority_reason: 'Wi-Fi or Bluetooth not working, Business site',
       fault_keys: ['printer_setup', 'wifi_issue'], est_minutes: 60,
       reported_fault: 'Billing printer stopped printing after the Wi-Fi router was changed.',
-      suggested_tech_email: STAFF.athul.email, suggest_reason: 'Set up their network last month',
+      suggested_tech_email: STAFF.asif.email, suggest_reason: 'Set up their network last month',
       window_start: dayAt(1, 15, 0), window_end: dayAt(1, 18, 0), window_note: 'Between the lunch and dinner rush.',
       site_address: 'Café Malabar, Broadway, Ernakulam', site_area: 'Broadway', site_pincode: '682031',
       site_landmark: 'Opposite the Marine Drive walkway entrance', site_lat: 9.9816, site_lng: 76.2788,
       site_contact: 'Manager on duty'
     }));
-    creator(t, 'ancy');
+    creator(t, 'aparna');
     item('malabar', { kind: 'peripheral', label: 'Epson TM-T82 receipt printer and café Wi-Fi' });
-    move('malabar', 1.5 * H, null, 'logged', 'ancy', 'Request logged by Ancy Baby (WhatsApp).');
-    sev('malabar', 1.5 * H - MIN, 'assign', extend(by('ancy'), { body: 'Suggested Athul Sudheer — Set up their network last month' }));
+    move('malabar', 1.5 * H, null, 'logged', 'aparna', 'Request logged by Aparna Paul (WhatsApp).');
+    sev('malabar', 1.5 * H - MIN, 'assign', extend(by('aparna'), { body: 'Suggested Asif Varma — Set up their network last month' }));
 
     // ═════════════════════════════════════════════════════════════════════
     // RMA
@@ -931,7 +931,7 @@
       inbound_courier: 'DTDC', inbound_awb: 'D45127788310', received_at: ago(6 * H),
       return_method: 'courier', return_address: 'Sreekumar Computers, Round South, Thrissur 680001',
       notes: "One box, three parts, each bagged and labelled with the end customer's name.",
-      created_at: ago(6 * H), created_by_email: STAFF.anagha.email, created_by_name: STAFF.anagha.full_name
+      created_at: ago(6 * H), created_by_email: STAFF.anju.email, created_by_name: STAFF.anju.full_name
     });
     t = unit('rm750', 'sreekumar', {
       public_code: 'RM-DEMO2C4E', kind: 'psu', brand: 'Corsair', model: 'RM750', serial: '231476120007218',
@@ -939,10 +939,10 @@
       owner_name: CU.biju.name, owner_phone: CU.biju.phone_norm,
       purchase_source: 'neo_tokyo', invoice_no: 'NT/TR/25-26/0331', purchase_date: dateAgo(210),
       vendor_id: V.Corsair.id, stage: 'testing', stage_since: ago(2 * H),
-      check_result: 'fault_confirmed', checked_at: ago(1 * H), checked_by: STAFF.amal.full_name,
+      check_result: 'fault_confirmed', checked_at: ago(1 * H), checked_by: STAFF.akhil.full_name,
       our_finding: 'Shuts off at 480 W on our load tester. Fault confirmed.'
     });
-    handler(t, 'amal');
+    handler(t, 'akhil');
     t = unit('kingston', 'sreekumar', {
       public_code: 'RM-DEMO3D6F', kind: 'ram', brand: 'Kingston', model: 'Fury Beast 16GB DDR4 3200', serial: 'K9TRF2-MIEFBR',
       fault: 'MemTest errors in slots A2 and B2.', diagnosed_by: 'third_party',
@@ -961,7 +961,7 @@
     intake('rahul', {
       source: 'walk_in', sender_kind: 'customer', sender_name: CU.rahul.name, sender_phone: CU.rahul.phone_norm,
       sender_customer_id: CU.rahul.id, received_at: ago(1.5 * D), return_method: 'collect',
-      created_at: ago(1.5 * D), created_by_email: STAFF.ancy.email, created_by_name: STAFF.ancy.full_name
+      created_at: ago(1.5 * D), created_by_email: STAFF.aparna.email, created_by_name: STAFF.aparna.full_name
     });
     t = unit('b550', 'rahul', {
       public_code: 'RM-DEMO6F9H', kind: 'motherboard', brand: 'ASUS', model: 'TUF Gaming B550-Plus', serial: 'M9M0KC012345',
@@ -969,10 +969,10 @@
       our_finding: 'No POST with a known-good CPU and RAM. DRAM LED stays on. Board fault confirmed.',
       purchase_source: 'neo_tokyo', invoice_no: 'NT/INV/25-26/0918', purchase_date: dateAgo(240),
       vendor_id: V['F1 Info Services'].id, stage: 'ready_to_ship', stage_since: ago(1 * D),
-      check_result: 'fault_confirmed', checked_at: ago(1.4 * D), checked_by: STAFF.amal.full_name,
-      verified_at: ago(1 * D), verified_by: STAFF.anagha.full_name, warranty_until: dateAgo(-855), return_confirmed: false
+      check_result: 'fault_confirmed', checked_at: ago(1.4 * D), checked_by: STAFF.akhil.full_name,
+      verified_at: ago(1 * D), verified_by: STAFF.anju.full_name, warranty_until: dateAgo(-855), return_confirmed: false
     });
-    handler(t, 'amal');
+    handler(t, 'akhil');
 
     // 1.17 (brief §5): Rahul's board was claimed before, 7 months ago, and
     // repaired — a repeat fault the serial lookup finds (still in warranty).
@@ -981,7 +981,7 @@
     intake('rahul_old', {
       source: 'walk_in', sender_kind: 'customer', sender_name: CU.rahul.name, sender_phone: CU.rahul.phone_norm,
       sender_customer_id: CU.rahul.id, received_at: ago(215 * D), return_method: 'collect',
-      created_at: ago(215 * D), created_by_email: STAFF.ancy.email, created_by_name: STAFF.ancy.full_name
+      created_at: ago(215 * D), created_by_email: STAFF.aparna.email, created_by_name: STAFF.aparna.full_name
     });
     unit('b550_old', 'rahul_old', {
       public_code: 'RM-DEMO2P7W', kind: 'motherboard', brand: 'ASUS', model: 'TUF Gaming B550-Plus', serial: 'M9M0KC012345',
@@ -989,29 +989,29 @@
       our_finding: 'Slot B2 dead with a known-good kit. Board fault confirmed.',
       purchase_source: 'neo_tokyo', invoice_no: 'NT/INV/25-26/0918', purchase_date: dateAgo(240),
       vendor_id: V['F1 Info Services'].id, vendor_rma_no: 'F1-ASUS-20431', expected_back_at: ago(195 * D),
-      check_result: 'fault_confirmed', checked_at: ago(214 * D), checked_by: STAFF.amal.full_name,
-      verified_at: ago(214 * D), verified_by: STAFF.anagha.full_name, warranty_until: dateAgo(-855),
-      submitted_at: ago(213 * D), submitted_by: STAFF.amal.full_name,
+      check_result: 'fault_confirmed', checked_at: ago(214 * D), checked_by: STAFF.akhil.full_name,
+      verified_at: ago(214 * D), verified_by: STAFF.anju.full_name, warranty_until: dateAgo(-855),
+      submitted_at: ago(213 * D), submitted_by: STAFF.akhil.full_name,
       vendor_accepted_at: ago(212 * D), vendor_progress: 'in_repair', vendor_ready_at: ago(192 * D), vendor_ready_via: 'collect',
       vendor_result: 'repaired', disposition: 'repaired',
-      stage: 'closed', stage_since: ago(188 * D), closed_at: ago(188 * D), closed_by: STAFF.ancy.email
+      stage: 'closed', stage_since: ago(188 * D), closed_at: ago(188 * D), closed_by: STAFF.aparna.email
     });
     intake('rahul_older', {
       source: 'walk_in', sender_kind: 'customer', sender_name: CU.rahul.name, sender_phone: CU.rahul.phone_norm,
       sender_customer_id: CU.rahul.id, received_at: ago(1040 * D), return_method: 'collect',
-      created_at: ago(1040 * D), created_by_email: STAFF.ancy.email, created_by_name: STAFF.ancy.full_name
+      created_at: ago(1040 * D), created_by_email: STAFF.aparna.email, created_by_name: STAFF.aparna.full_name
     });
     unit('hdd_old', 'rahul_older', {
       public_code: 'RM-DEMO3Q9X', kind: 'hdd', brand: 'Seagate', model: 'Barracuda 1TB', serial: 'Z9K0PLD1',
       fault: 'Clicking, not detected.', diagnosed_by: 'customer', our_finding: 'Clicks on power-up; not detected on two PCs.',
       purchase_source: 'neo_tokyo', invoice_no: 'NT/INV/22-23/0412', purchase_date: dateAgo(1130),
       vendor_id: V.Kaizen.id, vendor_rma_no: 'KZ-SG-7781', expected_back_at: ago(1015 * D), data_handling: 'wiped_by_us',
-      check_result: 'fault_confirmed', checked_at: ago(1039 * D), checked_by: STAFF.amal.full_name,
-      verified_at: ago(1039 * D), verified_by: STAFF.anagha.full_name, warranty_until: dateAgo(400),
-      submitted_at: ago(1038 * D), submitted_by: STAFF.amal.full_name,
+      check_result: 'fault_confirmed', checked_at: ago(1039 * D), checked_by: STAFF.akhil.full_name,
+      verified_at: ago(1039 * D), verified_by: STAFF.anju.full_name, warranty_until: dateAgo(400),
+      submitted_at: ago(1038 * D), submitted_by: STAFF.akhil.full_name,
       vendor_accepted_at: ago(1037 * D), vendor_progress: 'awaiting_stock', vendor_ready_at: ago(1014 * D), vendor_ready_via: 'collect',
       vendor_result: 'replaced', replacement_serial: 'Z9K0RXT4', disposition: 'replaced',
-      stage: 'closed', stage_since: ago(1010 * D), closed_at: ago(1010 * D), closed_by: STAFF.ancy.email
+      stage: 'closed', stage_since: ago(1010 * D), closed_at: ago(1010 * D), closed_by: STAFF.aparna.email
     });
 
     // C. From Arjun's ticket: the RTX 3060 goes on its own (does not hold the ticket).
@@ -1023,7 +1023,7 @@
       source: 'from_ticket', service_job_id: J.arjun.id, sender_kind: 'customer', sender_name: CU.arjun.name,
       sender_phone: CU.arjun.phone_norm, sender_customer_id: CU.arjun.id, received_at: ago(5 * H),
       return_method: 'collect', created_at: ago(5 * H),
-      created_by_email: STAFF.amal.email, created_by_name: STAFF.amal.full_name
+      created_by_email: STAFF.akhil.email, created_by_name: STAFF.akhil.full_name
     });
     t = unit('rtx3060', 'arjun', {
       public_code: 'RM-DEMO7G2J', service_item_id: null, holds_ticket: false,
@@ -1032,16 +1032,16 @@
       our_finding: 'Artifacts reproduced on two PCs at stock clocks. Memory fault on the card.',
       purchase_source: 'neo_tokyo', invoice_no: 'NT/INV/24-25/1187', purchase_date: dateAgo(430),
       vendor_id: V.Kaizen.id, stage: 'ready_to_ship', stage_since: ago(2 * H),
-      check_result: 'fault_confirmed', checked_at: ago(4 * H), checked_by: STAFF.amal.full_name,
-      verified_at: ago(2 * H), verified_by: STAFF.anagha.full_name, warranty_until: dateAgo(-665)
+      check_result: 'fault_confirmed', checked_at: ago(4 * H), checked_by: STAFF.akhil.full_name,
+      verified_at: ago(2 * H), verified_by: STAFF.anju.full_name, warranty_until: dateAgo(-665)
     });
-    handler(t, 'amal');
+    handler(t, 'akhil');
 
     // D. Walk-in hard drive bought elsewhere: waiting on the invoice and the fee.
     intake('divya', {
       source: 'walk_in', sender_kind: 'customer', sender_name: CU.divya.name, sender_phone: CU.divya.phone_norm,
       sender_customer_id: CU.divya.id, received_at: ago(2 * D), return_method: 'collect',
-      created_at: ago(2 * D), created_by_email: STAFF.anagha.email, created_by_name: STAFF.anagha.full_name
+      created_at: ago(2 * D), created_by_email: STAFF.anju.email, created_by_name: STAFF.anju.full_name
     });
     t = unit('seagate', 'divya', {
       public_code: 'RM-DEMO9H3K', kind: 'hdd', brand: 'Seagate', model: 'Barracuda 2TB (ST2000DM008)', serial: 'ZFL1A7KD',
@@ -1049,16 +1049,16 @@
       our_finding: 'SMART shows 1,240 reallocated sectors. Clicking confirmed.',
       purchase_source: 'elsewhere', handling_fee: 300, fee_status: 'quoted',
       vendor_id: V.Seagate.id, stage: 'awaiting_docs', stage_since: ago(1.2 * D),
-      check_result: 'fault_confirmed', checked_at: ago(1.8 * D), checked_by: STAFF.adhil.full_name,
-      verify_problem: 'invoice_missing', verified_at: ago(1.2 * D), verified_by: STAFF.anagha.full_name
+      check_result: 'fault_confirmed', checked_at: ago(1.8 * D), checked_by: STAFF.abin.full_name,
+      verify_problem: 'invoice_missing', verified_at: ago(1.2 * D), verified_by: STAFF.anju.full_name
     });
-    handler(t, 'adhil');
+    handler(t, 'abin');
 
     // E. Walk-in AIO cooler, with Corsair for 2 days.
     intake('joel', {
       source: 'walk_in', sender_kind: 'customer', sender_name: CU.joel.name, sender_phone: CU.joel.phone_norm,
       sender_customer_id: CU.joel.id, received_at: ago(5 * D), return_method: 'collect',
-      created_at: ago(5 * D), created_by_email: STAFF.ancy.email, created_by_name: STAFF.ancy.full_name
+      created_at: ago(5 * D), created_by_email: STAFF.aparna.email, created_by_name: STAFF.aparna.full_name
     });
     t = unit('h100i', 'joel', {
       public_code: 'RM-DEMOA4LM', kind: 'cooler', brand: 'Corsair', model: 'iCUE H100i Elite', serial: '224522010042',
@@ -1067,18 +1067,18 @@
       purchase_source: 'neo_tokyo', invoice_no: 'NT/INV/25-26/0144', purchase_date: dateAgo(330),
       vendor_id: V.Kaizen.id, vendor_rma_no: 'KZ/JS/24117', expected_back_at: ahead(12 * D),
       stage: 'with_vendor', stage_since: ago(2 * D),
-      check_result: 'fault_confirmed', checked_at: ago(4.8 * D), checked_by: STAFF.adhil.full_name,
-      verified_at: ago(3 * D), verified_by: STAFF.anagha.full_name, warranty_until: dateAgo(-1495),
-      submitted_at: ago(2 * D), submitted_by: STAFF.anagha.full_name,
+      check_result: 'fault_confirmed', checked_at: ago(4.8 * D), checked_by: STAFF.abin.full_name,
+      verified_at: ago(3 * D), verified_by: STAFF.anju.full_name, warranty_until: dateAgo(-1495),
+      submitted_at: ago(2 * D), submitted_by: STAFF.anju.full_name,
       vendor_accepted_at: ago(1 * D), vendor_progress: 'awaiting_stock'
     });
-    handler(t, 'adhil');
+    handler(t, 'abin');
 
     // F. Our own stock: an SSD that failed the pre-build burn-in.
     intake('stock', {
       source: 'stock', sender_kind: 'shop', sender_name: 'Neo Tokyo stock', received_at: ago(6 * D),
       return_method: 'collect', notes: 'Failed the pre-build test on bench 2.',
-      created_at: ago(6 * D), created_by_email: STAFF.amal.email, created_by_name: STAFF.amal.full_name
+      created_at: ago(6 * D), created_by_email: STAFF.akhil.email, created_by_name: STAFF.akhil.full_name
     });
     //    A drive, so it shipped only once its data was dealt with (A11); it
     //    went by hand to the Samsung service centre, not by courier (A9).
@@ -1087,19 +1087,19 @@
       fault: 'Drops off the bus under sustained writes during burn-in.', diagnosed_by: 'us',
       our_finding: 'Fails a 30-minute sustained write test every time.',
       purchase_source: 'neo_tokyo', vendor_id: V['Samsung warranty portal'].id, expected_back_at: ahead(9 * D),
-      check_result: 'fault_confirmed', checked_at: ago(6 * D), checked_by: STAFF.amal.full_name,
-      verified_at: ago(5.5 * D), verified_by: STAFF.amal.full_name,
-      submitted_at: ago(5 * D), submitted_by: STAFF.amal.full_name,
+      check_result: 'fault_confirmed', checked_at: ago(6 * D), checked_by: STAFF.akhil.full_name,
+      verified_at: ago(5.5 * D), verified_by: STAFF.akhil.full_name,
+      submitted_at: ago(5 * D), submitted_by: STAFF.akhil.full_name,
       data_handling: 'wiped_by_us',
       stage: 'with_vendor', stage_since: ago(5 * D)
     });
-    handler(t, 'amal');
+    handler(t, 'akhil');
 
     // G. Walk-in PSU replaced by MSI and collected today.
     intake('nikhil', {
       source: 'walk_in', sender_kind: 'customer', sender_name: CU.nikhil.name, sender_phone: CU.nikhil.phone_norm,
       sender_customer_id: CU.nikhil.id, received_at: ago(20 * D), return_method: 'collect',
-      created_at: ago(20 * D), created_by_email: STAFF.anagha.email, created_by_name: STAFF.anagha.full_name
+      created_at: ago(20 * D), created_by_email: STAFF.anju.email, created_by_name: STAFF.anju.full_name
     });
     // "Closed today" must stay today whatever the time of day the demo opens.
     var midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
@@ -1110,15 +1110,15 @@
       our_finding: 'Fails on the PSU tester. 12 V rail collapses under load.',
       purchase_source: 'neo_tokyo', invoice_no: 'NT/INV/25-26/0067', purchase_date: dateAgo(400),
       vendor_id: V['F1 Info Services'].id, vendor_rma_no: 'MSI-RMA-41190', expected_back_at: ago(5 * D),
-      check_result: 'fault_confirmed', checked_at: ago(19 * D), checked_by: STAFF.vinayak.full_name,
-      verified_at: ago(19 * D), verified_by: STAFF.anagha.full_name, warranty_until: dateAgo(-695),
-      submitted_at: ago(18 * D), submitted_by: STAFF.vinayak.full_name,
+      check_result: 'fault_confirmed', checked_at: ago(19 * D), checked_by: STAFF.varun.full_name,
+      verified_at: ago(19 * D), verified_by: STAFF.anju.full_name, warranty_until: dateAgo(-695),
+      submitted_at: ago(18 * D), submitted_by: STAFF.varun.full_name,
       vendor_accepted_at: ago(17 * D), vendor_progress: 'in_repair', vendor_ready_at: ago(7 * D), vendor_ready_via: 'courier',
       vendor_result: 'replaced', replacement_serial: '6022B0654321',
       stage: 'closed', stage_since: ago(closedAgo), disposition: 'replaced',
-      closed_at: ago(closedAgo), closed_by: STAFF.anagha.email
+      closed_at: ago(closedAgo), closed_by: STAFF.anju.email
     });
-    handler(t, 'vinayak');
+    handler(t, 'varun');
 
     // H. From Vishnu's ticket, raised together: the GPU holds the ticket; the
     //    PSU (bought elsewhere) follows on its own.
@@ -1126,7 +1126,7 @@
       source: 'from_ticket', service_job_id: J.vishnu.id, sender_kind: 'customer', sender_name: CU.vishnu.name,
       sender_phone: CU.vishnu.phone_norm, sender_customer_id: CU.vishnu.id, received_at: ago(17 * D),
       return_method: 'with_device', created_at: ago(17 * D),
-      created_by_email: STAFF.athul.email, created_by_name: STAFF.athul.full_name
+      created_by_email: STAFF.asif.email, created_by_name: STAFF.asif.full_name
     });
     t = unit('rtx4070ti', 'vishnu', {
       public_code: 'RM-DEMOE9TU', service_item_id: null, holds_ticket: true,
@@ -1135,13 +1135,13 @@
       our_finding: 'No output on two known-good boards. Fans spin, no POST code from the card.',
       purchase_source: 'neo_tokyo', invoice_no: 'NT/INV/24-25/2210', purchase_date: dateAgo(270),
       vendor_id: V['F1 Info Services'].id, vendor_rma_no: 'A4471', expected_back_at: ago(2 * D),
-      check_result: 'fault_confirmed', checked_at: ago(17 * D), checked_by: STAFF.athul.full_name,
-      verified_at: ago(16.5 * D), verified_by: STAFF.anagha.full_name, warranty_until: dateAgo(-825),
-      submitted_at: ago(16 * D), submitted_by: STAFF.athul.full_name,
+      check_result: 'fault_confirmed', checked_at: ago(17 * D), checked_by: STAFF.asif.full_name,
+      verified_at: ago(16.5 * D), verified_by: STAFF.anju.full_name, warranty_until: dateAgo(-825),
+      submitted_at: ago(16 * D), submitted_by: STAFF.asif.full_name,
       vendor_accepted_at: ago(15 * D), vendor_progress: 'awaiting_stock', vendor_ready_at: ago(4 * D), vendor_ready_via: 'collect',
       return_method: 'with_device', stage: 'with_vendor', stage_since: ago(16 * D)
     });
-    handler(t, 'athul');
+    handler(t, 'asif');
     t = unit('antec650', 'vishnu', {
       public_code: 'RM-DEMOF2VW', service_item_id: null, holds_ticket: false,
       kind: 'psu', brand: 'Antec', model: 'CSK650 (650 W)', serial: 'AQ2208000412',
@@ -1150,20 +1150,20 @@
       purchase_source: 'elsewhere', invoice_no: 'AMZ-407-1234567', purchase_date: dateAgo(300),
       handling_fee: 300, fee_status: 'accepted', fee_note: 'Customer agreed on WhatsApp.',
       vendor_id: V.Antec.id, expected_back_at: ago(0.5 * D),
-      check_result: 'fault_confirmed', checked_at: ago(17 * D), checked_by: STAFF.athul.full_name,
-      verified_at: ago(16.5 * D), verified_by: STAFF.anagha.full_name, submitted_at: ago(16 * D), submitted_by: STAFF.athul.full_name,
+      check_result: 'fault_confirmed', checked_at: ago(17 * D), checked_by: STAFF.asif.full_name,
+      verified_at: ago(16.5 * D), verified_by: STAFF.anju.full_name, submitted_at: ago(16 * D), submitted_by: STAFF.asif.full_name,
       vendor_result: 'rejected', vendor_reason: 'Burnt component on the PCB; physical damage is not covered.',
       return_method: 'collect', return_address: null,
       stage: 'customer_decision', stage_since: ago(1 * D)
     });
-    handler(t, 'athul');
+    handler(t, 'asif');
 
     // I. Logged from the website: a courier is on the way, nothing in hand yet.
     intake('aswin', {
       source: 'website', sender_kind: 'customer', sender_name: CU.aswin.name, sender_phone: CU.aswin.phone_norm,
       sender_customer_id: CU.aswin.id, inbound_courier: 'Professional Couriers', inbound_awb: 'PCKCH20871234',
       return_method: 'courier', return_address: 'Aswin Jose, Thekkady Road, Kumily, Idukki 685509',
-      created_at: ago(1 * D), created_by_email: STAFF.ancy.email, created_by_name: STAFF.ancy.full_name
+      created_at: ago(1 * D), created_by_email: STAFF.aparna.email, created_by_name: STAFF.aparna.full_name
     });
     t = unit('rx6600', 'aswin', {
       public_code: 'RM-DEMOG3XY', kind: 'gpu', brand: 'Gigabyte', model: 'Radeon RX 6600 Eagle 8G',
@@ -1176,7 +1176,7 @@
     intake('febin', {
       source: 'walk_in', sender_kind: 'customer', sender_name: CU.febin.name, sender_phone: CU.febin.phone_norm,
       sender_customer_id: CU.febin.id, received_at: ago(4 * D), return_method: 'collect',
-      created_at: ago(4 * D), created_by_email: STAFF.ancy.email, created_by_name: STAFF.ancy.full_name
+      created_at: ago(4 * D), created_by_email: STAFF.aparna.email, created_by_name: STAFF.aparna.full_name
     });
     t = unit('lg24', 'febin', {
       public_code: 'RM-DEMOH4Z2', kind: 'monitor', brand: 'LG', model: '24MP400 24 inch', serial: '305NTAB12345',
@@ -1184,19 +1184,19 @@
       our_finding: "No fault in a 48-hour soak test on our bench. The flicker followed the customer's HDMI cable.",
       purchase_source: 'neo_tokyo', invoice_no: 'NT/INV/25-26/0510', purchase_date: dateAgo(120),
       vendor_id: V.LG.id, stage: 'ready_to_return', stage_since: ago(1.2 * D),
-      check_result: 'no_fault', checked_at: ago(1.3 * D), checked_by: STAFF.vinayak.full_name, disposition: 'no_fault_found'
+      check_result: 'no_fault', checked_at: ago(1.3 * D), checked_by: STAFF.varun.full_name, disposition: 'no_fault_found'
     });
-    handler(t, 'vinayak');
+    handler(t, 'varun');
 
-    // K. Pulled on site (A8): Athul took Ramesh Iyer's dead PSU out at the
+    // K. Pulled on site (A8): Asif took Ramesh Iyer's dead PSU out at the
     //    visit and has not brought it in yet. It does NOT hold the ticket —
     //    Ramesh bought a new PSU, which is what the revisit waits for.
-    var pulledAgo = 4 * D - 90 * MIN;                // when Athul checked out of the visit
+    var pulledAgo = 4 * D - 90 * MIN;                // when Asif checked out of the visit
     intake('ramesh', {
       source: 'field', service_job_id: J.ramesh.id, sender_kind: 'our_tech',
-      sender_name: STAFF.athul.full_name, sender_phone: null, return_method: 'collect',
+      sender_name: STAFF.asif.full_name, sender_phone: null, return_method: 'collect',
       notes: 'Pulled at the first visit. Back to the customer on the revisit.',
-      created_at: ago(pulledAgo), created_by_email: STAFF.athul.email, created_by_name: STAFF.athul.full_name
+      created_at: ago(pulledAgo), created_by_email: STAFF.asif.email, created_by_name: STAFF.asif.full_name
     });
     t = unit('cv550', 'ramesh', {
       public_code: 'RM-DEMOJ7K9', holds_ticket: false,
@@ -1207,150 +1207,150 @@
       purchase_source: 'unknown', vendor_id: V.Corsair.id,
       stage: 'with_tech', stage_since: ago(pulledAgo)
     });
-    handler(t, 'athul');
+    handler(t, 'asif');
 
     // ── RMA histories (and their mirrors on the linked tickets) ────────────
-    rmove('rm750', 6 * H, null, 'received', 'anagha', 'Received (Courier). Fault: Shuts down under gaming load.');
-    rmove('kingston', 6 * H, null, 'received', 'anagha', 'Received (Courier). Fault: MemTest errors in slots A2 and B2.');
-    rmove('sn570', 6 * H, null, 'received', 'anagha', 'Received (Courier). Fault: Not detected in BIOS after a week of use.');
-    rev('rm750', 2 * H + 5 * MIN, 'system', extend(by('amal'), { body: 'Taken by Amal C Abi' }));
-    rmove('rm750', 2 * H, 'received', 'testing', 'amal');
+    rmove('rm750', 6 * H, null, 'received', 'anju', 'Received (Courier). Fault: Shuts down under gaming load.');
+    rmove('kingston', 6 * H, null, 'received', 'anju', 'Received (Courier). Fault: MemTest errors in slots A2 and B2.');
+    rmove('sn570', 6 * H, null, 'received', 'anju', 'Received (Courier). Fault: Not detected in BIOS after a week of use.');
+    rev('rm750', 2 * H + 5 * MIN, 'system', extend(by('akhil'), { body: 'Taken by Akhil C Raj' }));
+    rmove('rm750', 2 * H, 'received', 'testing', 'akhil');
 
-    rmove('b550_old', 215 * D, null, 'received', 'ancy', 'Received (Walk-in). Fault: Random restarts; one RAM slot dead.');
-    rmove('b550_old', 214.5 * D, 'received', 'testing', 'amal');
-    rmove('b550_old', 214 * D, 'testing', 'ready_to_ship', 'amal');
-    rmove('b550_old', 213 * D, 'ready_to_ship', 'with_vendor', 'amal', 'Submitted at F1 Info Services');
-    rmove('b550_old', 190 * D, 'with_vendor', 'back_from_vendor', 'amal', 'Back from F1: repaired');
-    rmove('b550_old', 189 * D, 'back_from_vendor', 'ready_to_return', 'amal', 'Repaired board tested. Ready to collect.');
-    rmove('b550_old', 188 * D, 'ready_to_return', 'closed', 'ancy', 'Collected by Rahul Menon. Repaired under warranty.');
-    rmove('hdd_old', 1040 * D, null, 'received', 'ancy', 'Received (Walk-in). Fault: Clicking, not detected.');
-    rmove('hdd_old', 1039.5 * D, 'received', 'testing', 'amal');
-    rmove('hdd_old', 1039 * D, 'testing', 'ready_to_ship', 'amal');
-    rmove('hdd_old', 1038 * D, 'ready_to_ship', 'with_vendor', 'amal', 'Submitted at Kaizen');
-    rmove('hdd_old', 1013 * D, 'with_vendor', 'back_from_vendor', 'amal', 'Back from Kaizen: replaced');
-    rmove('hdd_old', 1012 * D, 'back_from_vendor', 'ready_to_return', 'amal', 'Replacement tested. Ready to collect.');
-    rmove('hdd_old', 1010 * D, 'ready_to_return', 'closed', 'ancy', 'Collected. Replaced under warranty.');
-    rmove('b550', 1.5 * D, null, 'received', 'ancy', 'Received (Walk-in). Fault: No display. The DRAM light stays on.');
-    rmove('b550', 1.4 * D, 'received', 'testing', 'amal');
-    rmove('b550', 1 * D, 'testing', 'ready_to_ship', 'amal', 'Fault confirmed. Warranty claim being prepared.');
+    rmove('b550_old', 215 * D, null, 'received', 'aparna', 'Received (Walk-in). Fault: Random restarts; one RAM slot dead.');
+    rmove('b550_old', 214.5 * D, 'received', 'testing', 'akhil');
+    rmove('b550_old', 214 * D, 'testing', 'ready_to_ship', 'akhil');
+    rmove('b550_old', 213 * D, 'ready_to_ship', 'with_vendor', 'akhil', 'Submitted at F1 Info Services');
+    rmove('b550_old', 190 * D, 'with_vendor', 'back_from_vendor', 'akhil', 'Back from F1: repaired');
+    rmove('b550_old', 189 * D, 'back_from_vendor', 'ready_to_return', 'akhil', 'Repaired board tested. Ready to collect.');
+    rmove('b550_old', 188 * D, 'ready_to_return', 'closed', 'aparna', 'Collected by Rahul Menon. Repaired under warranty.');
+    rmove('hdd_old', 1040 * D, null, 'received', 'aparna', 'Received (Walk-in). Fault: Clicking, not detected.');
+    rmove('hdd_old', 1039.5 * D, 'received', 'testing', 'akhil');
+    rmove('hdd_old', 1039 * D, 'testing', 'ready_to_ship', 'akhil');
+    rmove('hdd_old', 1038 * D, 'ready_to_ship', 'with_vendor', 'akhil', 'Submitted at Kaizen');
+    rmove('hdd_old', 1013 * D, 'with_vendor', 'back_from_vendor', 'akhil', 'Back from Kaizen: replaced');
+    rmove('hdd_old', 1012 * D, 'back_from_vendor', 'ready_to_return', 'akhil', 'Replacement tested. Ready to collect.');
+    rmove('hdd_old', 1010 * D, 'ready_to_return', 'closed', 'aparna', 'Collected. Replaced under warranty.');
+    rmove('b550', 1.5 * D, null, 'received', 'aparna', 'Received (Walk-in). Fault: No display. The DRAM light stays on.');
+    rmove('b550', 1.4 * D, 'received', 'testing', 'akhil');
+    rmove('b550', 1 * D, 'testing', 'ready_to_ship', 'akhil', 'Fault confirmed. Warranty claim being prepared.');
 
-    rmove('rtx3060', 5 * H, null, 'received', 'amal', 'Received (From a ticket). Fault: Artifacts within 2 minutes of FurMark.');
-    rmove('rtx3060', 4.5 * H, 'received', 'testing', 'amal');
-    rmove('rtx3060', 2 * H, 'testing', 'ready_to_ship', 'amal', 'Fault confirmed on two PCs. Warranty claim being prepared.');
+    rmove('rtx3060', 5 * H, null, 'received', 'akhil', 'Received (From a ticket). Fault: Artifacts within 2 minutes of FurMark.');
+    rmove('rtx3060', 4.5 * H, 'received', 'testing', 'akhil');
+    rmove('rtx3060', 2 * H, 'testing', 'ready_to_ship', 'akhil', 'Fault confirmed on two PCs. Warranty claim being prepared.');
 
-    rmove('seagate', 2 * D, null, 'received', 'anagha', 'Received (Walk-in). Fault: Clicking noise; the PC freezes when copying files.');
-    rmove('seagate', 1.8 * D, 'received', 'testing', 'adhil');
-    rev('seagate', 1.25 * D, 'fee', extend(by('adhil'), {
+    rmove('seagate', 2 * D, null, 'received', 'anju', 'Received (Walk-in). Fault: Clicking noise; the PC freezes when copying files.');
+    rmove('seagate', 1.8 * D, 'received', 'testing', 'abin');
+    rev('seagate', 1.25 * D, 'fee', extend(by('abin'), {
       body: 'Handling fee quoted: ₹300 (bought elsewhere).', meta: { amount: 300, status: 'quoted' }
     }));
-    rmove('seagate', 1.2 * D, 'testing', 'awaiting_docs', 'adhil',
+    rmove('seagate', 1.2 * D, 'testing', 'awaiting_docs', 'abin',
           'We need your purchase invoice and your go-ahead on the ₹300 handling fee before we send it to Seagate.');
 
-    rmove('h100i', 5 * D, null, 'received', 'ancy', 'Received (Walk-in). Fault: Pump makes a grinding noise.');
-    rmove('h100i', 4.8 * D, 'received', 'testing', 'adhil');
-    rmove('h100i', 3 * D, 'testing', 'ready_to_ship', 'adhil');
-    rmove('h100i', 2 * D, 'ready_to_ship', 'with_vendor', 'adhil', 'Sent to Corsair (Blue Dart 71234598765)');
+    rmove('h100i', 5 * D, null, 'received', 'aparna', 'Received (Walk-in). Fault: Pump makes a grinding noise.');
+    rmove('h100i', 4.8 * D, 'received', 'testing', 'abin');
+    rmove('h100i', 3 * D, 'testing', 'ready_to_ship', 'abin');
+    rmove('h100i', 2 * D, 'ready_to_ship', 'with_vendor', 'abin', 'Sent to Corsair (Blue Dart 71234598765)');
 
-    rmove('ssd980', 6 * D, null, 'received', 'amal', 'Received (Shop stock). Fault: Drops off the bus under sustained writes.', false);
-    rev('ssd980', 5.6 * D, 'edit', extend(by('amal'), {
+    rmove('ssd980', 6 * D, null, 'received', 'akhil', 'Received (Shop stock). Fault: Drops off the bus under sustained writes.', false);
+    rev('ssd980', 5.6 * D, 'edit', extend(by('akhil'), {
       body: 'Data on the drive: ' + ((St && St.DATA_HANDLING && St.DATA_HANDLING.wiped_by_us) || 'We wiped it') + '.',
       meta: { field: 'data_handling', value: 'wiped_by_us' }
     }));
-    rmove('ssd980', 5.5 * D, 'received', 'ready_to_ship', 'amal', null, false);
-    rmove('ssd980', 5 * D, 'ready_to_ship', 'with_vendor', 'amal', 'Sent to Samsung (hand delivered by Vinayakan S)', false);
+    rmove('ssd980', 5.5 * D, 'received', 'ready_to_ship', 'akhil', null, false);
+    rmove('ssd980', 5 * D, 'ready_to_ship', 'with_vendor', 'akhil', 'Sent to Samsung (hand delivered by Varun S)', false);
 
-    rmove('msi650', 20 * D, null, 'received', 'anagha', 'Received (Walk-in). Fault: Clicks and shuts off as soon as it is powered on.');
-    rmove('msi650', 19.9 * D, 'received', 'testing', 'vinayak');
-    rmove('msi650', 19.5 * D, 'testing', 'ready_to_ship', 'vinayak');
-    rmove('msi650', 19 * D, 'ready_to_ship', 'with_vendor', 'vinayak', 'Sent to MSI (DTDC D45118876501)');
-    rmove('msi650', 2 * D, 'with_vendor', 'back_from_vendor', 'vinayak', 'Back from MSI: replaced');
-    rmove('msi650', 2 * D - 1 * H, 'back_from_vendor', 'ready_to_return', 'vinayak', 'Replacement tested. Ready to collect.');
-    rmove('msi650', closedAgo, 'ready_to_return', 'closed', 'anagha', 'Collected by Nikhil Raj. Replaced under warranty.');
+    rmove('msi650', 20 * D, null, 'received', 'anju', 'Received (Walk-in). Fault: Clicks and shuts off as soon as it is powered on.');
+    rmove('msi650', 19.9 * D, 'received', 'testing', 'varun');
+    rmove('msi650', 19.5 * D, 'testing', 'ready_to_ship', 'varun');
+    rmove('msi650', 19 * D, 'ready_to_ship', 'with_vendor', 'varun', 'Sent to MSI (DTDC D45118876501)');
+    rmove('msi650', 2 * D, 'with_vendor', 'back_from_vendor', 'varun', 'Back from MSI: replaced');
+    rmove('msi650', 2 * D - 1 * H, 'back_from_vendor', 'ready_to_return', 'varun', 'Replacement tested. Ready to collect.');
+    rmove('msi650', closedAgo, 'ready_to_return', 'closed', 'anju', 'Collected by Nikhil Raj. Replaced under warranty.');
 
-    rmove('rtx4070ti', 17 * D, null, 'received', 'athul', 'Received (From a ticket). Fault: No output on a known-good bench.');
-    rmove('antec650', 17 * D, null, 'received', 'athul', 'Received (From a ticket). Fault: Burning smell, then the PC would not power on.');
+    rmove('rtx4070ti', 17 * D, null, 'received', 'asif', 'Received (From a ticket). Fault: No output on a known-good bench.');
+    rmove('antec650', 17 * D, null, 'received', 'asif', 'Received (From a ticket). Fault: Burning smell, then the PC would not power on.');
     // Holding unit received → the sync moves the ticket to rma_raised.
     // Same moment as the part event: the server syncs inside that transaction.
     // Bodies worded as rma_sync_ticket words them.
     syncMove('vishnu', 17 * D, 'diagnosing', 'rma_raised', 'Warranty claim raised: Graphics card (RM-DEMOE9TU).');
-    rmove('rtx4070ti', 16.9 * D, 'received', 'testing', 'athul');
-    rmove('antec650', 16.9 * D, 'received', 'testing', 'athul');
-    rev('antec650', 16.85 * D, 'fee', extend(by('athul'), {
+    rmove('rtx4070ti', 16.9 * D, 'received', 'testing', 'asif');
+    rmove('antec650', 16.9 * D, 'received', 'testing', 'asif');
+    rev('antec650', 16.85 * D, 'fee', extend(by('asif'), {
       body: 'Handling fee quoted: ₹300 (bought elsewhere).', meta: { amount: 300, status: 'quoted' }
     }));
-    rmove('antec650', 16.8 * D, 'testing', 'awaiting_docs', 'athul',
+    rmove('antec650', 16.8 * D, 'testing', 'awaiting_docs', 'asif',
           'We need your purchase invoice and your go-ahead on the ₹300 handling fee before we send it to Antec.');
-    rmove('rtx4070ti', 16.5 * D, 'testing', 'ready_to_ship', 'athul');
-    rmove('rtx4070ti', 16 * D, 'ready_to_ship', 'with_vendor', 'athul', 'Sent to ASUS (Blue Dart 71234511223)');
+    rmove('rtx4070ti', 16.5 * D, 'testing', 'ready_to_ship', 'asif');
+    rmove('rtx4070ti', 16 * D, 'ready_to_ship', 'with_vendor', 'asif', 'Sent to ASUS (Blue Dart 71234511223)');
     syncMove('vishnu', 16 * D, 'rma_raised', 'at_vendor', 'Waiting on ASUS — Graphics card (RM-DEMOE9TU) sent under warranty.');
-    rev('antec650', 14.2 * D, 'fee', extend(by('anagha'), {
+    rev('antec650', 14.2 * D, 'fee', extend(by('anju'), {
       body: 'Customer accepted the ₹300 handling fee on WhatsApp.', meta: { amount: 300, status: 'accepted' }
     }));
-    rmove('antec650', 14 * D, 'awaiting_docs', 'ready_to_ship', 'athul', 'Invoice received. Warranty claim being prepared.');
-    rmove('antec650', 13.5 * D, 'ready_to_ship', 'with_vendor', 'athul', 'Sent to Antec (DTDC D45119023344)');
-    rmove('antec650', 1.5 * D, 'with_vendor', 'back_from_vendor', 'athul',
+    rmove('antec650', 14 * D, 'awaiting_docs', 'ready_to_ship', 'asif', 'Invoice received. Warranty claim being prepared.');
+    rmove('antec650', 13.5 * D, 'ready_to_ship', 'with_vendor', 'asif', 'Sent to Antec (DTDC D45119023344)');
+    rmove('antec650', 1.5 * D, 'with_vendor', 'back_from_vendor', 'asif',
           'Antec declined the claim: burnt component on the PCB; physical damage is not covered.');
-    rmove('antec650', 1 * D, 'back_from_vendor', 'customer_decision', 'athul',
+    rmove('antec650', 1 * D, 'back_from_vendor', 'customer_decision', 'asif',
           'Your options: we return the PSU as it is, we dispose of it, or we fit a new one as a paid repair.');
-    sev('vishnu', 1 * D - 30 * MIN, 'note', extend(by('athul'), {
+    sev('vishnu', 1 * D - 30 * MIN, 'note', extend(by('asif'), {
       body: 'Chased the ASUS service centre: overdue against their 14 days. Escalated, reference A4471.'
     }));
     // 1.16 (v2.12): a note with its photos (placeholders in the demo).
-    sev('vishnu', 20 * H, 'note', extend(by('vinayak'), {
+    sev('vishnu', 20 * H, 'note', extend(by('varun'), {
       body: 'Photos of the job sheet F1 gave us, and the card on their bench.',
       meta: { media_ids: [9001, 9002] }
     }));
     media.push(demoPhoto(9001, J.vishnu.id, 'Job sheet', '#24508f', ago(20 * H)));
     media.push(demoPhoto(9002, J.vishnu.id, 'On the bench', '#17803d', ago(20 * H)));
 
-    rmove('rx6600', 1 * D, null, 'logged', 'ancy', 'Expected — Website. Courier: Professional Couriers PCKCH20871234.');
+    rmove('rx6600', 1 * D, null, 'logged', 'aparna', 'Expected — Website. Courier: Professional Couriers PCKCH20871234.');
 
-    rmove('lg24', 4 * D, null, 'received', 'ancy', 'Received (Walk-in). Fault: Screen flickers and goes black every few minutes.');
-    rmove('lg24', 3.9 * D, 'received', 'testing', 'vinayak');
-    rmove('lg24', 1.2 * D, 'testing', 'ready_to_return', 'vinayak',
+    rmove('lg24', 4 * D, null, 'received', 'aparna', 'Received (Walk-in). Fault: Screen flickers and goes black every few minutes.');
+    rmove('lg24', 3.9 * D, 'received', 'testing', 'varun');
+    rmove('lg24', 1.2 * D, 'testing', 'ready_to_return', 'varun',
           'No fault found after 48 hours of testing. The flicker followed your HDMI cable. Ready to collect.');
 
     // rma_create's wording for a field pull.
-    rmove('cv550', pulledAgo, null, 'with_tech', 'athul',
+    rmove('cv550', pulledAgo, null, 'with_tech', 'asif',
           'With our technician — collected on site. Fault: Dead since the storm: no 12 V on the 24-pin.');
 
     // ── shipments (rma_shipments + rma_shipment_items) ─────────────────────
     ship(['rm750', 'kingston', 'sn570'], {
       direction: 'in_from_customer', courier: 'DTDC', awb: 'D45127788310',
-      dispatched_at: ago(6 * H), delivered_at: ago(6 * H), created_by_email: STAFF.anagha.email
+      dispatched_at: ago(6 * H), delivered_at: ago(6 * H), created_by_email: STAFF.anju.email
     });
     ship(['rx6600'], {
       direction: 'in_from_customer', courier: 'Professional Couriers', awb: 'PCKCH20871234',
-      dispatched_at: ago(1 * D), created_by_email: STAFF.ancy.email
+      dispatched_at: ago(1 * D), created_by_email: STAFF.aparna.email
     });
     ship(['b550_old'], {
       vendor_id: V['F1 Info Services'].id, courier: 'DTDC', awb: 'D45110022711', cost: 110,
-      dispatched_at: ago(213 * D), created_by_email: STAFF.amal.email
+      dispatched_at: ago(213 * D), created_by_email: STAFF.akhil.email
     });
     ship(['hdd_old'], {
       vendor_id: V.Kaizen.id, courier: 'DTDC', awb: 'D44990018832', cost: 90,
-      dispatched_at: ago(1038 * D), created_by_email: STAFF.amal.email
+      dispatched_at: ago(1038 * D), created_by_email: STAFF.akhil.email
     });
     ship(['msi650'], {
       vendor_id: V['F1 Info Services'].id, courier: 'DTDC', awb: 'D45118876501', cost: 120,
-      dispatched_at: ago(19 * D), created_by_email: STAFF.vinayak.email
+      dispatched_at: ago(19 * D), created_by_email: STAFF.varun.email
     });
     ship(['rtx4070ti'], {
-      vendor_id: V['F1 Info Services'].id, mode: 'hand_delivery', carried_by: STAFF.athul.full_name, courier: null, awb: null, cost: null,
-      dispatched_at: ago(16 * D), created_by_email: STAFF.athul.email
+      vendor_id: V['F1 Info Services'].id, mode: 'hand_delivery', carried_by: STAFF.asif.full_name, courier: null, awb: null, cost: null,
+      dispatched_at: ago(16 * D), created_by_email: STAFF.asif.email
     });
     ship(['antec650'], {
       vendor_id: V.Antec.id, courier: 'DTDC', awb: 'D45119023344', cost: 120,
-      dispatched_at: ago(13.5 * D), created_by_email: STAFF.athul.email
+      dispatched_at: ago(13.5 * D), created_by_email: STAFF.asif.email
     });
     ship(['ssd980'], {
-      vendor_id: V['Samsung warranty portal'].id, mode: 'hand_delivery', carried_by: STAFF.vinayak.full_name,
+      vendor_id: V['Samsung warranty portal'].id, mode: 'hand_delivery', carried_by: STAFF.varun.full_name,
       notes: 'Registered on the Samsung portal, then dropped at the Samsung service centre, Palarivattom, on the way to a visit.',
-      dispatched_at: ago(5 * D), created_by_email: STAFF.amal.email
+      dispatched_at: ago(5 * D), created_by_email: STAFF.akhil.email
     });
     ship(['h100i'], {
-      vendor_id: V.Kaizen.id, mode: 'hand_delivery', carried_by: STAFF.adhil.full_name, courier: null, awb: null, cost: null,
-      dispatched_at: ago(2 * D), created_by_email: STAFF.adhil.email
+      vendor_id: V.Kaizen.id, mode: 'hand_delivery', carried_by: STAFF.abin.full_name, courier: null, awb: null, cost: null,
+      dispatched_at: ago(2 * D), created_by_email: STAFF.abin.email
     });
 
     events.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });

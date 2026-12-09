@@ -39,7 +39,7 @@ const MOCK_TICKET = {
   customerName: 'Anand Krishnan',
   buildType: 'New PC Build',
   status: 'QC Complete',
-  technician: 'Ananthakrishnan',
+  technician: 'Owner',
   createdAt: '2026-07-08T10:00:00Z',
   deadline: '2026-07-14T18:00:00Z',
   completedAt: '2026-07-11T15:30:00Z',
@@ -85,11 +85,11 @@ const MOCK_TICKET = {
   missingParts: '',
   specPrices: { cpu: 42500, gpu: 96450, ram: 12800, storage: 18500, psu: 8990, motherboard: 24200, cooler: 5900, case: 8500 },
   events: [
-    { timestamp: '2026-07-08T10:05:00Z', message: 'Ticket created', by: 'Ananthakrishnan' },
-    { timestamp: '2026-07-09T12:10:00Z', message: 'Assembly complete, system posted', by: 'Ananthakrishnan' },
+    { timestamp: '2026-07-08T10:05:00Z', message: 'Ticket created', by: 'Owner' },
+    { timestamp: '2026-07-09T12:10:00Z', message: 'Assembly complete, system posted', by: 'Owner' },
     { timestamp: '2026-07-10T09:00:00Z', message: 'Full diagnostics run started', by: 'NeoQC' },
     { timestamp: '2026-07-10T11:42:00Z', message: 'Prime95 Blend 60 min — 0 errors', by: 'NeoQC' },
-    { timestamp: '2026-07-11T15:30:00Z', message: 'QC sign-off', by: 'Ananthakrishnan' }
+    { timestamp: '2026-07-11T15:30:00Z', message: 'QC sign-off', by: 'Owner' }
   ],
   diagnostics: {
     cpuTempMin: 38, cpuTempAvg: 71, cpuTempMax: 79,

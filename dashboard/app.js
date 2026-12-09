@@ -71,8 +71,8 @@ const STAFF_VIEWS = ['dashboard', 'profile', 'ticket-status', 'new-build', 'boar
 const RETURN_AFTER_LOGIN = ['new-service', 'new-rma', 'my-requests', 'profile'];
 let viewAfterLogin = null;
 
-// Match a ticket's short technician name ("Athul") to a profile's full name
-// ("Athul Sudheer") — same logic as the app's My Bench so a technician's web
+// Match a ticket's short technician name ("Asif") to a profile's full name
+// ("Asif Varma") — same logic as the app's My Bench so a technician's web
 // view lists exactly the builds assigned to them.
 function technicianMatchesProfile(techName, profile) {
   if (!techName || !profile) return false;
@@ -292,42 +292,14 @@ function initCustomerView() {
   });
 }
 
-async function doLookup() {
-  const raw  = document.getElementById('ticket-code-input').value.trim().toUpperCase();
-  if (raw.length < 4) { showError('Please enter at least 4 characters of your ticket code.'); return; }
-
-  showLoading(true);
-  hideError();
-
-  try {
-    // Prefer the secure RPC (get_ticket_public), which works after the DB lockdown
-    // where anon can no longer read the tickets table directly. Fall back to the
-    // direct query when the RPC isn't deployed yet, so this page works BEFORE and
-    // AFTER you run Part 2 of database-hardening.sql — deploy order no longer matters.
-    let { data, error } = await db.rpc('get_ticket_public', { code: raw.toLowerCase() });
-    if (error && (error.code === 'PGRST202' || /function|not exist|not found|schema cache/i.test(error.message || ''))) {
-      ({ data, error } = await db
-        .from('tickets')
-        .select('id, customer_name, status, type, technician, created_at, deadline, completed_at, diagnostics')
-        .filter('id', 'ilike', `%${raw.toLowerCase()}`)
-        .limit(2));
-    }
-
-    if (error) throw error;
-    if (!data || data.length === 0) { showError('No ticket found for that code. Please double-check and try again.'); return; }
-    // A short suffix code can match more than one ticket id. Rather than silently
-    // show an arbitrary one (limit(1) had no ordering → could be the WRONG build),
-    // ask the customer for a few more characters.
-    if (data.length > 1) { showError('That code matches more than one build. Please enter a few more characters of your ticket code.'); return; }
-
-    renderStatusCard(data[0]);
-    subscribeToTicket(data[0].id);
-  } catch (err) {
-    console.error('Lookup error:', err);
-    showError('Could not connect to the server. Please try again in a moment.');
-  } finally {
-    showLoading(false);
-  }
+// 9 Dec 2026 (security #15): the old code-only lookup is gone. The server has
+// refused it since v2.22 (nobody may call get_ticket_public; visitors cannot
+// read tickets), so this box could only ever say "Could not connect". The
+// customer tracker at the site root asks for the phone's last 4 digits as well,
+// and locks a code after 8 wrong tries: send the customer there.
+function doLookup() {
+  const raw = document.getElementById('ticket-code-input').value.trim().toUpperCase().replace(/[^0-9A-Z-]/g, '');
+  location.href = /^[0-9A-Z]{6}$/.test(raw) ? '/t/' + encodeURIComponent(raw) : '/track/build';
 }
 
 function renderStatusCard(row) {
@@ -484,6 +456,16 @@ function clearStaffState() {
   boardQueueSending = {};
   setBoardStatus('', '');
   if (window.NeoQcWebOps) { try { window.NeoQcWebOps.reset(); } catch (e) { console.warn('request forms reset failed', e); } }
+  // 9 Dec 2026 (security #16): a counter PC is shared. Signing out leaves no
+  // customer behind: the unfinished quote (name, phone, parts) and the "last
+  // quote" note go, here and in the browser's storage (older versions kept the
+  // note in localStorage for good).
+  try { qbResetDraft(); } catch (e) { /* the quote builder never started */ }
+  try {
+    localStorage.removeItem('neoqc-quote-draft');
+    localStorage.removeItem('neoqc-quote-draft:last');
+    sessionStorage.removeItem('neoqc-quote-draft:last');
+  } catch (e) { /* storage blocked */ }
 }
 
 async function webSignOut() {
@@ -644,9 +626,14 @@ function initProfileUI() {
     const st = document.getElementById('pf-status');
     const a = (document.getElementById('pf-new-pin').value || '').trim();
     const b = (document.getElementById('pf-confirm-pin').value || '').trim();
+    // 9 Dec 2026 (security #6): a PIN may be LONGER than the minimum (up to 20
+    // digits); a longer PIN is much harder to guess. The obvious ones are refused.
     const need = Number(currentProfile.tier) >= 4 ? 8 : 6;
+    const weakPin = (p) => /^(\d)\1+$/.test(p) || '01234567890123456789'.includes(p) || '98765432109876543210'.includes(p);
     if (!/^\d+$/.test(a)) { st.textContent = 'PIN must be digits only.'; st.className = 'pf-status err'; return; }
-    if (a.length !== need) { st.textContent = `Your tier needs a ${need}-digit PIN.`; st.className = 'pf-status err'; return; }
+    if (a.length < need) { st.textContent = `Your tier needs a PIN of at least ${need} digits.`; st.className = 'pf-status err'; return; }
+    if (a.length > 20) { st.textContent = 'Keep the PIN to 20 digits or fewer.'; st.className = 'pf-status err'; return; }
+    if (weakPin(a)) { st.textContent = 'That PIN is too easy to guess (all one digit, or digits in a row). Pick another.'; st.className = 'pf-status err'; return; }
     if (a !== b) { st.textContent = 'PINs do not match.'; st.className = 'pf-status err'; return; }
     try {
       const { error } = await db.auth.updateUser({ password: a });
@@ -1438,7 +1425,8 @@ function qbRenderAll() {
 //  parser depends on.
 // ═══════════════════════════════════════════════════════════
 
-const QB_PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+// 9 Dec 2026 (security #11): pdf.js ships with the site (vendor/pdfjs), no CDN.
+const QB_PDFJS_WORKER = '/vendor/pdfjs/pdf.worker.min.js';
 
 async function qbExtractPdfText(file) {
   const lib = window.pdfjsLib;
@@ -2316,9 +2304,11 @@ async function qbCreateTicket() {
     }
 
     // Breadcrumb before the reset: if anything downstream goes wrong the exec can
-    // still see what was quoted against which ticket.
+    // still see what was quoted against which ticket. 9 Dec 2026 (security #16):
+    // this tab only (sessionStorage), and sign-out clears it; it used to stay in
+    // localStorage on a shared counter PC with the customer's full phone number.
     try {
-      localStorage.setItem(QB_DRAFT_KEY + ':last', JSON.stringify({
+      sessionStorage.setItem(QB_DRAFT_KEY + ':last', JSON.stringify({
         ticketId: id, at: nowIso, customer: name, phone: phone, quote: qbState.items
       }));
     } catch (e) {}

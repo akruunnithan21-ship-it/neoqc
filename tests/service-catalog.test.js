@@ -248,7 +248,7 @@ test('every template exists and keeps the message rules', function () {
   checkMessage('quote', C.WA_TEMPLATES.quote(job, '₹8,400'), job.public_code);
   checkMessage('ready', C.WA_TEMPLATES.ready(job), job.public_code);
   checkMessage('visit_booked', C.WA_TEMPLATES.visit_booked(Object.assign({}, job, { service_type: 'on_site' })), job.public_code);
-  checkMessage('on_the_way', C.WA_TEMPLATES.on_the_way(job, 'Athul'), job.public_code);
+  checkMessage('on_the_way', C.WA_TEMPLATES.on_the_way(job, 'Asif'), job.public_code);
   checkMessage('reminder_collect', C.WA_TEMPLATES.reminder_collect(job), job.public_code);
   checkMessage('rma_received', C.WA_TEMPLATES.rma_received(unit), unit.public_code);
   checkMessage('rma_sent', C.WA_TEMPLATES.rma_sent(unit, 'ASUS'), unit.public_code);
@@ -282,7 +282,7 @@ test('templates say the right thing per type and result', function () {
                                                          visit_end: local(2026, 10, 23, 16, 0) }, base));
   assert.ok(/23 Oct/.test(visit) && /2:30\s?pm/i.test(visit) && /4:00\s?pm/i.test(visit), visit);
   assert.ok(/confirm the time/.test(C.WA_TEMPLATES.visit_booked(Object.assign({ service_type: 'remote' }, base))));
-  assert.ok(/Athul from Neo Tokyo is on the way/.test(C.WA_TEMPLATES.on_the_way(base, 'Athul')));
+  assert.ok(/Asif from Neo Tokyo is on the way/.test(C.WA_TEMPLATES.on_the_way(base, 'Asif')));
   assert.ok(/₹8,400/.test(C.WA_TEMPLATES.quote(base, '₹8,400')));
   assert.ok(/part under warranty claim will follow/.test(C.WA_TEMPLATES.ready(Object.assign({ outcome: 'returned_rma_pending' }, base))));
   function back(r) { return C.WA_TEMPLATES.rma_back({ public_code: 'RM-X', kind: 'psu', brand: 'Antec', model: 'CSK650', vendor_result: r }); }
@@ -662,12 +662,12 @@ test('the shop side is never taken as the customer, even when it writes first', 
 });
 
 test('opts.shopNames keeps a staff-named shop phone off the customer side', function () {
-  var chat = ['21/10/26, 9:00 am - Anagha K C: Hello, this is the service desk',
+  var chat = ['21/10/26, 9:00 am - Anju K C: Hello, this is the service desk',
               '21/10/26, 9:02 am - Divya Nair: my hard disk makes a clicking sound',
               '21/10/26, 9:03 am - Divya Nair: 98470 01025'].join('\n');
   var without = C.parseWhatsAppChat(chat);
-  assert.strictEqual(without.name, 'Anagha K C', 'without the hint the first sender is taken');
-  var withNames = C.parseWhatsAppChat(chat, { shopNames: ['anagha k c', '', null] });
+  assert.strictEqual(without.name, 'Anju K C', 'without the hint the first sender is taken');
+  var withNames = C.parseWhatsAppChat(chat, { shopNames: ['anju k c', '', null] });
   assert.strictEqual(withNames.name, 'Divya Nair');
   assert.strictEqual(withNames.phone, '9847001025');
   assert.strictEqual(withNames.faultText, 'my hard disk makes a clicking sound');

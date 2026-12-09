@@ -88,6 +88,6 @@ download (the latest is v2.6.0: PresentMon-2.6.0-x64.exe, 980,320 bytes, MIT).
    from a clean worktree (see memory release-build-clean-copy).
 
 ## Waiting on the owner
-- **Sreeraj P G's login:** the owner creates it, then set him up like Vinayakan S.
+- **Gokul P G's login:** the owner creates it, then set him up like Varun S.
 - **Website changes:** the owner will describe them later.
 - **Jidoka:** paused (docs/jidoka/LOCAL-PLAN.md).

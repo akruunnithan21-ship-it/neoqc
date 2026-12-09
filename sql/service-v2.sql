@@ -2024,18 +2024,18 @@ end $$;
 insert into public.module_access (profile_id, module, role, granted_by)
 select p.id, s.module, s.role, 'migration:service_v2_rma'
   from (values
-          ('anagha.kc@neotokyo.in',     'service', 'desk'),
-          ('ancybaby@neotokyo.in',      'service', 'desk'),
-          ('adhil.m@neotokyo.in',       'service', 'tech'),
-          ('amal.c@neotokyo.in',        'service', 'tech'),
-          ('athul.sudheer@neotokyo.in', 'service', 'tech'),
-          ('vinayak.s@neotokyo.in',     'service', 'tech'),
-          ('anagha.kc@neotokyo.in',     'rma',     'desk'),
-          ('ancybaby@neotokyo.in',      'rma',     'desk'),
-          ('adhil.m@neotokyo.in',       'rma',     'tech'),
-          ('amal.c@neotokyo.in',        'rma',     'tech'),
-          ('athul.sudheer@neotokyo.in', 'rma',     'tech'),
-          ('vinayak.s@neotokyo.in',     'rma',     'tech')
+          ('anju.kc@example.test',     'service', 'desk'),
+          ('aparna.paul@example.test',      'service', 'desk'),
+          ('abin.m@example.test',       'service', 'tech'),
+          ('akhil.c@example.test',        'service', 'tech'),
+          ('asif.varma@example.test', 'service', 'tech'),
+          ('varun.s@example.test',     'service', 'tech'),
+          ('anju.kc@example.test',     'rma',     'desk'),
+          ('aparna.paul@example.test',      'rma',     'desk'),
+          ('abin.m@example.test',       'rma',     'tech'),
+          ('akhil.c@example.test',        'rma',     'tech'),
+          ('asif.varma@example.test', 'rma',     'tech'),
+          ('varun.s@example.test',     'rma',     'tech')
        ) as s(email, module, role)
   join public.profiles p on lower(p.email) = s.email
 on conflict (profile_id, module) do nothing;

@@ -118,21 +118,21 @@ grant execute on all functions in schema neo_test to anon, authenticated;
 -- ── 1. Test users and their module rows ─────────────────────────────────────
 insert into neo_test.users (alias, id, email, tier)
 select a.alias, p.id, p.email, p.tier
-  from (values ('owner', 'ananthakrishnan@neotokyo.in'),
-               ('desk',  'anagha.kc@neotokyo.in'),
-               ('tech1', 'athul.sudheer@neotokyo.in'),
-               ('tech2', 'adhil.m@neotokyo.in'),
-               ('sales', 'kiran.raj@neotokyo.in'),
-               ('plain', 'arathy.shibu@neotokyo.in')) as a(alias, email)
+  from (values ('owner', 'owner@example.test'),
+               ('desk',  'anju.kc@example.test'),
+               ('tech1', 'asif.varma@example.test'),
+               ('tech2', 'abin.m@example.test'),
+               ('sales', 'vivek.nair@example.test'),
+               ('plain', 'shreya.mohan@example.test')) as a(alias, email)
   join public.profiles p on lower(p.email) = a.email;
 
 do $$
 declare v_missing text;
 begin
   select string_agg(a.email, ', ') into v_missing
-    from (values ('owner', 'ananthakrishnan@neotokyo.in'), ('desk', 'anagha.kc@neotokyo.in'),
-                 ('tech1', 'athul.sudheer@neotokyo.in'), ('tech2', 'adhil.m@neotokyo.in'),
-                 ('sales', 'kiran.raj@neotokyo.in'), ('plain', 'arathy.shibu@neotokyo.in')) as a(alias, email)
+    from (values ('owner', 'owner@example.test'), ('desk', 'anju.kc@example.test'),
+                 ('tech1', 'asif.varma@example.test'), ('tech2', 'abin.m@example.test'),
+                 ('sales', 'vivek.nair@example.test'), ('plain', 'shreya.mohan@example.test')) as a(alias, email)
    where not exists (select 1 from neo_test.users u where u.alias = a.alias);
   if v_missing is not null then raise exception 'TEST SETUP: no profile for %', v_missing; end if;
 
@@ -694,9 +694,9 @@ declare v_id text := neo_test.get('job_gate');
 begin
   -- job_gate is tech1's (a lead assigned it in 6b).
   perform neo_test.expect_error(format('update public.service_jobs set assignee_email = %L, assignee = %L where id = %L',
-                                       neo_test.email('tech2'), 'Adhil', v_id),
+                                       neo_test.email('tech2'), 'Abin', v_id),
                                 '%NEO_DENIED: Take, hand back or assign the ticket with its own buttons%');
-  perform neo_test.expect_error(format('update public.service_jobs set assignee = %L where id = %L', 'Adhil', v_id),
+  perform neo_test.expect_error(format('update public.service_jobs set assignee = %L where id = %L', 'Abin', v_id),
                                 '%NEO_DENIED%');
   perform neo_test.expect_error(format('update public.service_jobs set assignee_email = null, assignee = null where id = %L', v_id),
                                 '%NEO_DENIED%');
@@ -705,7 +705,7 @@ begin
 
   -- History: a direct row has v1.9.11's shape, in the writer's own name.
   insert into public.service_events (job_id, kind, actor_kind, actor_email, actor_name, body, customer_visible)
-  values (v_id, 'note', 'staff', neo_test.email('tech2'), 'Adhil', 'Checked the spare router stock', false);
+  values (v_id, 'note', 'staff', neo_test.email('tech2'), 'Abin', 'Checked the spare router stock', false);
   perform neo_test.expect_error(format($q$insert into public.service_events (job_id, kind, actor_kind, actor_email, body, meta)
                                           values (%L, 'claim', 'staff', %L, 'Taken', jsonb_build_object('tech_email', %L))$q$,
                                        v_id, neo_test.email('tech2'), neo_test.email('tech2')),
@@ -727,7 +727,7 @@ begin
   perform neo_test.expect_error(format($q$insert into public.service_jobs (id, public_code, job_kind, origin, stage, customer_name,
                                             customer_phone, reported_fault, intake, details, subject, assignee, assignee_email)
                                           values ('s_test_direct_01', 'NT-TESTDRC1', 'repair_outside', 'counter', 'received', 'X',
-                                                  '9000000113', 'x', '{}', '{}', '{}', 'Athul', %L)$q$, neo_test.email('tech1')),
+                                                  '9000000113', 'x', '{}', '{}', '{}', 'Asif', %L)$q$, neo_test.email('tech1')),
                                 '%NEO_DENIED: Create the ticket with New ticket%');
   perform neo_test.expect_error($q$insert into public.service_jobs (id, public_code, job_kind, origin, stage, customer_name,
                                      customer_phone, reported_fault, intake, details, subject, priority)
@@ -735,7 +735,7 @@ begin
                                            '9000000113', 'x', '{}', '{}', '{}', 'urgent')$q$,
                                 '%NEO_DENIED: Create the ticket with New ticket%');
   perform neo_test.expect_error(format('update public.service_jobs set assignee_email = %L, assignee = %L where id = %L',
-                                       neo_test.email('sales'), 'Kiran', neo_test.get('job_store')),
+                                       neo_test.email('sales'), 'Vivek', neo_test.get('job_store')),
                                 '%NEO_DENIED%');
 end $$;
 
@@ -1776,7 +1776,7 @@ begin
   update public.service_jobs set device_serial = 'OLD-SER-2', updated_at = now() where id = 's_test_v1_0001';
   perform neo_test.assert((select serial from public.service_items where job_id = 's_test_v1_0001' and is_primary) = 'OLD-SER-2',
                           'an old-client device edit reaches the primary item');
-  update public.service_jobs set assignee_email = neo_test.email('tech1'), assignee = 'Athul', updated_at = now()
+  update public.service_jobs set assignee_email = neo_test.email('tech1'), assignee = 'Asif', updated_at = now()
    where id = 's_test_v1_0001';
   select * into v_job from public.service_jobs where id = 's_test_v1_0001';
   perform neo_test.assert(v_job.assigned_via = 'legacy' and v_job.assigned_at is not null and v_job.queued_at is null,

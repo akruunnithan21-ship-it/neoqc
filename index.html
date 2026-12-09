@@ -2077,20 +2077,6 @@
           <div id="tab-portal" class="settings-tab-content hidden">
 
             <div class="settings-section">
-              <div class="settings-section-title">Staff Access PIN</div>
-              <p class="settings-section-desc">This PIN is shown only in admin mode. Staff use it to unlock the full builds dashboard at the tracker portal. Share it only with authorised staff.</p>
-              <div class="settings-field">
-                <label class="settings-label" for="settings-dashboard-pin">Dashboard Staff PIN</label>
-                <div class="settings-input-action-row">
-                  <input type="password" id="settings-dashboard-pin" class="settings-input settings-pin-input" value="9374" autocomplete="off" spellcheck="false">
-                  <button type="button" id="btn-toggle-pin-visibility" class="secondary-btn settings-action-btn" title="Show / Hide PIN">👁</button>
-                  <button type="button" id="btn-copy-dashboard-pin" class="secondary-btn settings-action-btn" title="Copy PIN">Copy</button>
-                </div>
-                <p class="settings-field-note">After changing the PIN here, also update <code>SALES_PIN</code> in <code>dashboard/app.js</code> and redeploy the dashboard.</p>
-              </div>
-            </div>
-
-            <div class="settings-section">
               <div class="settings-section-title">Urgency Display</div>
               <div class="settings-field">
                 <label class="settings-label" for="settings-urgent-hours">Flag ticket as Urgent within (hours of deadline)</label>
@@ -2106,7 +2092,7 @@
                 <div class="settings-portal-step"><span class="portal-step-num">1</span><span>Go to <strong>vercel.com</strong> or <strong>netlify.com</strong> and sign in.</span></div>
                 <div class="settings-portal-step"><span class="portal-step-num">2</span><span>Drag the <code>dashboard/</code> folder onto the deploy area.</span></div>
                 <div class="settings-portal-step"><span class="portal-step-num">3</span><span>Copy the URL it gives you and share it with staff and customers.</span></div>
-                <div class="settings-portal-step"><span class="portal-step-num">4</span><span>Customers enter their 6-char ticket code. Staff use the PIN above.</span></div>
+                <div class="settings-portal-step"><span class="portal-step-num">4</span><span>Customers enter their ticket code and the last 4 digits of their phone. Staff sign in with their own email and PIN.</span></div>
               </div>
             </div>
 

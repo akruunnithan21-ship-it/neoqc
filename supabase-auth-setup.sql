@@ -89,13 +89,13 @@ create policy "avatar update own"
 --      "Confirm email" (we have no real @neotokyo.in inboxes).
 --   B. Authentication → Users → "Add user" for each person below, tick
 --      "Auto Confirm User", set the PIN as the password:
---        ananthakrishnan@neotokyo.in   (8-digit PIN)   → you, T5
---        kiran.raj@neotokyo.in         (6-digit PIN)   → Kiran, T1
+--        owner@example.test   (8-digit PIN)   → you, T5
+--        vivek.nair@example.test         (6-digit PIN)   → Vivek, T1
 --   C. Back in the SQL Editor, set their real designation + tier:
---        update public.profiles set full_name='Ananthakrishnan A R',
+--        update public.profiles set full_name='Owner Name',
 --          designation='Founder / CTO', tier=5, department='exec'
---          where email='ananthakrishnan@neotokyo.in';
---        update public.profiles set full_name='Kiran Raj',
+--          where email='owner@example.test';
+--        update public.profiles set full_name='Vivek Nair',
 --          designation='Sales Executive', tier=1, department='sales'
---          where email='kiran.raj@neotokyo.in';
+--          where email='vivek.nair@example.test';
 -- ==========================================================================

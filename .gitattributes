@@ -8,3 +8,6 @@ deploy/nas/server.js text eol=lf
 # Vendored third-party files stay byte-for-byte as published, so their
 # SHA-256 in vendor/*/README.md can be checked on any checkout.
 vendor/supabase-js/supabase.js -text
+dashboard/vendor/supabase-js/supabase.js -text
+dashboard/vendor/pdfjs/pdf.min.js -text
+dashboard/vendor/pdfjs/pdf.worker.min.js -text

@@ -34,7 +34,7 @@
     ],
     build: {
       '7F3A2C': {
-        code: '7F3A2C', full: true, status: 'qc_testing', type: 'build', first_name: 'Arjun', technician: 'Athul',
+        code: '7F3A2C', full: true, status: 'qc_testing', type: 'build', first_name: 'Arjun', technician: 'Asif',
         created_at: ago(3 * 1440 + 180), deadline: atIST(2, 18), completed_at: null,
         steps: [
           { at: ago(95), step: 'qc_testing' },
@@ -51,7 +51,7 @@
         }
       },
       '9E1B4D': {
-        code: '9E1B4D', full: true, status: 'completed', type: 'build', first_name: 'Nikhil', technician: 'Sreeraj',
+        code: '9E1B4D', full: true, status: 'completed', type: 'build', first_name: 'Nikhil', technician: 'Gokul',
         created_at: ago(5 * 1440 + 100), deadline: ago(-1440), completed_at: ago(260),
         steps: [
           { at: ago(260), step: 'completed' },
@@ -109,7 +109,7 @@
         public_code: 'RM-7H2D4L9C', label: 'Kingston Fury Beast 32 GB DDR5 kit', kind: 'ram', stage: 'with_vendor',
         stage_since: ago(4 * 1440 + 100), created_at: ago(8 * 1440 + 200), received_at: ago(6 * 1440 + 300),
         return_method: 'collect', disposition: null, vendor_result: null, waiting_party: 'Kingston',
-        expected_back_at: atIST(9, 12), handled_by: 'Sreeraj', linked_job_code: null,
+        expected_back_at: atIST(9, 12), handled_by: 'Gokul', linked_job_code: null,
         events: [
           { at: ago(4 * 1440 + 100), body: "Sent to Kingston's service centre in Bengaluru with the claim form.", to_stage: 'with_vendor' },
           { at: ago(5 * 1440 + 200), body: null, to_stage: 'ready_to_ship' },
