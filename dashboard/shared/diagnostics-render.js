@@ -18,12 +18,16 @@
 (function (global) {
   var icon = (global.NeoQcIcons && global.NeoQcIcons.iconSvg) || function () { return ''; };
 
+  // 9 Dec 2026 (security): quotes too, so esc() is safe inside attributes
+  // (it is exported as NeoQcDiagnosticsRender.esc and used by app.js).
   function esc(s) {
     if (s === null || s === undefined) return '';
     return String(s)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function statusPill(status, label) {
@@ -226,7 +230,7 @@
     }
     var usb = (data.usbControllers || []).map(function (c) { return portRow(c.name, c.generation); });
     if (data.usbDeviceCount != null) {
-      usb.push('<div class="dr-list-item dr-muted">' + data.usbDeviceCount + ' external USB device(s) connected</div>');
+      usb.push('<div class="dr-list-item dr-muted">' + esc(data.usbDeviceCount) + ' external USB device(s) connected</div>');
     }
     var video = (data.videoOutputs || []).map(function (o) { return portRow(o.connection, o.monitor); });
     (data.gpus || []).forEach(function (g) {

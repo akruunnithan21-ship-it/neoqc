@@ -40,7 +40,7 @@
 
   function esc(s) {
     return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function fmtDate(v) {
@@ -608,28 +608,30 @@
       return '<tr><td><strong>' + esc(name) + '</strong>' + (sub ? '<div class="ptm-sub">' + sub + '</div>' : '') + '</td>' +
         '<td colspan="3">' + detail + '</td><td>' + limit + '</td><td>' + result + '</td></tr>';
     };
-    var deg = function (v) { return v == null ? '—' : v + ' °C'; };
+    // 9 Dec 2026 (security): readings come from the cloud ticket, which any staff
+    // account can write, so they are escaped like text before going into the table.
+    var deg = function (v) { return v == null ? '—' : esc(v) + ' °C'; };
     var mhz = function (v) { return v == null ? '—' : n0(v) + ' MHz'; };
     var thermal = [];
-    thermal.push(trow('CPU temperature', 'whole stress run' + (d.cpuPower && d.cpuPower.max ? ' · up to ' + d.cpuPower.max + ' W' : ''),
-      deg(cpuMin), deg(cpuAvg), deg(cpuMax), '≤ ' + cpuThresh + ' °C', res(cpuPass)));
+    thermal.push(trow('CPU temperature', 'whole stress run' + (d.cpuPower && d.cpuPower.max ? ' · up to ' + esc(d.cpuPower.max) + ' W' : ''),
+      deg(cpuMin), deg(cpuAvg), deg(cpuMax), '≤ ' + esc(cpuThresh) + ' °C', res(cpuPass)));
     var gpuName = (d.gpuSensor && d.gpuSensor.name) || discreteGpu(ticket) || '';
     if (gcheck.ok) {
       var gl = d.gpuUnderLoad || {};
       var gsub = 'under FurMark' + (gpuName ? ' · ' + esc(String(gpuName).replace(/\s*\(TM\)\s*/gi, ' ')) : '') +
         (d.gpuSensor && d.gpuSensor.tempSensor ? ' · ' + esc(String(d.gpuSensor.tempSensor).toLowerCase()) + ' sensor' : '');
-      thermal.push(trow('GPU temperature', gsub, deg(gpuMin), deg(gpuAvg), deg(gpuMax), '≤ ' + gpuThresh + ' °C', res(gpuPass)));
+      thermal.push(trow('GPU temperature', gsub, deg(gpuMin), deg(gpuAvg), deg(gpuMax), '≤ ' + esc(gpuThresh) + ' °C', res(gpuPass)));
       if (d.cpuClockMax != null) thermal.push(trow('CPU clock', 'fastest core', mhz(d.cpuClockMin), mhz(d.cpuClockAvg), mhz(d.cpuClockMax), '—', '<span class="ptm-sub">info</span>'));
       if (d.gpuClockMax != null) {
         var extra = [];
-        if (gl.load && gl.load.avg != null) extra.push('load ' + gl.load.avg + '%');
-        if (gl.power && gl.power.avg != null) extra.push(gl.power.avg + ' W');
+        if (gl.load && gl.load.avg != null) extra.push('load ' + esc(gl.load.avg) + '%');
+        if (gl.power && gl.power.avg != null) extra.push(esc(gl.power.avg) + ' W');
         thermal.push(trow('GPU core clock', 'under FurMark' + (extra.length ? ' · ' + extra.join(' · ') : ''), mhz(d.gpuClockMin), mhz(d.gpuClockAvg), mhz(d.gpuClockMax), '—', '<span class="ptm-sub">info</span>'));
       }
     } else {
       thermal.push(trowWide('GPU temperature', 'under FurMark',
         '<span class="ptm-warn">Not shown: these readings came from ' + esc(gcheck.chip) + ' (built into the CPU), not the ' + esc(gcheck.card) + '.</span>',
-        '≤ ' + gpuThresh + ' °C', wrongChip));
+        '≤ ' + esc(gpuThresh) + ' °C', wrongChip));
       if (d.cpuClockMax != null) thermal.push(trow('CPU clock', 'fastest core', mhz(d.cpuClockMin), mhz(d.cpuClockAvg), mhz(d.cpuClockMax), '—', '<span class="ptm-sub">info</span>'));
       add('retest', 'GPU temperature and clock', 'This run read ' + gcheck.chip + ', the graphics built into the CPU, instead of the ' + gcheck.card +
         (d.gpuClockMax != null ? ' (a flat ' + d.gpuClockMax + ' MHz the whole run)' : '') + '.',

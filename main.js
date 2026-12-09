@@ -217,7 +217,11 @@ function createWindow() {
     windowStatePersistence: true,
     webPreferences: {
       nodeIntegration: true,
-      contextIsolation: false // Simpler for local utility apps
+      contextIsolation: false, // Simpler for local utility apps
+      // 9 Dec 2026 (security): no DevTools in the installed app. The window has
+      // Node and the app runs as Administrator, so Ctrl+Shift+I would hand anyone
+      // at a shop PC an admin console. A development copy (npm start) keeps them.
+      devTools: !app.isPackaged
     }
   });
 
@@ -289,10 +293,29 @@ function createWindow() {
   // to a remote/hostile page), and never open child windows in-process — a child
   // window would inherit Node access. Genuine external links open in the system
   // browser instead. Zero functional impact: the app never uses window.open.
+  // 9 Dec 2026 (security): only the app's own index.html. "Any file://" also
+  // let through network shares (file://some-pc/share/page.html) and any HTML file
+  // on the disk, which would then run with Node and admin rights. Frames get the
+  // same rule (the app has none; its CSP says frame-src 'none').
+  const appPage = require('url').pathToFileURL(path.join(__dirname, 'index.html'));
+  const isAppPage = (url) => {
+    try {
+      const u = new URL(url);
+      return u.protocol === 'file:' && u.host === appPage.host &&
+        decodeURIComponent(u.pathname).toLowerCase() === decodeURIComponent(appPage.pathname).toLowerCase();
+    } catch (e) { return false; }
+  };
   mainWindow.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith('file://')) {
+    if (!isAppPage(url)) {
       e.preventDefault();
-      log.warn('Blocked navigation to non-local URL:', url);
+      log.warn('Blocked navigation away from the app page:', url);
+    }
+  });
+  mainWindow.webContents.on('will-frame-navigate', (e) => {
+    if (e.isMainFrame) return; // handled by will-navigate above
+    if (!isAppPage(e.url)) {
+      e.preventDefault();
+      log.warn('Blocked a frame navigation:', e.url);
     }
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

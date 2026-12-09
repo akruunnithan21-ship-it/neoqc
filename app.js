@@ -1166,8 +1166,9 @@ function renderDamagedComponents() {
 }
 
 function escapeHtmlLite(s) {
-  return String(s).replace(/[&<>"]/g, function (c) {
-    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  // 9 Dec 2026 (security): ' too, so the result is safe in any quoted attribute.
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
   });
 }
 
@@ -3638,7 +3639,7 @@ function renderDashboard() {
             <h3 class="qb-cust">${escapeHtmlLite(t.customerName)}</h3>
             <div class="qb-meta"><span class="qb-code">#${escapeHtmlLite(t.id.slice(-6))}</span><span class="qb-type">${t.type === 'build' ? 'Build' : 'Repair'}</span></div>
           </div>
-          <span class="qb-stage s-${t.status}">${statusText}</span>
+          <span class="qb-stage s-${escapeHtmlLite(t.status)}">${statusText}</span>
         </div>
         <div class="qb-specs" title="${escapeHtmlLite(specLine)}">${escapeHtmlLite(specLine || 'Specs not set')}</div>
         ${damaged ? `<div class="qb-note bad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.3"/></svg><span>DOA / damaged parts (${damagedCount})</span></div>` : ''}
@@ -3707,7 +3708,7 @@ function renderDashboard() {
         <td><strong>${escapeHtmlLite(t.customerName)}</strong></td>
         <td>${escapeHtmlLite(t.technician)}</td>
         <td>${escapeHtmlLite(t.specs ? (window.NeoQcMatcher && window.NeoQcMatcher.cleanName ? window.NeoQcMatcher.cleanName(t.specs.cpu || 'System Build') : (t.specs.cpu || 'System Build')) : 'N/A')}</td>
-        <td class="font-mono">${t.diagnostics && t.diagnostics.cinebench ? t.diagnostics.cinebench + ' pts' : 'Not measured'}</td>
+        <td class="font-mono">${t.diagnostics && t.diagnostics.cinebench ? escapeHtmlLite(t.diagnostics.cinebench) + ' pts' : 'Not measured'}</td>
         <td>${t.completedAt ? new Date(t.completedAt).toLocaleDateString() : 'N/A'}</td>
         <td>
           <button class="text-btn print-row-btn">🖨️ Print</button>
@@ -5164,7 +5165,7 @@ function handleClientTicketSelect() {
   const hasCb = ticket.diagnostics.cinebench != null;   // undefined too, or it shows "Completed (undefined pts)"
   document.getElementById('c-diagnostics-status').innerHTML = `
     HWiNFO64: <strong style="color: ${hasTemps ? 'var(--status-completed)' : 'inherit'}">${hasTemps ? 'Calculated' : '[Idle]'}</strong> | 
-    Cinebench R23: <strong style="color: ${hasCb ? 'var(--status-completed)' : 'inherit'}">${hasCb ? 'Completed (' + ticket.diagnostics.cinebench + ' pts)' : '[Idle]'}</strong> | 
+    Cinebench R23: <strong style="color: ${hasCb ? 'var(--status-completed)' : 'inherit'}">${hasCb ? 'Completed (' + escapeHtmlLite(ticket.diagnostics.cinebench) + ' pts)' : '[Idle]'}</strong> | 
     FurMark: <strong style="color: ${hasTemps ? 'var(--status-completed)' : 'inherit'}">${hasTemps ? 'Completed' : '[Idle]'}</strong>
   `;
   validateDiagnosticsThresholds();
@@ -5245,27 +5246,6 @@ function updateSyncBadge(elementId, passed) {
   }
 }
 
-function updatePortDetailsDisplay(category, devices) {
-  const container = document.getElementById('c-port-details-container');
-  const list = document.getElementById('c-port-details-list');
-  if (container && list) {
-    container.classList.remove('hidden');
-    list.innerHTML = `<div class="port-details-header">🔌 Detected Connection: ${category}</div>`;
-    if (!devices || devices.length === 0) {
-      list.innerHTML += `<div class="port-detail-line" style="color: var(--status-urgent)">No active devices detected. Check connection!</div>`;
-    } else {
-      devices.forEach(dev => {
-        list.innerHTML += `
-          <div class="port-detail-line">
-            <span>• ${dev}</span>
-            <span class="port-detail-val">Active</span>
-          </div>
-        `;
-      });
-    }
-  }
-}
-
 // Replace every <span class="dr-inline-icon" data-icon="name"> placeholder with
 // the shared SVG icon set (shared/icons.js) — static HTML can't call JS, so
 // icons are injected once at startup.
@@ -5323,7 +5303,9 @@ function setupPortsChecker() {
     if (badge) { badge.className = `dr-pill dr-status-${status}`; badge.textContent = label; }
   }
 
-  const esc = (s) => (window.NeoQcDiagnosticsRender ? window.NeoQcDiagnosticsRender.esc(s) : String(s == null ? '' : s));
+  // USB / GPU / audio names come from the hardware and can be set by any USB
+  // stick: never insert them unescaped, even if diagnostics-render.js is missing.
+  const esc = (s) => (window.NeoQcDiagnosticsRender ? window.NeoQcDiagnosticsRender.esc(s) : escapeHtmlLite(s == null ? '' : s));
 
   function renderPortEnum(data) {
     const section = (title, rows) =>
@@ -7881,7 +7863,7 @@ function setupEventListeners() {
             });
           } catch (ocrErr) {
             console.error('OCR failed:', ocrErr);
-            setInvoiceStatus('❌ OCR failed: ' + ocrErr.message, 'error');
+            setInvoiceStatus('❌ OCR failed: ' + escapeHtmlLite(ocrErr.message), 'error');
             return;
           }
         }
@@ -7971,7 +7953,7 @@ function setupEventListeners() {
         setInvoiceStatus(html, kind);
       } catch (err) {
         console.error('Invoice import failed:', err);
-        setInvoiceStatus('❌ Invoice import failed: ' + err.message, 'error');
+        setInvoiceStatus('❌ Invoice import failed: ' + escapeHtmlLite(err.message), 'error');
       } finally {
         importInvoiceBtn.disabled = false;
         importInvoiceBtn.textContent = oldText;
@@ -9549,7 +9531,7 @@ async function finishDiagnosticsRun(res, isModal, ticketIdOverride, consoleLines
   }
 
   if (!res.success) {
-    if (statusBox) statusBox.innerHTML = `<span style="color: var(--status-urgent)">Error: ${res.error}</span>`;
+    if (statusBox) statusBox.innerHTML = `<span style="color: var(--status-urgent)">Error: ${escapeHtmlLite(res.error)}</span>`;
     appendConsoleLine(boxId, `[SYS ERROR] Diagnostics failed: ${res.error}`);
     return;
   }
@@ -11141,8 +11123,8 @@ function renderCasePorts() {
           <div class="portcert-detail">${escapeHtmlLite(p.detail || meta.name + ' — awaiting physical test')}</div>
         </div>
         <span class="portcert-chip ${cls}">${chip}</span>
-        <button type="button" class="portcert-test-btn" data-test-port="${p.id}">Test</button>
-        <button type="button" class="portcert-del" data-del-port="${p.id}" title="Remove">✕</button>
+        <button type="button" class="portcert-test-btn" data-test-port="${escapeHtmlLite(p.id)}">Test</button>
+        <button type="button" class="portcert-del" data-del-port="${escapeHtmlLite(p.id)}" title="Remove">✕</button>
       </div>`;
     }).join('');
   }
