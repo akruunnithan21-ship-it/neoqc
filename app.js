@@ -1,6 +1,7 @@
+// Security #3 (Dec 2026): this window has no Node. require() here is
+// bridge-require.js: 'electron' gives the bridge-backed ipcRenderer, 'fuse.js'
+// gives window.Fuse (vendor/fuse). Files come through the main process.
 const { ipcRenderer } = require('electron');
-const fs = require('fs');
-const path = require('path');
 const Fuse = require('fuse.js');
 
 // Global safety net. An unhandled exception or promise rejection in the
@@ -42,20 +43,20 @@ let fuseInstances = {};
 let catalogMatcher = null;   // NeoQcMatcher.Matcher instance over the cached real catalog, once loaded
 let catalogSyncedAt = null;
 
+// The lists ship in assets/component-data. Security #3: the main process reads
+// them (asset:read only serves files on its allowlist); they arrive a moment
+// after start-up, which is fine for the type-ahead fallback that uses them.
 function loadComponentDatabase() {
   const categories = ['cpu', 'gpu', 'motherboard', 'ram', 'storage', 'psu', 'case', 'cooler'];
-  categories.forEach(cat => {
-    const file = path.join(__dirname, 'assets', 'component-data', `${cat}.json`);
+  categories.forEach(async (cat) => {
     try {
-      if (fs.existsSync(file)) {
-        componentDB[cat] = JSON.parse(fs.readFileSync(file, 'utf8'));
-        fuseInstances[cat] = new Fuse(componentDB[cat], {
-          threshold: 0.4,
-          distance: 100
-        });
-      } else {
-        console.warn(`Component database file not found: ${file}`);
-      }
+      const text = await ipcRenderer.invoke('asset:read', `component-data/${cat}.json`, 'text');
+      if (typeof text !== 'string') { console.warn(`Component database file not found: ${cat}.json`); return; }
+      componentDB[cat] = JSON.parse(text);
+      fuseInstances[cat] = new Fuse(componentDB[cat], {
+        threshold: 0.4,
+        distance: 100
+      });
     } catch (e) {
       console.error(`Failed to load component data for ${cat}:`, e);
     }
@@ -7794,11 +7795,14 @@ function setupEventListeners() {
     };
     const catLabel = { cpu: 'CPU', gpu: 'GPU', ram: 'RAM', storage: 'Storage', psu: 'PSU', motherboard: 'Motherboard', case: 'Case', cooler: 'Cooler' };
 
-    const runInvoiceImport = async (filePath) => {
+    // Security #3: an invoice arrives as { name, bytes }, never as a path. The
+    // button asks the main process to pick and read it (invoice:pick); a dropped
+    // file is read here in the page.
+    const runInvoiceImport = async (pdf) => {
       const oldText = importInvoiceBtn.textContent;
-      if (!filePath || importInvoiceBtn.disabled) return;
+      if (!pdf || !pdf.bytes || importInvoiceBtn.disabled) return;
       try {
-        ivFileName = String(filePath).split(/[\\/]/).pop();
+        ivFileName = String(pdf.name || 'invoice.pdf').split(/[\\/]/).pop();
         importInvoiceBtn.disabled = true;
         importInvoiceBtn.textContent = '⏳ Reading invoice…';
         setInvoiceStatus(ivProgress(1, 'Reading ' + ivFileName + '…'), 'info');
@@ -7813,7 +7817,7 @@ function setupEventListeners() {
         // subset fonts with no Unicode mapping, so extraction yields nothing
         // usable — fall back to OCR, which reads the rendered page visually.
         let invoiceText = '';
-        const parsed = await ipcRenderer.invoke('invoice:parse-pdf', filePath);
+        const parsed = await ipcRenderer.invoke('invoice:parse-pdf', pdf.bytes);
         if (parsed && parsed.ok) invoiceText = parsed.text || '';
 
         const usable = window.NeoQcInvoiceOcr
@@ -7828,7 +7832,7 @@ function setupEventListeners() {
           importInvoiceBtn.textContent = '⏳ Reading invoice (OCR)…';
           setInvoiceStatus(ivProgress(1, 'This invoice has no text inside, so it is being read from the page image (10–30 seconds)…'), 'info');
           try {
-            invoiceText = await window.NeoQcInvoiceOcr.extractTextByOcr(filePath, (status, progress) => {
+            invoiceText = await window.NeoQcInvoiceOcr.extractTextByOcr(pdf.bytes, (status, progress) => {
               const pct = progress != null ? ` ${Math.round(progress * 100)}%` : '';
               setInvoiceStatus(ivProgress(1, `Reading the page image: ${status}${pct}…`), 'info');
             });
@@ -7931,8 +7935,9 @@ function setupEventListeners() {
       }
     };
     importInvoiceBtn.addEventListener('click', async () => {
-      const filePath = await ipcRenderer.invoke('dialog:open-file', [{ name: 'PDF Invoice', extensions: ['pdf'] }]);
-      if (filePath) runInvoiceImport(filePath);
+      const pdf = await ipcRenderer.invoke('invoice:pick');
+      if (pdf && pdf.error) { showToast(pdf.error, 'warning'); return; }
+      if (pdf) runInvoiceImport(pdf);
     });
     // 1.21 — drop the PDF on the area.
     const drop = document.getElementById('invoice-drop');
@@ -7945,9 +7950,10 @@ function setupEventListeners() {
         const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
         if (!f) return;
         if (!/\.pdf$/i.test(f.name)) { showToast('Drop the invoice as a PDF file.', 'warning'); return; }
-        let filePath = '';
-        try { filePath = require('electron').webUtils.getPathForFile(f); } catch (x) { filePath = f.path || ''; }
-        if (filePath) runInvoiceImport(filePath);
+        if (f.size > 30 * 1024 * 1024) { showToast('That PDF is over 30 MB. Use the invoice PDF itself.', 'warning'); return; }
+        f.arrayBuffer().then(
+          (ab) => runInvoiceImport({ name: f.name, bytes: new Uint8Array(ab) }),
+          () => showToast('That file could not be read.', 'warning'));
       });
     }
     // The summary's rows open their field; its buttons.
@@ -8166,7 +8172,9 @@ function setupEventListeners() {
   // Settings executable path browsers
   const setupPathBrowser = (btnId, inputId) => {
     document.getElementById(btnId).addEventListener('click', async () => {
-      const pathVal = await ipcRenderer.invoke('dialog:open-file', [{ name: 'Executables', extensions: ['exe'] }]);
+      // Security #3: the main process shows the dialog and remembers the picked
+      // .exe; a diagnostics run uses a custom tool only if it was picked here.
+      const pathVal = await ipcRenderer.invoke('tools:pick-exe');
       if (pathVal) {
         document.getElementById(inputId).value = pathVal;
       }

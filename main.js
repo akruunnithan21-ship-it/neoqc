@@ -7,6 +7,49 @@ const os = require('os');
 const { autoUpdater } = require('electron-updater');
 const log = require('electron-log');
 
+// ── Security #3 (Dec 2026): who may talk to the main process ───────────────
+// The window runs sandboxed, without Node, and reaches main only through
+// preload.js (window.neoBridge, with its own channel allowlists). On top of
+// that, every ipcMain handler registered anywhere in this process — here, in
+// service-qc-bench.js, forge-main.js — first checks that the message came from
+// the main window's top frame showing the app's own index.html. Installed
+// before any handler is registered.
+const APP_PAGE_URL = require('url').pathToFileURL(path.join(__dirname, 'index.html'));
+function isAppPageUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'file:' && u.host === APP_PAGE_URL.host &&
+      decodeURIComponent(u.pathname).toLowerCase() === decodeURIComponent(APP_PAGE_URL.pathname).toLowerCase();
+  } catch (e) { return false; }
+}
+function trustedSender(event) {
+  try {
+    const frame = event && event.senderFrame;
+    if (!frame || frame.parent || !mainWindow || mainWindow.isDestroyed()) return false;
+    if (event.sender !== mainWindow.webContents) return false;
+    return isAppPageUrl(frame.url);
+  } catch (e) { return false; }
+}
+{
+  const handle = ipcMain.handle.bind(ipcMain);
+  const on = ipcMain.on.bind(ipcMain);
+  ipcMain.handle = (channel, listener) => handle(channel, (event, ...args) => {
+    if (!trustedSender(event)) {
+      log.warn('IPC refused (not the app page): ' + channel);
+      throw new Error('Not allowed.');
+    }
+    return listener(event, ...args);
+  });
+  ipcMain.on = (channel, listener) => on(channel, (event, ...args) => {
+    if (!trustedSender(event)) { log.warn('IPC refused (not the app page): ' + channel); return; }
+    return listener(event, ...args);
+  });
+}
+// No <webview> in any window, ever (they could host a page with other rights).
+app.on('web-contents-created', (_e, contents) => {
+  contents.on('will-attach-webview', (ev) => { ev.preventDefault(); log.warn('Blocked a <webview>.'); });
+});
+
 // 1.13: the app is called "Neo Service" now, but its data folder stays
 // %APPDATA%\neo-qc (the package name, as every release has used), so each PC
 // keeps its sign-in, settings and local data through the rename. Set before
@@ -215,13 +258,25 @@ function createWindow() {
     // falls back to the size above when that screen is gone.
     name: 'neo-service-main',
     windowStatePersistence: true,
+    // Security #3 (Dec 2026): the page has NO Node. It runs isolated and
+    // sandboxed, and reaches this process only through preload.js
+    // (window.neoBridge, fixed channel lists) — see the top of this file for the
+    // sender check every handler gets. Before, the page had full Node in a
+    // process running as Administrator: any script in it owned the PC.
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false, // Simpler for local utility apps
-      // 9 Dec 2026 (security): no DevTools in the installed app. The window has
-      // Node and the app runs as Administrator, so Ctrl+Shift+I would hand anyone
-      // at a shop PC an admin console. A development copy (npm start) keeps them.
-      devTools: !app.isPackaged
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webviewTag: false,
+      // No DevTools in the installed app (a development copy keeps them).
+      devTools: !app.isPackaged,
+      // What the page may know without asking (preload.js reads these).
+      additionalArguments: [
+        '--neo-version=' + encodeURIComponent(app.getVersion()),
+        '--neo-host=' + encodeURIComponent(os.hostname()),
+        '--neo-packaged=' + (app.isPackaged ? '1' : '0')
+      ]
     }
   });
 
@@ -297,14 +352,7 @@ function createWindow() {
   // let through network shares (file://some-pc/share/page.html) and any HTML file
   // on the disk, which would then run with Node and admin rights. Frames get the
   // same rule (the app has none; its CSP says frame-src 'none').
-  const appPage = require('url').pathToFileURL(path.join(__dirname, 'index.html'));
-  const isAppPage = (url) => {
-    try {
-      const u = new URL(url);
-      return u.protocol === 'file:' && u.host === appPage.host &&
-        decodeURIComponent(u.pathname).toLowerCase() === decodeURIComponent(appPage.pathname).toLowerCase();
-    } catch (e) { return false; }
-  };
+  const isAppPage = isAppPageUrl;
   mainWindow.webContents.on('will-navigate', (e, url) => {
     if (!isAppPage(url)) {
       e.preventDefault();
@@ -806,18 +854,82 @@ function rememberDialogFolder(kind, filePath) {
   } catch (e) { log.warn('Could not remember the dialog folder:', e && e.message); }
 }
 
-// IPC Handler: Select File Dialog
-ipcMain.handle('dialog:open-file', async (event, filters) => {
-  const opts = {
-    properties: ['openFile'],
-    filters: filters || [{ name: 'All Files', extensions: ['*'] }]
-  };
+// ── Files for the page (security #3, Dec 2026) ─────────────────────────────
+// The page has no Node, and it never names a file for main to read or run:
+//   • invoice:pick   — main shows the dialog and returns the PDF's bytes.
+//   • tools:pick-exe — main shows the dialog and remembers the picked .exe;
+//                      sys:run-diagnostics runs a custom tool only if picked here.
+//   • asset:read     — files that ship with the app, from a fixed allowlist.
+// (They replace dialog:open-file and file:read-text, which returned / read any path.)
+const MAX_INVOICE_BYTES = 30 * 1024 * 1024;
+
+ipcMain.handle('invoice:pick', async () => {
+  const opts = { properties: ['openFile'], filters: [{ name: 'PDF Invoice', extensions: ['pdf'] }] };
   const dir = dialogFolder('open');
   if (dir) opts.defaultPath = dir;   // first time: Electron's default, Downloads
   const result = await dialog.showOpenDialog(mainWindow, opts);
-  if (result.canceled) return null;
-  rememberDialogFolder('open', result.filePaths[0]);
-  return result.filePaths[0];
+  if (result.canceled || !result.filePaths[0]) return null;
+  const file = result.filePaths[0];
+  rememberDialogFolder('open', file);
+  try {
+    const st = fs.statSync(file);
+    if (st.size > MAX_INVOICE_BYTES) return { error: 'That PDF is over 30 MB. Use the invoice PDF itself.' };
+    return { name: path.basename(file), bytes: fs.readFileSync(file) };
+  } catch (e) {
+    return { error: 'That file could not be read: ' + e.message };
+  }
+});
+
+function pickedToolsFile() { return path.join(app.getPath('userData'), 'picked-tools.json'); }
+function readPickedTools() {
+  try {
+    const list = JSON.parse(fs.readFileSync(pickedToolsFile(), 'utf-8'));
+    return Array.isArray(list) ? list.filter(p => typeof p === 'string') : [];
+  } catch (e) { return []; }
+}
+function toolWasPicked(p) {
+  if (typeof p !== 'string' || !p) return false;
+  const want = path.resolve(p).toLowerCase();
+  return readPickedTools().some(x => path.resolve(x).toLowerCase() === want);
+}
+ipcMain.handle('tools:pick-exe', async () => {
+  const opts = { properties: ['openFile'], filters: [{ name: 'Programs', extensions: ['exe'] }] };
+  const dir = dialogFolder('tools');
+  if (dir) opts.defaultPath = dir;
+  const result = await dialog.showOpenDialog(mainWindow, opts);
+  if (result.canceled || !result.filePaths[0]) return null;
+  const file = path.resolve(result.filePaths[0]);
+  if (!/\.exe$/i.test(file)) return null;
+  rememberDialogFolder('tools', file);
+  try {
+    const list = readPickedTools();
+    if (!list.some(x => path.resolve(x).toLowerCase() === file.toLowerCase())) list.push(file);
+    fs.writeFileSync(pickedToolsFile(), JSON.stringify(list.slice(-50), null, 2), 'utf-8');
+  } catch (e) { log.warn('Could not remember the picked tool:', e && e.message); }
+  return file;
+});
+
+const APP_ASSETS = {
+  'component-data/cpu.json': ['assets', 'component-data', 'cpu.json'],
+  'component-data/gpu.json': ['assets', 'component-data', 'gpu.json'],
+  'component-data/motherboard.json': ['assets', 'component-data', 'motherboard.json'],
+  'component-data/ram.json': ['assets', 'component-data', 'ram.json'],
+  'component-data/storage.json': ['assets', 'component-data', 'storage.json'],
+  'component-data/psu.json': ['assets', 'component-data', 'psu.json'],
+  'component-data/case.json': ['assets', 'component-data', 'case.json'],
+  'component-data/cooler.json': ['assets', 'component-data', 'cooler.json'],
+  'ocr/zxing_reader.wasm': null // assets/ocr is unpacked: see ocrAssetDir()
+};
+ipcMain.handle('asset:read', (event, name, as) => {
+  if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(APP_ASSETS, name)) return null;
+  const parts = APP_ASSETS[name];
+  const file = parts ? path.join(__dirname, ...parts) : path.join(ocrAssetDir(), path.basename(name));
+  try {
+    return as === 'text' ? fs.readFileSync(file, 'utf-8') : fs.readFileSync(file);
+  } catch (e) {
+    log.warn('asset:read failed for ' + name + ':', e && e.message);
+    return null;
+  }
 });
 
 // 1.14 (Electron 44+): the page can no longer use Electron's clipboard module,
@@ -828,18 +940,6 @@ ipcMain.handle('sys:clipboard-write', async (event, text) => {
   return true;
 });
 
-// IPC Handler: Read Text File (used for Cinebench logs or CrystalDiskMark outputs)
-ipcMain.handle('file:read-text', (event, filePath) => {
-  try {
-    if (fs.existsSync(filePath)) {
-      return fs.readFileSync(filePath, 'utf-8');
-    }
-    return null;
-  } catch (err) {
-    console.error("Read File Error:", err);
-    return null;
-  }
-});
 
 // IPC Handler: Extract text from a PDF invoice so the renderer can parse the
 // line items and auto-fill the Target Build Specs. Uses pdfjs-dist's LEGACY
@@ -851,13 +951,16 @@ ipcMain.handle('file:read-text', (event, filePath) => {
 // left-to-right by X (transform[4]). This preserves "Description ... Rate ...
 // Total" as one line, which the renderer parser (invoice-import.js) relies on.
 // Pure JS — no native binary, packs fine inside app.asar.
-ipcMain.handle('invoice:parse-pdf', async (event, filePath) => {
+// Security #3: takes the PDF's BYTES (from invoice:pick, or a file dropped in
+// the page), never a path, so the page cannot name a file to read.
+ipcMain.handle('invoice:parse-pdf', async (event, pdfBytes) => {
   try {
-    if (!filePath || !fs.existsSync(filePath)) {
-      return { ok: false, error: 'File not found: ' + filePath };
+    if (!(pdfBytes instanceof Uint8Array) || !pdfBytes.byteLength) {
+      return { ok: false, error: 'No PDF was given.' };
     }
+    if (pdfBytes.byteLength > MAX_INVOICE_BYTES) return { ok: false, error: 'That PDF is over 30 MB.' };
     const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
-    const data = new Uint8Array(fs.readFileSync(filePath));
+    const data = new Uint8Array(pdfBytes);
     const doc = await pdfjs.getDocument({
       data,
       useWorkerFetch: false,
@@ -909,7 +1012,12 @@ function ocrAssetDir() {
 // shop PC. Progress is streamed back over 'invoice:ocr-progress'.
 ipcMain.handle('invoice:ocr-images', async (event, images) => {
   try {
-    if (!images || !images.length) return { ok: false, error: 'No page images supplied.' };
+    if (!Array.isArray(images) || !images.length) return { ok: false, error: 'No page images supplied.' };
+    // Security #3: page images are plain bytes from the page; keep them sane.
+    if (images.length > 30) return { ok: false, error: 'That invoice has more than 30 pages.' };
+    if (images.some(im => !(im instanceof Uint8Array) || im.byteLength > 40 * 1024 * 1024)) {
+      return { ok: false, error: 'A page image is not valid.' };
+    }
     const { createWorker } = require('tesseract.js');
     const dir = ocrAssetDir();
     const send = (status, progress) => {
@@ -1594,17 +1702,28 @@ function parsePrime95Results(logText, workerCount) {
 
 // IPC Handler: Run Automated Diagnostics using built-in embedded tools
 ipcMain.handle('sys:run-diagnostics', async (event, config) => {
-  const diagnosticsPath = app.isPackaged 
+  config = (config && typeof config === 'object') ? config : {};
+  const diagnosticsPath = app.isPackaged
     ? path.join(process.resourcesPath, 'app.asar.unpacked', 'assets', 'diagnostics')
     : path.join(__dirname, 'assets', 'diagnostics');
 
-  const cbExe = resolveExecutable(config.pathCinebench, ['Cinebench.exe'])
+  // Security #3: a custom tool from Settings runs only if it was picked with
+  // Browse (tools:pick-exe records it). Anything else — typed in, or sent by a
+  // page that should not — falls back to the bundled tool.
+  const ignoredTools = [];
+  const customTool = (p, label) => {
+    if (!p) return '';
+    try { if (toolWasPicked(p) && fs.statSync(p).isFile()) return path.resolve(p); } catch (e) { /* gone: bundled */ }
+    ignoredTools.push(label);
+    return '';
+  };
+  const cbExe = customTool(config.pathCinebench, 'Cinebench')
     || path.join(diagnosticsPath, 'Cinebench', 'Cinebench.exe');
-  const fmExe = resolveExecutable(config.pathFurmark, ['FurMark.exe'])
+  const fmExe = customTool(config.pathFurmark, 'FurMark')
     || path.join(diagnosticsPath, 'FurMark', 'FurMark_win64', 'FurMark.exe');
   const monitorScript = path.join(diagnosticsPath, 'monitor.ps1');
   const dllPath = path.join(diagnosticsPath, 'LibreHardwareMonitor', 'LibreHardwareMonitorLib.dll');
-  const p95Exe = resolveExecutable(config.pathPrime95, ['prime95.exe'])
+  const p95Exe = customTool(config.pathPrime95, 'Prime95')
     || path.join(diagnosticsPath, 'Prime95', 'prime95.exe');
 
   // 1.16 — QC after a service (service-qc-bench.js): on a CUSTOMER's PC only the
@@ -1655,6 +1774,10 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
   }
   const out = benchJournal.sender(run);
   out.send('sys:diag-log', "Initiating embedded diagnostics...");
+  if (ignoredTools.length) {
+    out.send('sys:diag-log', 'Using the bundled ' + ignoredTools.join(', ') +
+      ': the custom path in Settings was not picked with Browse (Settings → pick it again to use it).');
+  }
 
   const dismisserProc = startDialogDismisser();
 
@@ -2470,8 +2593,13 @@ ipcMain.handle('sys:port-snapshot2', async (event, parts) => {
   const p = typeof parts === 'string' && /^[a-z]+(,[a-z]+)*$/.test(parts) ? parts : null;
   return runPortTestScript(p ? ['-Mode', 'snapshot', '-Parts', p] : ['-Mode', 'snapshot']);
 });
-ipcMain.handle('sys:port-iotest', async (event, driveLetter, sizeMB) =>
-  runPortTestScript(['-Mode', 'iotest', '-DriveLetter', String(driveLetter || ''), '-SizeMB', String(sizeMB || 48)]));
+// Security #3: a single drive letter and a sane size, nothing else reaches the script.
+ipcMain.handle('sys:port-iotest', async (event, driveLetter, sizeMB) => {
+  const d = String(driveLetter || '').replace(/:.*$/, '').toUpperCase();
+  if (!/^[A-Z]$/.test(d)) return { ok: false, error: 'Pick a drive letter.' };
+  const mb = Math.max(1, Math.min(1024, parseInt(sizeMB, 10) || 48));
+  return runPortTestScript(['-Mode', 'iotest', '-DriveLetter', d, '-SizeMB', String(mb)]);
+});
 
 ipcMain.handle('sys:enumerate-ports', async () => {
   const diagnosticsPath = app.isPackaged
@@ -2503,35 +2631,8 @@ ipcMain.handle('sys:enumerate-ports', async () => {
   });
 });
 
-ipcMain.handle('sys:port-snapshot', async (event, portType) => {
-  const diagnosticsPath = app.isPackaged
-    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'assets', 'diagnostics')
-    : path.join(__dirname, 'assets', 'diagnostics');
-  const portScript = path.join(diagnosticsPath, 'port_checker.ps1');
-
-  return new Promise((resolve) => {
-    if (!fs.existsSync(portScript)) {
-      // Honest "can't verify" — never a fabricated pass.
-      resolve({ available: false, error: 'detection script missing', devices: [] });
-      return;
-    }
-    exec(`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${portScript}" -Type ${portType}`, (err, stdout) => {
-      const output = (stdout || '').trim();
-      if (err) {
-        resolve({ available: false, error: err.message, devices: [] });
-        return;
-      }
-      // The script emits placeholder strings ("No active...", "Standard Display
-      // Monitor") when it finds nothing — treat those as an empty snapshot, not
-      // real devices, so they don't pollute the before/after diff.
-      const placeholders = /^(No active|Standard Display Monitor|High Definition Audio Device)/i;
-      const devices = output.split(';')
-        .map(d => d.trim())
-        .filter(d => d && !placeholders.test(d));
-      resolve({ available: true, devices, count: devices.length });
-    });
-  });
-});
+// sys:port-snapshot was removed in Dec 2026 (security #3): unused, and it pasted
+// its argument into a PowerShell command line. sys:port-snapshot2 replaces it.
 
 
 // IPC Handler: Query SSD identity + health + PCIe link speed (v2, 2026-07-12).
@@ -2572,39 +2673,69 @@ ipcMain.handle('sys:check-ssd-health', async () => {
 // old catalog:web-lookup handler, which spawned pcstudio_import.py and could
 // never work in a packaged build (scripts inside app.asar, cwd not a real
 // directory, and shop PCs don't have Python + pip deps installed).
-ipcMain.handle('catalog:fetch-url', async (event, { url }) => {
+// Security #19 (Dec 2026): the guard checks every host the request reaches —
+// the first one and each redirect (followed here, at most 5) — and the
+// addresses its name resolves to, not just its spelling. A public-looking name
+// that resolves to 127.0.0.1 / 10.x / 169.254.x, or a redirect to one, is refused.
+function ipIsPublic(ip) {
+  const v4 = /^(?:::ffff:)?(\d+)\.(\d+)\.(\d+)\.(\d+)$/i.exec(ip);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false; // carrier-grade NAT
+    return true;
+  }
+  const v6 = String(ip).toLowerCase();
+  if (v6 === "::" || v6 === "::1") return false;
+  if (/^f[cd]/.test(v6) || /^fe[89ab]/.test(v6) || /^ff/.test(v6)) return false; // unique-local, link-local, multicast
+  return v6.includes(":");
+}
+async function publicHttpsUrl(raw) {
+  let u;
+  try { u = new URL(String(raw)); } catch (_) { return { error: "Invalid URL." }; }
+  if (u.protocol !== "https:") return { error: "Only https URLs are allowed." };
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host || host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".localhost")) {
+    return { error: "Blocked non-public host." };
+  }
+  let addrs;
+  try { addrs = await require("dns").promises.lookup(host, { all: true, verbatim: true }); }
+  catch (e) { return { error: "Could not find " + host + "." }; }
+  if (!addrs.length || addrs.some(a => !ipIsPublic(a.address))) return { error: "Blocked non-public host." };
+  return { url: u };
+}
+ipcMain.handle('catalog:fetch-url', async (event, arg) => {
   const { net } = require('electron');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    let parsed;
-    try { parsed = new URL(String(url)); } catch (_) { return { ok: false, error: 'Invalid URL.' }; }
-    if (parsed.protocol !== 'https:') {
-      return { ok: false, error: 'Only https URLs are allowed.' };
+    let next = arg && arg.url;
+    for (let hop = 0; hop <= 5; hop++) {
+      const checked = await publicHttpsUrl(next);
+      if (checked.error) return { ok: false, error: checked.error };
+      const res = await net.fetch(checked.url.toString(), {
+        headers: {
+          'User-Agent': 'NeoQC-PriceIndexBot/1.0 (internal tool; +https://service.neotokyo.in)',
+          'Accept-Language': 'en-IN,en;q=0.9'
+        },
+        redirect: 'manual',
+        signal: controller.signal
+      });
+      if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+        next = new URL(res.headers.get('location'), checked.url).toString();
+        continue;
+      }
+      const body = await res.text();
+      return { ok: true, status: res.status, url: checked.url.toString(), body };
     }
-    // SSRF guard: block loopback, private and link-local hosts so this bridge can
-    // only reach public sites (price lookups), never internal services or the cloud
-    // metadata endpoint (169.254.169.254).
-    const host = parsed.hostname.toLowerCase();
-    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' ||
-        /^10\./.test(host) || /^192\.168\./.test(host) ||
-        /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-        /^169\.254\./.test(host) || host.endsWith('.local') || host.endsWith('.internal')) {
-      return { ok: false, error: 'Blocked non-public host.' };
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
-    const res = await net.fetch(String(url), {
-      headers: {
-        'User-Agent': 'NeoQC-PriceIndexBot/1.0 (internal tool; +https://service.neotokyo.in)',
-        'Accept-Language': 'en-IN,en;q=0.9'
-      },
-      redirect: 'follow',
-      signal: controller.signal
-    });
-    clearTimeout(timer);
-    const body = await res.text();
-    return { ok: true, status: res.status, url: res.url, body };
+    return { ok: false, error: 'Too many redirects.' };
   } catch (e) {
     return { ok: false, error: e.name === 'AbortError' ? 'Request timed out (20s)' : e.message };
+  } finally {
+    clearTimeout(timer);
   }
 });
 

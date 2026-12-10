@@ -20,10 +20,6 @@
 
   function M() { return window.NeoSerialModel; }
   function ipc() { try { return require('electron').ipcRenderer; } catch (e) { return null; } }
-  function ocrDir() {
-    var path = require('path');
-    return path.join(__dirname.replace(/app\.asar([\\/]|$)/, 'app.asar.unpacked$1'), 'assets', 'ocr');
-  }
   var MAX_SIDE = 2600;
 
   // ── loading ───────────────────────────────────────────────────────────────
@@ -117,10 +113,13 @@
   function zxing() {
     if (zx) return zx;
     zx = (async function () {
-      var fs = require('fs'), path = require('path');
       var Z = window.ZXingWASM;
       if (!Z) throw new Error('The barcode reader is missing from this build.');
-      var bin = fs.readFileSync(path.join(ocrDir(), 'zxing_reader.wasm'));
+      // Security #3: the window has no fs; the main process reads the engine
+      // (asset:read serves only files on its allowlist) and sends its bytes.
+      var i = ipc();
+      var bin = i ? await i.invoke('asset:read', 'ocr/zxing_reader.wasm', 'bytes') : null;
+      if (!bin || !bin.byteLength) throw new Error('The barcode reader is missing from this build.');
       await Z.prepareZXingModule({ overrides: { wasmBinary: bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) }, fireImmediately: true });
       return Z;
     })();

@@ -10,27 +10,28 @@
       images. (OCR needs Node worker_threads, which the renderer's V8 forbids —
       "The V8 platform ... does not support creating Workers".)
 
-  Everything is bundled offline (assets/ocr/ + node_modules, asarUnpacked), so a
-  shop PC just runs the installed app — no Python, no downloads, no install.
+  Everything is bundled offline (assets/ocr/ + vendor/pdfjs + node_modules), so
+  a shop PC just runs the installed app — no Python, no downloads, no install.
 
-  nodeIntegration is true, so require() works in the renderer.
+  Security #3 (Dec 2026): the window has no Node. This file works on the PDF's
+  BYTES (the main process reads a picked file; a dropped file is read in the
+  page), uses the browser build of pdf.js (vendor/pdfjs/pdf.min.js, loaded by
+  index.html as window.pdfjsLib) with its own worker, and sends PNG bytes.
 */
 (function () {
-  var path = require('path');
-  var fs = require('fs');
-  var urlMod = require('url');
-  var ipcRenderer = require('electron').ipcRenderer;
+  function ipc() { try { return require('electron').ipcRenderer; } catch (e) { return null; } }
 
-  function ocrDir() {
-    var base = __dirname.replace(/app\.asar([\\/]|$)/, 'app.asar.unpacked$1');
-    return path.join(base, 'assets', 'ocr');
+  function lib() {
+    var L = typeof window !== 'undefined' ? window.pdfjsLib : null;
+    if (!L) throw new Error('The PDF reader is missing from this build.');
+    // Relative to index.html: vendor/pdfjs ships next to it (and in app.asar).
+    try { L.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.js'; } catch (e) { /* older build */ }
+    return L;
   }
-  function fileUrl(p) { return urlMod.pathToFileURL(p).href; }
 
   // Render every page of the PDF to a canvas element (renderer / Chromium).
   async function renderPdfToCanvases(fileData, scale) {
-    var pdfjsLib = require('pdfjs-dist/legacy/build/pdf.js');
-    pdfjsLib.GlobalWorkerOptions.workerSrc = fileUrl(path.join(ocrDir(), 'pdf.worker.js'));
+    var pdfjsLib = lib();
     var doc = await pdfjsLib.getDocument({ data: fileData, isEvalSupported: false }).promise;
     var canvases = [];
     for (var p = 1; p <= doc.numPages; p++) {
@@ -48,17 +49,25 @@
     return canvases;
   }
 
-  function canvasToPngBuffer(canvas) {
-    var b64 = canvas.toDataURL('image/png').split(',')[1];
-    return Buffer.from(b64, 'base64');
+  function canvasToPngBytes(canvas) {
+    return new Promise(function (resolve, reject) {
+      canvas.toBlob(function (blob) {
+        if (!blob) { reject(new Error('A page could not be turned into an image.')); return; }
+        blob.arrayBuffer().then(function (ab) { resolve(new Uint8Array(ab)); }, reject);
+      }, 'image/png');
+    });
   }
 
-  // Public: OCR a PDF file path -> text. onProgress(statusStr, progress0to1|null).
-  async function extractTextByOcr(filePath, onProgress) {
-    var data = new Uint8Array(fs.readFileSync(filePath));
+  // Public: OCR a PDF's bytes (Uint8Array) -> text. onProgress(statusStr, progress0to1|null).
+  async function extractTextByOcr(pdfBytes, onProgress) {
+    var ipcRenderer = ipc();
+    if (!ipcRenderer) throw new Error('Reading scanned invoices works in the installed app only.');
+    // pdf.js may take over (detach) the buffer it is given: hand it a copy.
+    var data = new Uint8Array(pdfBytes);
     if (onProgress) onProgress('rendering pages', null);
     var canvases = await renderPdfToCanvases(data, 2.5);
-    var images = canvases.map(canvasToPngBuffer);
+    var images = [];
+    for (var i = 0; i < canvases.length; i++) images.push(await canvasToPngBytes(canvases[i]));
 
     if (onProgress) onProgress('starting OCR engine', null);
     // Stream per-page/engine progress from the main process while it OCRs.

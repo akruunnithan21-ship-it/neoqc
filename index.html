@@ -2696,7 +2696,11 @@
     <div id="ops-lightbox-root"></div>
   </div>
 
+  <!-- Security #3: the window has no Node. bridge-require.js must stay FIRST:
+       it gives the screens their require('electron') pieces from preload.js. -->
+  <script src="bridge-require.js"></script>
   <script src="vendor/supabase-js/supabase.js"></script>
+  <script src="vendor/fuse/fuse.js"></script>
   <script src="shared/icons.js"></script>
   <script src="shared/diagnostics-render.js"></script>
   <script src="shared/matcher.js"></script>
@@ -2704,6 +2708,7 @@
   <script src="web-lookup.js"></script>
   <script src="print-render.js"></script>
   <script src="shared/invoice-import.js"></script>
+  <script src="vendor/pdfjs/pdf.min.js"></script>
   <script src="invoice-ocr.js"></script>
   <script src="compat-check.js"></script>
   <!-- v1.11: tech-assign.js (client-side auto-assign) is gone; the work queue

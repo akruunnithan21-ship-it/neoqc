@@ -11,3 +11,5 @@ vendor/supabase-js/supabase.js -text
 dashboard/vendor/supabase-js/supabase.js -text
 dashboard/vendor/pdfjs/pdf.min.js -text
 dashboard/vendor/pdfjs/pdf.worker.min.js -text
+vendor/pdfjs/pdf.min.js -text
+vendor/pdfjs/pdf.worker.min.js -text
