@@ -448,11 +448,20 @@
     var it = intakeOf(u);
     return (it && it.source) || (u && u.source) || (u && u.service_job_id ? 'from_ticket' : '');
   }
-  // Tracking updates go to the end customer when we know who that is, else to
-  // whoever sent the part. Same rule as get_rma_public's last-4 check.
+  // Tracking updates go to the part's customer: its owner, else whoever sent
+  // it — unless that is our own technician (sender_kind 'our_tech': staff,
+  // never the customer, as in care-model.js) — else the customer on the linked
+  // service ticket. The same rule as the server's _rma_customer_phone (v2.24),
+  // which get_rma_public's last-4 check uses, so "Customer view" and the
+  // WhatsApp link open the page. It used to send them to the technician.
   function trackingPhone(u) {
+    var t = function (s) { return String(s == null ? '' : s).trim(); };
+    if (!u) return '';
+    if (t(u.owner_phone)) return t(u.owner_phone);
     var it = intakeOf(u);
-    return (u && u.owner_phone) || (it && it.sender_phone) || '';
+    if (it && t(it.sender_kind) !== 'our_tech' && t(it.sender_phone)) return t(it.sender_phone);
+    var j = jobOf(u);
+    return (j && t(j.customer_phone)) || '';
   }
   function brandModel(u) {
     var s = [u && u.brand, u && u.model].filter(function (x) { return x && String(x).trim(); }).join(' ');
@@ -728,13 +737,23 @@
   // A quiet suggestion, never a step: a failed lookup says nothing.
   function warrantyText(b) {
     var c = catalog();
-    var months = (c && Number(c.OUR_WARRANTY_MONTHS)) || 6;
-    var base = ms(b && (b.handed_over_at || b.completed_at));
-    if (base == null) return '';
-    var d = new Date(base);
-    d.setMonth(d.getMonth() + months);
-    return d.getTime() >= Date.now() ? 'In our warranty until ' + fmtDate(d.toISOString())
-                                     : 'Our warranty ended ' + fmtDate(d.toISOString());
+    var until = null;
+    // 1.23 — the shared date (catalog.ourWarrantyUntil), which stops at the end
+    // of a short month: 31 Aug + 6 months is 28 Feb, not 3 Mar. This one used to
+    // overshoot, so for a few days the RMA desk called a part in warranty that
+    // Service called out of it.
+    if (c && typeof c.ourWarrantyUntil === 'function') until = c.ourWarrantyUntil(b && b.handed_over_at, b && b.completed_at);
+    else {
+      var base = ms(b && (b.handed_over_at || b.completed_at));
+      if (base == null) return '';
+      var d = new Date(base), day = d.getDate();
+      d.setMonth(d.getMonth() + ((c && Number(c.OUR_WARRANTY_MONTHS)) || 6));
+      if (d.getDate() < day) d.setDate(0);
+      until = d.toISOString();
+    }
+    if (!until) return '';
+    return Date.parse(until) >= Date.now() ? 'In our warranty until ' + fmtDate(until)
+                                           : 'Our warranty ended ' + fmtDate(until);
   }
   async function findSerialBuild(serial) {
     var d = data();
@@ -871,6 +890,10 @@
     }
     var qd = q.replace(/\D/g, '');
     if (qd.length >= 4 && qd.length === q.replace(/[\s+\-()]/g, '').length) {
+      // 1.23 — a whole number typed with 0 or +91 in front ("098765 43210")
+      // is matched on its last 10 digits, as the Customers desk does: the
+      // stored phone is 91…, so the typed 0… never matched.
+      if (qd.length > 10) qd = qd.slice(-10);
       var phones = [u.owner_phone, it.sender_phone].map(function (p) { return String(p || '').replace(/\D/g, ''); });
       if (phones.some(function (p) { return p && p.indexOf(qd) !== -1; })) return true;
     }
@@ -1092,7 +1115,9 @@
   function customerOf(u) {
     var it = intakeOf(u);
     if (u && u.owner_name) return u.owner_name;
-    if (it && it.sender_name) return it.sender_name;
+    // Our own technician brought it in: he is staff, never the customer (the
+    // card's "sent by … (our technician)" line names him instead).
+    if (it && it.sender_name && String(it.sender_kind || '').trim() !== 'our_tech') return it.sender_name;
     var job = jobOf(u);
     if (job && job.customer_name) return job.customer_name;
     return sourceOf(u) === 'stock' ? sourceLabel('stock') : 'Customer';
@@ -1131,7 +1156,9 @@
         '<span class="rma-card-pt">' + esc(part) + '</span>' +
       '</div>' +
       '<div class="rma-card-who">' + esc(cameFromLine(u)) + '</div>' +
-      '<div class="rma-card-stage">' + esc(staffStage(u.stage)) + (risk === 2 ? ' ' + lateTag() : '') + '</div>' +
+      // 1.23 — one LATE per card: at a vendor, the vendor line under this one
+      // already says it ("16d of 14d LATE"); the card used to say it twice.
+      '<div class="rma-card-stage">' + esc(staffStage(u.stage)) + (risk === 2 && lines.indexOf(lateTag()) === -1 ? ' ' + lateTag() : '') + '</div>' +
       lines +
       (chips ? '<div class="rma-card-chips">' + chips + '</div>' : '') +
       (window.NeoCareBits && u.stage !== 'closed' ? window.NeoCareBits.line('rma', u.id) : '') +
@@ -1177,7 +1204,10 @@
 
     var groups = {}, order = [], none = [];
     ready.forEach(function (u) {
-      if (u.vendor_id == null || u.vendor_id === '' || !vendorById(u.vendor_id)) { none.push(u); return; }
+      // 1.23 — a vendor marked "No longer used" cannot be dispatched to (the
+      // server refuses it), so its parts wait here for another vendor.
+      var sv = (u.vendor_id == null || u.vendor_id === '') ? null : vendorById(u.vendor_id);
+      if (!sv || sv.active === false) { none.push(u); return; }
       var k = String(u.vendor_id);
       if (!groups[k]) { groups[k] = []; order.push(k); }
       groups[k].push(u);
@@ -1187,7 +1217,7 @@
     var html = head;
     if (none.length) {
       html += '<section class="rma-ship-group is-novendor">' +
-        '<div class="rma-ship-ghead"><h3>Choose a vendor</h3><span class="rma-ship-gsub">' + none.length + ' part' + (none.length === 1 ? '' : 's') + ' with no vendor yet</span></div>' +
+        '<div class="rma-ship-ghead"><h3>Choose a vendor</h3><span class="rma-ship-gsub">' + none.length + ' part' + (none.length === 1 ? '' : 's') + ' with no vendor yet, or one no longer used</span></div>' +
         none.map(function (u) { return shipRowHtml(u, true); }).join('') +
       '</section>';
     }
@@ -1873,6 +1903,98 @@
     var m = model();
     try { return (m && typeof m.rmaBrandOf === 'function') ? m.rmaBrandOf(name, brandsList()) : null; } catch (e) { return null; }
   }
+
+  // ── 1.23: fill a part from its invoice (PDF) ─────────────────────────────
+  // The reading is app.js NeoInvoiceRead (the build form's PDF reader, with
+  // OCR for scanned bills) and shared/invoice-import.js (header + products).
+  // Used by the New RMA form, the part's Details tab and the bill check.
+  function invoiceReader() { return typeof window.NeoInvoiceRead === 'function' ? window.NeoInvoiceRead : null; }
+  var NO_READER = 'Reading an invoice works in the Neo Service app on a PC.';
+  var pendingInvoice = null;          // { unitId, file }: added to the Photos tab when it opens
+  function same(a, b) { return String(a || '').toLowerCase().replace(/[\s\-_.]/g, '') === String(b || '').toLowerCase().replace(/[\s\-_.]/g, ''); }
+  function snKey(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  // Makers that are often on a bill but not (yet) in the RMA brand list.
+  var INVOICE_BRANDS = ['AMD', 'Intel', 'NVIDIA', 'MSI', 'ASUS', 'Gigabyte', 'ASRock', 'Zotac', 'Galax', 'Sapphire', 'PowerColor',
+    'XFX', 'Palit', 'Inno3D', 'PNY', 'Corsair', 'G.Skill', 'GSkill', 'Kingston', 'Crucial', 'Samsung', 'Western Digital', 'WD',
+    'Seagate', 'Kioxia', 'SanDisk', 'ADATA', 'XPG', 'TeamGroup', 'Deepcool', 'Cooler Master', 'NZXT', 'Lian Li', 'Antec',
+    'Ant Esports', 'Thermaltake', 'Arctic', 'Noctua', 'be quiet!', 'Fractal Design', 'Logitech', 'Razer', 'HyperX', 'Redragon',
+    'Cosmic Byte', 'LG', 'Dell', 'BenQ', 'Acer', 'Lenovo', 'HP', 'ViewSonic', 'AOC'];
+  // Brand and model from an invoice line: the brand written earliest in the
+  // line (the longest one when two start at the same place), as the brand
+  // list spells it; the model is the rest of the line.
+  function splitBrand(name) {
+    var n = String(name || '').replace(/\s+/g, ' ').trim();
+    var low = n.toLowerCase(), best = null;
+    brandsList().map(function (b) { return b && b.name; }).filter(Boolean).concat(INVOICE_BRANDS).forEach(function (b) {
+      var bl = String(b).toLowerCase();
+      var re = new RegExp('(^|[^a-z0-9])' + bl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z0-9])');
+      var m = low.match(re);
+      if (!m) return;
+      var at = m.index + m[1].length;
+      if (!best || at < best.at || (at === best.at && bl.length > best.len)) best = { name: b, at: at, len: bl.length };
+    });
+    if (!best) {
+      var w = n.split(' ');
+      return w.length > 1 ? { brand: w[0], model: w.slice(1).join(' ') } : { brand: '', model: n };
+    }
+    var listed = brandsList().filter(function (b) { return b && String(b.name).toLowerCase() === String(best.name).toLowerCase(); })[0];
+    return { brand: listed ? listed.name : best.name,
+             model: (n.slice(0, best.at) + ' ' + n.slice(best.at + best.len)).replace(/\s+/g, ' ').trim() };
+  }
+  // The invoice line that most looks like this part (serial, kind, words).
+  function bestItemFor(items, hint) {
+    hint = hint || {};
+    var sn = snKey(hint.serial);
+    var words = (String(hint.brand || '') + ' ' + String(hint.model || '')).toLowerCase().split(/\s+/).filter(function (w) { return w.length > 2; });
+    var bestS = 0, bestI = -1;
+    items.forEach(function (it, i) {
+      var s = 0, nm = String(it.name || '').toLowerCase();
+      if (sn && (it.serials || []).some(function (x) { return snKey(x) === sn; })) s += 100;
+      if (hint.kind && it.kind === hint.kind) s += 10;
+      words.forEach(function (w) { if (nm.indexOf(w) !== -1) s += 3; });
+      if (s > bestS) { bestS = s; bestI = i; }
+    });
+    return bestI;
+  }
+  // "Which part is this RMA for?" — one bill can list a whole PC.
+  async function pickInvoiceItem(res, hint) {
+    var items = res.items || [];
+    if (items.length <= 1) return items[0] || null;
+    var pre = bestItemFor(items, hint);
+    var body = dlgBody('<p class="sv-hint">' + esc(res.name) + ' lists ' + items.length + ' parts. Which one is this RMA for?</p>' +
+      '<div class="rma-inv-pick" role="radiogroup" aria-label="Part on the invoice">' + items.map(function (it, i) {
+        return '<label class="rma-inv-opt"><input type="radio" name="rma-inv-pick" value="' + i + '"' + (i === pre ? ' checked' : '') + '>' +
+          '<span class="rma-inv-k">' + esc(kindLabel(it.kind)) + '</span><span class="rma-inv-n">' + esc(it.name) + '</span>' +
+          (it.serials && it.serials.length ? '<span class="rma-inv-s">S/N ' + esc(it.serials.join(', ')) + '</span>' : '') + '</label>';
+      }).join('') + '</div>');
+    var chosen = null;
+    var ok = await openDialog({ title: 'Which part on the invoice?', body: body, okText: 'Use this part', wide: true, onOk: function () {
+      var r = body.querySelector('input[name="rma-inv-pick"]:checked');
+      if (!r) return 'Choose the part this RMA is for.';
+      chosen = items[Number(r.value)];
+    } });
+    return ok ? chosen : null;
+  }
+  // The sentence under the button after a fill.
+  function invoiceNote(res, filled, kept, warn) {
+    var h = res.header || {};
+    var from = h.invoiceNo ? 'invoice ' + h.invoiceNo : res.name;
+    return 'From ' + from + (h.date ? ' (' + fmtDate(h.date) + ')' : '') + ': ' +
+      (filled.length ? 'filled ' + filled.join(', ') + '.' : 'nothing new to fill.') +
+      (kept.length ? ' Kept what was already there: ' + kept.join('; ') + '.' : '') +
+      (warn.length ? ' ' + warn.join(' ') : '');
+  }
+  function setNote(node, msg, kind) {
+    if (!node) return;
+    node.textContent = msg || '';
+    node.className = 'rma-invnote' + (kind ? ' is-' + kind : '');
+  }
+  function fire(node) {
+    if (!node) return;
+    node.dispatchEvent(new Event('input', { bubbles: true }));
+    node.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function proformaWarn(h) { return h && h.proforma ? 'This is a proforma, not the tax invoice: a claim needs the tax invoice.' : ''; }
   function centresFor(part) {
     var m = model();
     if (!m || typeof m.rmaRoutesFor !== 'function') return [];
@@ -2101,6 +2223,41 @@
     offerTell(unitId, stepMsg('check', unitById(unitId), { result: result }));
   }
 
+  // 1.23: in the bill check, the invoice's date and number fill the boxes and
+  // the part's serial is looked for on the bill (the "cross-verified" half).
+  // No "Which part?" here: this dialog is already open, and the serial says.
+  async function verifyFromInvoice(body, unitId, g, btn) {
+    var note = body.querySelector('[data-inv-note]');
+    var R = invoiceReader();
+    if (!R || !btn || btn.disabled) return;
+    btn.disabled = true;
+    var res = null;
+    try { res = await R({ onStatus: function (m) { setNote(note, m, ''); } }); }
+    catch (e) { setNote(note, errMsg(e), 'err'); return; }
+    finally { btn.disabled = false; }
+    if (!res || isStale(g) || openUnitId !== unitId || !body.isConnected) { if (!res) setNote(note, '', ''); return; }
+    var u = unitById(unitId) || {};
+    var h = res.header || {}, filled = [], warn = [];
+    [['pdate', h.date, 'invoice date'], ['inv', h.invoiceNo, 'invoice no.']].forEach(function (x) {
+      var e = fel(body, x[0]);
+      if (!e || !x[1] || same(e.value, x[1])) return;
+      var was = String(e.value || '').trim();
+      e.value = x[1];
+      fire(e);
+      filled.push(x[2] + (was ? ' (was ' + was + ')' : ''));
+    });
+    var sn = snKey(u.serial);
+    var hit = sn ? (res.items || []).filter(function (it) { return (it.serials || []).some(function (x) { return snKey(x) === sn; }); })[0] : null;
+    var anySerials = (res.items || []).some(function (it) { return (it.serials || []).length; });
+    if (hit) filled.push('the part’s serial is on the bill (' + hit.name + ')');
+    else if (sn && anySerials) warn.push('This part’s serial (' + u.serial + ') is not on this invoice. Check it is the right bill before you tick the check.');
+    else if (sn) warn.push('The invoice prints no serials, so check the serial against the part by eye.');
+    var pw = proformaWarn(h);
+    if (pw) warn.push(pw);
+    if (res.file) { pendingInvoice = { unitId: unitId, file: res.file }; warn.push('After this, open Photos: the invoice PDF is waiting there to upload.'); }
+    setNote(note, invoiceNote(res, filled, [], warn), warn.length > (res.file ? 1 : 0) ? 'warn' : 'ok');
+  }
+
   // Step 3 — Bill and component cross-verified.
   var CONDITION_TICKS = [
     ['burn', 'No burn marks or liquid damage'],
@@ -2125,9 +2282,12 @@
     var suggIds = sugg.map(function (x) { return String(x.vendor.id); });
     // A part logged against a brand (before 1.15 every vendor was one) gets
     // the suggested centre instead; a centre already chosen stays.
+    // 1.23 — a centre marked "No longer used" is never preselected: the server
+    // refuses it ("That service centre is not in the list").
     var curV = u.vendor_id != null ? vendorById(u.vendor_id) : null;
+    if (curV && curV.active === false) curV = null;
     var chosen = curV && curV.kind !== 'brand' ? String(curV.id)
-      : sugg[0] ? String(sugg[0].vendor.id) : (u.vendor_id != null ? String(u.vendor_id) : '');
+      : sugg[0] ? String(sugg[0].vendor.id) : (curV ? String(curV.id) : '');
     var outcomes = [{ value: 'ok', label: 'Eligible — prepare the claim' }].concat(Object.keys(M.RMA_VERIFY_PROBLEMS || {}).map(function (k) {
       return { value: k, label: M.RMA_VERIFY_PROBLEMS[k] };
     }));
@@ -2135,6 +2295,9 @@
       : b ? (b.invoice_needed === false ? esc(b.name) + ' needs no invoice.' : esc(b.name) + ' needs the purchase invoice.')
       : esc(u.brand) + ' is not in the brand list yet.';
     var body = dlgBody(partLine(u) +
+      // 1.23: read the bill: its date and number, and whether this part's serial is on it.
+      (invoiceReader() ? '<div class="rma-invrow"><button type="button" class="secondary-btn rma-small" data-inv-read>Fill from the invoice (PDF)</button>' +
+        '<p class="rma-invnote" data-inv-note role="status"></p></div>' : '') +
       '<div class="sv-grid">' +
         dfield('Invoice date', 'pdate', pdate, { type: 'date' }) +
         dfield('Invoice no.', 'inv', u.invoice_no || '') +
@@ -2179,6 +2342,7 @@
       }
     };
     body.addEventListener('click', function (e) {
+      if (e.target.closest('[data-inv-read]')) { verifyFromInvoice(body, unitId, g, e.target.closest('[data-inv-read]')); return; }
       if (!e.target.closest('[data-serial-now]')) return;
       openSerial(function () { u = unitById(unitId) || u; sync(); });
     });
@@ -2698,7 +2862,12 @@
     facts.push(fact('Part', kindLabel(u.kind)));
     facts.push(fact('Came in as', sourceLabel(sourceOf(u)) + (it && it.sender_kind ? ' · ' + senderKindLabel(it.sender_kind) : '')));
     var tp = trackingPhone(u);
-    facts.push(fact('Tracking updates go to', tp ? (u.owner_phone ? 'End customer · ' : 'Sender · ') + showPhone(tp) : 'Nobody — no phone on file'));
+    // v2.24 — the same three steps as trackingPhone: owner, sender (never our
+    // own technician), else the linked ticket's customer.
+    var tpFrom = String(u.owner_phone || '').trim() ? 'End customer · '
+      : (it && String(it.sender_kind || '').trim() !== 'our_tech' && String(it.sender_phone || '').trim()) ? 'Sender · '
+      : 'Ticket’s customer · ';
+    facts.push(fact('Tracking updates go to', tp ? tpFrom + showPhone(tp) : 'Nobody — no phone on file'));
     if (u.service_job_id) facts.push(fact('Linked ticket', (job && job.public_code ? job.public_code : 'Not loaded here') + (u.holds_ticket ? ' · the ticket waits for this part' : ' · does not hold the ticket')));
     if (u.vendor_result) facts.push(fact('Vendor result', resultLabel(u.vendor_result) + (u.vendor_reason ? ' — ' + u.vendor_reason : '')));
     if (u.replacement_serial) facts.push(fact('Replacement serial', u.replacement_serial));
@@ -2768,7 +2937,10 @@
         ufield('End customer phone', fid('owner_phone'), B.owner_phone, { inputmode: 'tel', placeholder: 'Tracking updates go here when set' }) +
       '</div>' +
       senderBlock +
-      '<h4 class="rma-sec-title">Purchase</h4>' +
+      '<h4 class="rma-sec-title rma-sec-row"><span>Purchase</span>' +
+        // 1.23: fill the purchase (and any empty part boxes) from the invoice.
+        (ro ? '' : '<button type="button" class="secondary-btn rma-small" data-act="unit-invoice">Fill from the invoice (PDF)</button>') + '</h4>' +
+      '<p class="rma-invnote" id="rma-u-invnote" role="status"></p>' +
       '<div class="sv-grid">' +
         uselect('Where was it bought?', fid('purchase_source'), B.purchase_source || 'unknown', buyOpts) +
         ufield('Invoice no.', fid('invoice_no'), B.invoice_no) +
@@ -2818,6 +2990,69 @@
         if (h) h.innerHTML = buildHintHtml(b);
       });
     }, 600);
+  }
+
+  // 1.23: the Details tab filled from the part's invoice. The invoice no. and
+  // date are the invoice's (the old value is said); brand, model, serial and
+  // the end customer only fill empty boxes; a serial that is not on the bill
+  // is warned about. Nothing is saved until Save. The PDF waits on Photos.
+  async function readUnitInvoice() {
+    var unitId = openUnitId, g = sessionGen, u = unitById(unitId);
+    var note = el('rma-u-invnote');
+    var say = function (m, k) { if (openUnitId === unitId && !isStale(g)) setNote(el('rma-u-invnote'), m, k); };
+    if (!u || !note) return;
+    var R = invoiceReader();
+    if (!R) return say(NO_READER, 'warn');
+    var btn = document.querySelector('#rma-unit-root [data-act="unit-invoice"]');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    var res = null;
+    try { res = await R({ onStatus: function (m) { say(m, ''); } }); }
+    catch (e) { say(errMsg(e), 'err'); return; }
+    finally { if (btn) btn.disabled = false; }
+    if (openUnitId !== unitId || isStale(g)) return;
+    if (!res) return say('', '');
+    var h = res.header || {};
+    if (!res.items.length && !h.invoiceNo && !h.date) return say('Nothing recognisable on ' + res.name + '. Type the details in.', 'warn');
+    var item = await pickInvoiceItem(res, { kind: u.kind, brand: inputValue(fid('brand')), model: inputValue(fid('model')), serial: inputValue(fid('serial')) || u.serial });
+    if (openUnitId !== unitId || isStale(g) || !el(fid('invoice_no'))) return;
+    if (res.items.length > 1 && !item) return say('', '');
+    var filled = [], kept = [], warn = [];
+    var put = function (col, val, label, replace) {
+      var e = el(fid(col));
+      if (!e || !val) return;
+      var cur = String(e.value || '').trim();
+      if (same(cur, val)) return;
+      if (!cur || replace) { e.value = val; fire(e); filled.push(label + (cur ? ' (was ' + cur + ')' : '')); }
+      else kept.push(label + ' (the invoice says ' + val + ')');
+    };
+    put('invoice_no', h.invoiceNo, 'invoice no.', true);
+    put('purchase_date', h.date, 'purchase date', true);
+    var ps = el(fid('purchase_source'));
+    if (ps && (!ps.value || ps.value === 'unknown') && sourceOf(u) !== 'stock') { ps.value = h.fromNeoTokyo ? 'neo_tokyo' : 'elsewhere'; fire(ps); filled.push('where it was bought'); }
+    if (item) {
+      var bm = splitBrand(item.name);
+      put('brand', bm.brand, 'brand');
+      put('model', bm.model, 'model');
+      var sn = snKey(inputValue(fid('serial')));
+      var onBill = (item.serials || []).map(snKey);
+      if (!sn) put('serial', item.serial, 'serial');
+      else if (onBill.length && onBill.indexOf(sn) === -1) warn.push('The serial on this part is not on the invoice (it lists ' + item.serials.join(', ') + '): check it is the right invoice and part.');
+      else if (onBill.indexOf(sn) !== -1) filled.push('the serial matches the invoice');
+      if (item.kind && u.kind && item.kind !== u.kind && item.kind !== 'other') warn.push('The invoice calls it ' + kindLabel(item.kind).toLowerCase() + '; this part is logged as ' + kindLabel(u.kind).toLowerCase() + '.');
+    }
+    var it = intakeOf(u);
+    if (it && it.sender_kind && it.sender_kind !== 'customer' && sourceOf(u) !== 'stock') {
+      put('owner_name', h.customerName, 'end customer');
+      put('owner_phone', h.customerPhone, 'end customer phone');
+    }
+    var pw = proformaWarn(h);
+    if (pw) warn.push(pw);
+    if (res.file) {
+      pendingInvoice = { unitId: unitId, file: res.file };
+      warn.push('Save, then open Photos: the invoice PDF is waiting there to upload.');
+    }
+    say(invoiceNote(res, filled, kept, warn), kept.length || warn.length > (res.file ? 1 : 0) ? 'warn' : 'ok');
   }
 
   async function saveDetails() {
@@ -3250,6 +3485,16 @@
     try {
       unitTray = T.create(host, { roles: UNIT_ROLES, defaultRole: defaultRoleFor(u), allowPdf: true, minPhotos: 0,
                                   label: 'Add photos or documents for ' + (u.public_code || 'this part') });
+      // 1.23: the invoice PDF read on the Details tab or in the bill check.
+      if (unitTray && pendingInvoice && pendingInvoice.unitId === u.id) {
+        var pf = pendingInvoice.file;
+        pendingInvoice = null;
+        try {
+          if (unitTray.addFiles([pf], 'invoice')) {
+            setTimeout(function () { setStatusId('rma-u-upstatus', 'The invoice PDF you read is added below as the invoice. Press Upload to keep it with the claim.', ''); }, 0);
+          }
+        } catch (e2) { /* it can be added by hand */ }
+      }
     } catch (e) {
       unitTray = null;
       host.innerHTML = '<div class="sv-empty">Could not start the photo tray: ' + esc(errMsg(e)) + '</div>';
@@ -3515,6 +3760,7 @@
       var tab = t.closest('.sv-tab');
       if (tab && tab.getAttribute('data-tab')) { switchTab(tab.getAttribute('data-tab')); return; }
       if (t.closest('#rma-u-save')) { saveDetails(); return; }
+      if (t.closest('[data-act="unit-invoice"]')) { readUnitInvoice(); return; }
       if (t.closest('#rma-m-go')) { doMove(); return; }
       if (t.closest('#rma-h-add')) { addHistoryNote(); return; }
       if (t.closest('#rma-u-upload')) { uploadUnitPhotos(); return; }
@@ -3746,10 +3992,13 @@
       return gateCheck(augment(Object.assign({}, u, vk ? { vendor_id: vk } : {})), 'ready_to_ship', rolesFor(u.id));
     };
     var v = vendorById(vendorKey);
+    // 1.23 — a vendor no longer used: ask for another (the server refuses it).
+    var vOld = v && v.active === false ? v : null;
+    if (vOld) v = null;
     var body = dlgBody(
       (v ? '<p>Sending ' + units.length + ' part' + (units.length === 1 ? '' : 's') + ' to <strong>' + esc(vendorName(v)) + '</strong>. ' +
             'Their tracking pages will say the part is with the manufacturer.</p>'
-         : '<p>Choose where this part is going.</p>' +
+         : '<p>' + (vOld ? esc(vendorName(vOld)) + ' is no longer used. ' : '') + 'Choose where this part is going.</p>' +
            '<label class="sv-field"><span>Vendor</span><select data-f="vendor" class="settings-select">' + vendorOptions(null, 'Choose a vendor…') + '</select></label>') +
       '<ul class="rma-dlg-list">' + units.map(function (u) {
         return '<li><span class="sv-code">' + esc(u.public_code || '') + '</span> ' + esc(kindLabel(u.kind) + ' · ' + brandModel(u)) +
@@ -4412,6 +4661,9 @@
     var kinds = KIND_ORDER.map(function (k) { return '<option value="' + k + '">' + esc(kindLabel(k)) + '</option>'; }).join('');
     return '<div class="rma-in-unit-head"><span class="rma-in-unit-n">Part</span>' +
         '<button type="button" class="rma-linkbtn" data-act="remove-unit">Remove</button></div>' +
+      // 1.23: fill this part from its invoice (PDF): the part, serial, invoice no. and date.
+      '<div class="rma-invrow"><button type="button" class="secondary-btn rma-small" data-act="read-invoice">Fill from the invoice (PDF)</button>' +
+        '<p class="rma-invnote" data-slot="inv" role="status"></p></div>' +
       '<div class="sv-grid">' +
         '<label class="sv-field"><span>What is it?</span><select data-f="kind" class="settings-select"><option value="">Choose…</option>' + kinds + '</select></label>' +
         dfield('Brand', 'brand', '', { placeholder: 'e.g. ASUS', attrs: ' list="rma-brand-list"' }) +
@@ -4640,7 +4892,10 @@
       var track = c.querySelector('.rma-in-track');
       if (track) {
         var op = fval(c, 'owner_phone');
+        // v2.24 — our own technician is never the customer: his phone gets no
+        // tracking updates (trackingPhone, and the server's tracker check).
         track.textContent = stock ? '' : 'Tracking updates go to: ' + (validPhone(op) ? 'the end customer (' + showPhone(op) + ')'
+          : f.senderKind === 'our_tech' ? 'nobody yet — our technician is not the customer: fill in End customer phone above'
           : (validPhone(senderPhone) ? 'the sender' + (senderName ? ' — ' + senderName : '') + ' (' + showPhone(senderPhone) + ')' : 'nobody yet — add a phone number'));
       }
     });
@@ -4740,6 +4995,84 @@
     syncIntake(f);
   }
 
+  // 1.23: a part card filled from its invoice. Empty boxes are filled; a box
+  // already typed in is kept and the difference said. The PDF is added to the
+  // part's photos as its invoice, so the claim has it.
+  async function readCardInvoice(f, rec) {
+    if (!rec || rec.invBusy) return;
+    var slot = rec.el.querySelector('[data-slot="inv"]');
+    var R = invoiceReader();
+    if (!R) { setNote(slot, NO_READER, 'warn'); return; }
+    var btn = rec.el.querySelector('[data-act="read-invoice"]');
+    rec.invBusy = true;
+    if (btn) btn.disabled = true;
+    var res = null;
+    try {
+      res = await R({ onStatus: function (m) { if (form === f) setNote(slot, m, ''); } });
+    } catch (e) {
+      if (form === f) setNote(slot, errMsg(e), 'err');
+      return;
+    } finally {
+      rec.invBusy = false;
+      if (btn) btn.disabled = false;
+    }
+    if (form !== f || f.done) return;
+    if (!res) { setNote(slot, '', ''); return; }                 // the picker was closed
+    var h = res.header || {};
+    if (!res.items.length && !h.invoiceNo && !h.date) { setNote(slot, 'Nothing recognisable on ' + res.name + '. Type the details in.', 'warn'); return; }
+    var item = await pickInvoiceItem(res, { kind: fval(rec.el, 'kind'), brand: fval(rec.el, 'brand'), model: fval(rec.el, 'model'), serial: fval(rec.el, 'serial') });
+    if (form !== f || f.done || f.units.indexOf(rec) === -1) return;
+    if (res.items.length > 1 && !item) { setNote(slot, '', ''); return; }   // "Which part?" was cancelled
+    var out = applyInvoiceToCard(f, rec, res, item);
+    setNote(slot, out.text, out.kind);
+  }
+  function applyInvoiceToCard(f, rec, res, item) {
+    var c = rec.el, h = res.header || {}, filled = [], kept = [], warn = [];
+    var put = function (key, val, label) {
+      var e = fel(c, key);
+      if (!e || !val) return;
+      var cur = String(e.value || '').trim();
+      if (!cur) { e.value = val; fire(e); filled.push(label); }
+      else if (!same(cur, val)) kept.push(label + ' (the invoice says ' + val + ')');
+    };
+    if (item) {
+      var ks = fel(c, 'kind');
+      if (ks && !ks.value && KIND_ORDER.indexOf(item.kind) !== -1) { ks.value = item.kind; fire(ks); filled.push('what it is'); }
+      var bm = splitBrand(item.name);
+      put('brand', bm.brand, 'brand');
+      put('model', bm.model, 'model');
+      put('serial', item.serial, 'serial');
+      if ((item.serials || []).length > 1) warn.push('The invoice lists ' + item.serials.length + ' serials on this line (' + item.serials.join(', ') + '): keep the one on this part.');
+    }
+    var stock = f.source === 'stock';
+    if (!stock && !readChip(c, 'buy')) { setChip(c, 'buy', h.fromNeoTokyo ? 'neo_tokyo' : 'elsewhere'); filled.push('where it was bought'); }
+    put('invoice_no', h.invoiceNo, 'invoice no.');
+    put('purchase_date', h.date, 'purchase date');
+    // Who it was billed to: the sender when the customer brought it and the
+    // sender boxes are empty; else the end customer (a dealer or our own
+    // technician brought it — the bill is in the owner's name).
+    if (!stock && (h.customerName || h.customerPhone)) {
+      var nameEl = el('rma-in-name'), phoneEl = el('rma-in-phone');
+      var senderEmpty = nameEl && phoneEl && !String(nameEl.value || '').trim() && !String(phoneEl.value || '').trim();
+      if (f.senderKind === 'customer' && senderEmpty) {
+        if (h.customerPhone) { phoneEl.value = h.customerPhone; fire(phoneEl); }
+        if (h.customerName) { nameEl.value = h.customerName; fire(nameEl); }
+        filled.push('the customer');
+      } else if (f.senderKind !== 'customer') {
+        put('owner_name', h.customerName, 'end customer');
+        put('owner_phone', h.customerPhone, 'end customer phone');
+      }
+    }
+    if (res.file && rec.tray && rec.invoiceFile !== res.name) {
+      try { if (rec.tray.addFiles([res.file], 'invoice')) { rec.invoiceFile = res.name; filled.push('the PDF to the photos'); } } catch (e) { /* the photo can be added by hand */ }
+    }
+    var pw = proformaWarn(h);
+    if (pw) warn.push(pw);
+    f.touched = true;
+    syncIntake(f);
+    return { text: invoiceNote(res, filled, kept, warn), kind: warn.length || kept.length ? 'warn' : 'ok' };
+  }
+
   // 1.20: the serial read out of a photo, which goes into the part's photos.
   async function readCardSerial(f, rec) {
     var b = serialBox();
@@ -4758,7 +5091,10 @@
   function paintCardSerial(rec) {
     var slot = rec.el.querySelector('[data-slot="sn"]'), c = rec.serialCheck;
     if (!slot) return;
-    if (c && c.method !== 'none' && snNorm(fval(rec.el, 'serial')) !== snNorm(c.serial)) { rec.serialCheck = c = null; }
+    // 1.23 — "No serial number on it" goes too once a serial is typed: the
+    // part used to be saved with a serial and "no serial" side by side.
+    var typedSn = snNorm(fval(rec.el, 'serial'));
+    if (c && (c.method !== 'none' ? typedSn !== snNorm(c.serial) : !!typedSn)) { rec.serialCheck = c = null; }
     slot.textContent = !c ? '' : c.method === 'none' ? 'No serial number on it: ' + c.note : 'Confirmed: ' + (serialBox().HOW[c.method] || '') + '.';
   }
   function onCardSerial(f, rec) {
@@ -5111,6 +5447,8 @@
       }
       var rs = t.closest('[data-act="read-serial"]');
       if (rs && !f.done && !f.busy) { readCardSerial(f, recOfCard(f, rs.closest('.rma-in-unit'))); return; }
+      var ri = t.closest('[data-act="read-invoice"]');
+      if (ri && !f.done && !f.busy) { readCardInvoice(f, recOfCard(f, ri.closest('.rma-in-unit'))); return; }
       var rm = t.closest('[data-act="remove-unit"]');
       if (rm) { var uc = rm.closest('.rma-in-unit'); if (uc) removeUnitCard(f, uc.getAttribute('data-ukey')); return; }
       var lb = t.closest('[data-link-build]');
@@ -5218,6 +5556,7 @@
   function endSession() {
     sessionGen++;
     openSeq++;                                    // a part still opening never pops up
+    pendingInvoice = null;                        // 1.23: the next person never gets someone's invoice PDF
     clearTimeout(serialTimer);
     serialSeq++;
     var stop = retiredTrays.slice();

@@ -22,7 +22,7 @@
 .qcb-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
 .qcb-head-main { flex: 1 1 auto; min-width: 0; }
 .qcb-kicker { display: flex; align-items: center; gap: 8px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
-.qcb-code { font-family: 'JetBrains Mono', monospace; letter-spacing: 0.02em; text-transform: none; color: var(--primary-pink); }
+.qcb-code { font-family: 'JetBrains Mono', monospace; letter-spacing: 0.02em; text-transform: none; color: var(--nt-brand, var(--primary-pink)); }
 .qcb-title { margin: 4px 0 2px; font-size: 1.5rem; font-weight: 800; line-height: 1.2; }
 .qcb-sub { font-size: 0.86rem; color: var(--text-muted); }
 .qcb-x {
@@ -68,7 +68,7 @@ body.dark-mode .qcb-banner { color: #fbbf24; }
 .qcb-ok { background: var(--nt-success-tint, #DCF5E3); color: var(--nt-success-text, #146C34); }
 .qcb-warn { background: rgba(217, 119, 6, 0.14); color: #92400e; }
 .qcb-bad { background: var(--nt-danger-tint, #FEE4E2); color: var(--nt-danger-text, #B42318); }
-.qcb-now { background: rgba(var(--primary-pink-rgb), 0.12); color: var(--primary-pink); }
+.qcb-now { background: rgba(var(--primary-pink-rgb), 0.12); color: var(--nt-brand, var(--primary-pink)); }
 body.dark-mode .qcb-warn { color: #fbbf24; }
 
 .qcb-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
@@ -134,7 +134,7 @@ body.dark-mode .qcb-note-warn { color: #fbbf24; }
   font: inherit; font-size: 0.82rem; font-weight: 700; color: #fff; background: var(--primary-pink);
 }
 .qcs-bench:hover { filter: brightness(1.06); }
-.qcs-bench.ghost { background: transparent; color: var(--primary-pink); border: 1px solid var(--primary-pink); }
+.qcs-bench.ghost { background: transparent; color: var(--nt-brand, var(--primary-pink)); border: 1px solid var(--primary-pink); }
 
 /* ── the one-page QC report: only #qcb-report-sheet prints, black on white ── */
 .qcb-report-sheet { display: none; }

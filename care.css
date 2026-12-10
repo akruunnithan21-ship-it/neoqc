@@ -87,7 +87,7 @@
 .cd-av.lg { flex: none; width: 60px; height: 60px; font-size: 1.2rem; color: #fff; background: linear-gradient(145deg, color-mix(in srgb, var(--primary-pink) 80%, #fff), var(--primary-pink) 60%, color-mix(in srgb, var(--primary-pink) 84%, #000)); box-shadow: 0 10px 26px rgba(var(--primary-pink-rgb), 0.28); }
 .cd-cust-m { flex: 1 1 auto; min-width: 0; }
 .cd-name { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; color: var(--text-dark); overflow-wrap: anywhere; text-wrap: balance; }
-.cd-phone { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; border: 0; background: none; padding: 0 !important; min-height: 0 !important; font: inherit; font-size: 1.06rem; font-weight: 500; color: var(--text-dark); font-variant-numeric: tabular-nums; cursor: pointer; }
+.cd-phone { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; border: 0; background: none; padding: 0 !important; min-height: 24px !important; font: inherit; font-size: 1.06rem; font-weight: 500; color: var(--text-dark); font-variant-numeric: tabular-nums; cursor: pointer; }
 .cd-phone .cd-ic { width: 15px; height: 15px; color: var(--text-muted); } .cd-phone:hover { color: var(--nt-brand); }
 .cd-nophone { display: inline-block; margin-top: 4px; color: var(--nt-danger-text); font-size: 0.92rem; font-weight: 600; }
 .cd-one { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 0.95rem; font-weight: 500; color: var(--text-muted); }
@@ -100,7 +100,7 @@
 }
 .cd-pick .cd-ic { margin-top: 2px; width: 20px; height: 20px; color: var(--text-muted); }
 .cd-pick:hover { border-color: rgba(var(--primary-pink-rgb), 0.35); }
-.cd-pick.on { border-color: var(--primary-pink); box-shadow: 0 0 0 3px var(--nt-brand-tint); } .cd-pick.on .cd-ic { color: var(--primary-pink); }
+.cd-pick.on { border-color: var(--primary-pink); box-shadow: 0 0 0 3px var(--nt-brand-tint); } .cd-pick.on .cd-ic { color: var(--nt-brand, var(--primary-pink)); }
 .cd-pick.closed { opacity: 0.7; }
 .cd-pick-m { display: grid; min-width: 0; gap: 1px; }
 .cd-pick-k { font-size: 0.8rem; color: var(--text-muted); }
@@ -143,8 +143,8 @@
 .cd-cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 14px 0 0; }
 .cd-cell { padding: 14px 17px; border-radius: 16px; background: var(--nt-sunken); min-width: 0; }
 .cd-cell dt { font-size: 0.82rem; color: var(--text-muted); } .cd-cell dd { margin: 3px 0 0; font-size: 1.02rem; font-weight: 600; color: var(--text-dark); overflow-wrap: anywhere; line-height: 1.3; }
-.cd-cell span { display: block; margin-top: 2px; font-size: 0.81rem; line-height: 1.35; color: var(--text-muted); overflow-wrap: anywhere; }
-.cd-cell.bad dd, .cd-cell.bad span { color: var(--nt-danger-text); } .cd-cell.warn dd { color: var(--nt-warning-text); } .cd-cell.ok dd { color: var(--nt-success-text); }
+.cd-cell dd.cd-sub { display: block; margin: 2px 0 0; font-size: 0.81rem; font-weight: 400; line-height: 1.35; color: var(--text-muted); overflow-wrap: anywhere; }
+.cd-cell.bad dd, .cd-cell.bad dd.cd-sub { color: var(--nt-danger-text); } .cd-cell.warn dd { color: var(--nt-warning-text); } .cd-cell.ok dd { color: var(--nt-success-text); }
 
 /* what happened, the details, a question */
 .cd-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 14px; margin-top: 14px; align-items: start; }

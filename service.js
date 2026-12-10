@@ -553,6 +553,8 @@
     try { staff = (d && typeof d.staff === 'function' && d.staff()) || []; } catch (x) {}
     var p = staff.find(function (x) { return lower(x.email) === e; });
     if (p && p.full_name) return p.full_name;
+    // 1.23: a removed technician without a login (server v2.25 crew key).
+    if (/@crew\.invalid$/i.test(String(email))) return 'A former technician';
     return String(email).split('@')[0];
   }
 
@@ -952,6 +954,8 @@
       '<label class="sv-mine" title="Only tickets assigned to you"><input type="checkbox" id="sv-mine"> Mine only</label>' +
       '<input type="search" id="sv-search" class="sv-search" placeholder="Search name, phone, code or serial" autocomplete="off" spellcheck="false" aria-label="Search tickets">' +
       '<button type="button" class="hist-btn" data-history="service" title="Finished work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 8.800"/><path d="M4.500 4.800v4h4"/><path d="M12 8v4.300l2.800 1.700"/></svg>History</button>' +
+      // 1.23: who tickets can be given to; leads add and remove technicians without a login.
+      '<button type="button" class="hist-btn hidden" id="sv-techs" title="Technicians: who tickets can be given to"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.200"/><path d="M3.500 19a5.500 5.500 0 0 1 11 0"/><path d="M16 5.500a3 3 0 0 1 0 5.800"/><path d="M17.500 14.200A5.500 5.500 0 0 1 20.500 19"/></svg>Technicians</button>' +
       '<button type="button" id="sv-new" class="primary-pink-btn">+ New ticket</button>';
   }
   function syncToolbar() {
@@ -967,6 +971,8 @@
     });
     var mine = byId('sv-mine');
     if (mine && mine.checked !== mineOnly) mine.checked = mineOnly;
+    var techs = byId('sv-techs');
+    if (techs) techs.classList.toggle('hidden', !(canAssign() && window.NeoTechRoster));
   }
 
   function initServiceUI() {
@@ -979,7 +985,8 @@
         if (v) { setView(v.getAttribute('data-view')); return; }
         var t = e.target.closest('[data-type]');
         if (t) { setType(t.getAttribute('data-type')); return; }
-        if (e.target.closest('#sv-new')) openIntake();
+        if (e.target.closest('#sv-new')) { openIntake(); return; }
+        if (e.target.closest('#sv-techs') && window.NeoTechRoster) window.NeoTechRoster.open();
       });
       tb.addEventListener('input', function (e) {
         if (e.target.id !== 'sv-search') return;
@@ -1390,6 +1397,8 @@
     return fmtMinutes(m);
   }
   function initials(name) {
+    var U = window.NeoQcUI;                       // 1.23: the app's one rule
+    if (U && U.initials) return U.initials(name);
     var p = String(name || '').trim().split(/\s+/).filter(Boolean);
     if (!p.length) return '?';
     return (p[0].charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase();
@@ -1478,7 +1487,10 @@
                       : ((col && col.stages.length > 1) ? stageLabel(job.stage) : '');
     var techName = job.assignee || (job.assignee_email ? staffName(job.assignee_email) : '');
     var tech = techName
-      ? '<span class="sv2-sb-av" aria-hidden="true">' + esc(initials(techName)) + '</span><span class="sv2-sb-tn">' + esc(techName) + '</span>'
+      ? (function () {                             // 1.23: their photo when they set one
+          var U = window.NeoQcUI, a = U && U.avatarBits ? U.avatarBits(techName) : { cls: '', attr: '', text: esc(initials(techName)) };
+          return '<span class="sv2-sb-av' + a.cls + '" aria-hidden="true"' + a.attr + '>' + a.text + '</span>';
+        })() + '<span class="sv2-sb-tn">' + esc(techName) + '</span>'
       : '<span class="sv2-sb-notech">No technician yet</span>';
     var t = typeOf(job), when = [];
     if (t !== 'in_store' && ms(job.visit_start) != null) {
@@ -2029,7 +2041,9 @@
     var t = typeOf(job);
     var items = WA_ITEMS.filter(function (w) {
       if (w.types.indexOf(t) === -1) return false;
-      if (w.needsVisit && ms(job.visit_start) == null) return false;
+      // 1.23 — only a time that is booked now: after "Revisit needed" or
+      // "Parts needed" the old, past time stays on the ticket.
+      if (w.needsVisit && (ms(job.visit_start) == null || ['scheduled', 'en_route', 'session_booked'].indexOf(job.stage) === -1)) return false;
       return true;
     });
     return '<div class="sv2-menu sv2-wa-menu" role="menu">' + items.map(function (w) {
@@ -2372,8 +2386,13 @@
   async function deleteThis() {
     var jobId = openJobId, epoch = closeEpoch, d = D(), job = jobById(jobId);
     if (!job || !window.NeoTicketDelete) return;
-    var acc = await d.deleteAccess();
-    if (openJobId !== jobId || !acc.can) return;
+    // 1.23 — a failed access check says so; it used to do nothing at all
+    // (and left an unhandled error in the log).
+    var acc = null;
+    try { acc = await d.deleteAccess(); }
+    catch (e) { toast('Could not check who may delete tickets: ' + errMsg(e), 'error'); return; }
+    if (openJobId !== jobId) return;
+    if (!acc || !acc.can) { toast('You cannot delete this ticket. Ask the owner.', 'warning'); return; }
     var warn = [];
     if (job.stage === 'en_route') warn.push('A technician is on the way to the customer now.');
     if (job.stage === 'on_site' || job.stage === 'in_session') warn.push('A technician is working on it with the customer now.');
@@ -2698,7 +2717,8 @@
         (q.decided_by_name ? ' · by ' + esc(q.decided_by_name) : '') + (q.decision_note ? ' · “' + esc(q.decision_note) + '”' : '') + '</p>' : '') +
       '<div class="sv-actions">' +
         (waiting ? '<button type="button" class="primary-pink-btn sv2-small" data-qact="answer">Record the customer’s answer</button>' : '') +
-        (!contactHidden(job) ? '<button type="button" class="secondary-btn sv2-small" data-qact="wa">Send on WhatsApp</button>' : '') +
+        // 1.23 — only while it waits for an answer: on a decided quote it re-sent "Reply YES".
+        (waiting && !contactHidden(job) ? '<button type="button" class="secondary-btn sv2-small" data-qact="wa">Send on WhatsApp</button>' : '') +
         (job.stage !== 'closed' && job.stage !== 'ready' && isDeskPlus() ? '<button type="button" class="secondary-btn sv2-small" data-qact="revise">' + (q.status === 'sent' ? 'Revise' : 'New quote') + '</button>' : '') +
       '</div>';
     if (list.length > 1) {
@@ -2781,7 +2801,12 @@
     if (typeOf(job) === 'remote') { sendTemplateFor(jobId, 'quote_amount'); return; }
     var from = job.stage;                          // service_quote_send checks it
     var prev = latestQuote(jobId);
-    var seed = prev ? (prev.lines || []) : [{ kind: 'part' }, { kind: 'labour', text: 'Labour' }];
+    // 1.23 — a revision of a waiting quote, or a declined one offered again,
+    // starts from its lines. After an approval, a new quote is extra work: it
+    // starts empty (copying used to re-offer the agreed and the declined lines).
+    var reuse = prev && (prev.status === 'sent' || prev.status === 'declined');
+    var seed = reuse ? (prev.lines || []).map(function (l) { var c = Object.assign({}, l); delete c.approved; return c; })
+                     : [{ kind: 'part' }, { kind: 'labour', text: 'Labour' }];
     var html = '<p class="sv-hint">Prices include GST. The customer sees the lines and the total on WhatsApp and on their tracking page.</p>' +
       field('Diagnosis — what is actually wrong', 'svd-q-diag', job.diagnosis || '', { textarea: true, wide: true, rows: 3,
         placeholder: 'e.g. SSD fails SMART and drops out under load; screen cracked in the corner' }) +
@@ -2853,6 +2878,9 @@
     if (!q || q.status !== 'sent') { toast('There is no quote waiting for an answer on this ticket.', 'warning'); return; }
     if (typeof d.decideQuote !== 'function') { toast('Quotes need the 1.13 data layer. Restart the app.', 'error'); return; }
     var declineTo = typeOf(job) === 'on_site' ? 'Closed' : 'Ready for collection';
+    // v2.24 — extra work on a job the customer already approved: a decline
+    // keeps the approved work going (service_quote_decide), it ends nothing.
+    var extraWork = !!decidedQuote(jobId);
     var html = '<p>Tick what the customer said yes to. Untick anything they don’t want.</p>' +
       '<div class="sv2-qa">' + (q.lines || []).map(function (l) {
         return '<label class="sv2-qa-row"><input type="checkbox" data-qa="' + esc(String(l.n)) + '" checked>' +
@@ -2860,7 +2888,9 @@
           '<span class="sv2-qa-a">' + esc(money(l.amount)) + '</span></label>';
       }).join('') + '</div>' +
       '<p class="sv2-qa-sum">Approved <strong id="svd-qa-sum"></strong> of ' + esc(money(q.total)) + ' incl. GST</p>' +
-      '<div id="svd-qa-warn" class="ops-banner ops-banner-warn sv2-banner" hidden>Nothing ticked: the quote is declined and the ticket goes to ' + esc(declineTo) + ' with the outcome “Quote declined”.</div>' +
+      '<div id="svd-qa-warn" class="ops-banner ops-banner-warn sv2-banner" hidden>' + (extraWork
+        ? 'Nothing ticked: the extra work is declined. The ticket goes back to where it was, and the work they already approved goes on.'
+        : 'Nothing ticked: the quote is declined and the ticket goes to ' + esc(declineTo) + ' with the outcome “Quote declined”.') + '</div>' +
       '<div class="sv-field sv-span2 sv2-mt"><span>How did they answer?</span>' +
         chipsHtml('qvia', ['counter', 'phone', 'whatsapp', 'other'].map(function (k) { return { value: k, label: quoteVocab('QUOTE_VIA', k) }; }), [], { label: 'How did they answer?' }) + '</div>' +
       field('Note (optional, staff only)', 'svd-qa-note', '', { wide: true, maxlength: 1000, placeholder: 'e.g. Wants the screen done next month' });
@@ -2968,7 +2998,10 @@
     if (openJobId !== jobId) return;
     job = jobById(jobId) || job;
     var q = decidedQuote(jobId);
-    var billDefault = q ? Number(q.approved_total != null ? q.approved_total : q.total) : '';
+    var qcPaid = paidQcTotal(jobId);
+    var quoteBill = q ? Number(q.approved_total != null ? q.approved_total : q.total) : null;
+    var billDefault = (quoteBill != null || qcPaid) ? (quoteBill || 0) + qcPaid : '';
+    var qcHint = qcPaid ? ' Includes the paid QC test (' + money(qcPaid) + ').' : '';
     var keep = recordedOutcome(job);
     var oopts = outcomeOptions(job);
     if (keep && !oopts.some(function (o) { return o.value === keep; })) oopts.unshift({ value: keep, label: svc().OUTCOMES[keep] });
@@ -2980,7 +3013,8 @@
         placeholder: 'e.g. Replaced the SSD, reinstalled Windows 11, tested for 2 hours' }) +
       '<div class="sv-grid sv2-mt">' +
         field('Bill total incl. GST', 'svd-h-bill', billDefault === '' ? '' : String(billDefault), { type: 'number', min: 0, step: '1',
-          hint: q ? 'From the ' + (q.status === 'partly_approved' ? 'approved lines of the' : 'approved') + ' quote. Change it if the final bill is different.' : 'No approved quote on this ticket — type the bill.' }) +
+          hint: q ? 'From the ' + (q.status === 'partly_approved' ? 'approved lines of the' : 'approved') + ' quote.' + qcHint + ' Change it if the final bill is different.'
+                  : qcPaid ? 'No approved quote on this ticket.' + qcHint + ' Add any other work.' : 'No approved quote on this ticket — type the bill.' }) +
         '<label class="sv-check sv2-h-free"><input type="checkbox" id="svd-h-free"> No charge (warranty, goodwill, quote declined)</label>' +
       '</div>' +
       '<div id="svd-h-paywrap" class="sv2-mt"><div class="sv2-sec-title">Payments received now</div>' +
@@ -3149,6 +3183,8 @@
       return esc([kindLabel(it.kind), it.label, it.serial ? 'S/N ' + it.serial : ''].filter(Boolean).join(' · '));
     });
     var lines = quote ? (quote.lines || []).filter(function (l) { return l.approved !== false; }) : [];
+    // 1.23 — a paid QC test is a line of the bill too.
+    lines = lines.concat(paidQcRuns(job.id).map(function (qc) { return { text: 'QC test (stress and stability)', qty: 1, amount: Number(qc.amount) }; }));
     var outcome = job.outcome && M && M.OUTCOMES ? M.OUTCOMES[job.outcome] : '';
     var staff = (pays[0] && pays[0].received_by_name) || myName();
     return '<div class="svr">' +
@@ -3201,7 +3237,11 @@
       if (mode === 'pdf') {
         var r = await ipc.invoke('sys:print-pdf', { filename: 'Receipt ' + (job.public_code || 'service') + '.pdf', title: 'Save the delivery receipt as PDF' });
         endSvPrint();
-        if (r && r.success) toast('Receipt saved: ' + (r.filePath || 'PDF') + '. Send it to the customer on WhatsApp.', 'success');
+        if (r && r.success) {
+          var said = 'Receipt saved: ' + (r.filePath || 'PDF') + '. Send it to the customer on WhatsApp.';
+          if (r.filePath && typeof window.neoPdfSaved === 'function') window.neoPdfSaved(r.filePath, said);   // 1.23: with Open
+          else toast(said, 'success');
+        }
         else if (r && r.error && r.error !== 'Cancelled') toast('Could not save the PDF: ' + r.error, 'error');
       } else {
         var p = await ipc.invoke('sys:print');
@@ -3231,9 +3271,29 @@
     }).join('');
   }
 
+  // 1.23 — while its QC test waits or runs, a ticket is not handed back: Next
+  // step already hid "Mark ready", but this box still offered Ready and Closed,
+  // so the bench could test a PC that had gone home.
+  function qcOpenOn(jobId) {
+    var qc = qcOf(jobId);
+    return !!(qc && (qc.status === 'queued' || qc.status === 'testing'));
+  }
+  var QC_HOLDS = ['ready', 'closed'];
+  // 1.23 (owner, 2026-12-10: "Block reopening it") — a ticket handed over to
+  // the customer (closed with a bill: only service_handover sets bill_total)
+  // stays closed. Reopening it and handing it over again replaced the first
+  // bill while the first payments still counted. More work = a new ticket.
+  function handedOver(job) {
+    return !!job && job.stage === 'closed' && job.bill_total != null && job.bill_total !== '';
+  }
   function moveBoxHtml(job) {
+    if (handedOver(job)) {
+      return '<div class="sv-movebox"><div class="sv2-move-head"><span class="sv-moves-label">Move this ticket on</span></div>' +
+        '<p class="sv-hint">Handed over to the customer, so this ticket stays closed. For more work on the same device, make a new ticket.</p></div>';
+    }
     var t = typeOf(job);
-    var moves = nextStagesFor(job) || [];
+    var qcHold = qcOpenOn(job.id);
+    var moves = (nextStagesFor(job) || []).filter(function (s) { return !qcHold || QC_HOLDS.indexOf(s) === -1; });
     var canConvert = job.stage !== 'closed' && job.stage !== 'ready' && !isMirror(job.stage) &&
                      TYPE_KEYS.some(function (k) { return k !== t && convTarget(t, k); });
     // 1.16.1 (owner): the options sit under the step they belong to, in the
@@ -3244,6 +3304,7 @@
         (canConvert ? '<button type="button" class="sv-linkbtn" data-dact="convert">Convert type…</button>' : '') + '</div>' +
       (isMirror(job.stage) && holdingUnits(job.id).length
         ? '<p class="sv-hint">This ticket follows its RMA part and moves on by itself when the part does.</p>' : '') +
+      (qcHold ? '<p class="sv-hint">The QC test is not finished, so Ready and Closed are not offered. Cancel the QC test, or wait for its result.</p>' : '') +
       (moves.length
         ? '<div class="sv-move-row"><select id="sv-m-stage" class="settings-select" aria-label="Move to">' + opts + '</select>' +
           '<button type="button" id="sv-m-go" class="secondary-btn" disabled>Move</button></div>'
@@ -3359,6 +3420,14 @@
     if (!job || !d || moveBusy) return;
     var to = val('sv-m-stage');
     if (!to) return;
+    if (handedOver(job) && to !== 'closed') {
+      setStatus('sv-m-status', 'This ticket was handed over to the customer, so it stays closed. For more work, make a new ticket.', 'err');
+      return;
+    }
+    if (QC_HOLDS.indexOf(to) !== -1 && qcOpenOn(jobId)) {
+      setStatus('sv-m-status', 'The QC test is not finished. Cancel it, or wait for its result, before this ticket goes to ' + stageLabel(to) + '.', 'err');
+      return;
+    }
     // The stage this move box was built for, not the live cache: realtime
     // keeps the cache current, so sending job.stage would let a move picked
     // from an out-of-date list through. service_move checks it as p_from.
@@ -4453,10 +4522,18 @@
   }
 
   // ── Visit ──────────────────────────────────────────────────────────────────
+  // The stages whose Next step offers "Book the visit / session" (nextActions).
+  // 1.23 — they must all book: bookTarget used to know only logged and
+  // revisit_needed, so booking from Approved, parts or back-from-vendor saved
+  // the time but left the stage, and "Left shop" was then refused.
+  var BOOK_FROM = {
+    on_site: ['logged', 'revisit_needed', 'approved', 'parts_to_order', 'parts_on_order', 'back_from_vendor'],
+    remote: ['logged', 'quoted']
+  };
   function bookTarget(job) {
     var t = typeOf(job), s = job.stage, target = null;
-    if (t === 'on_site' && (s === 'logged' || s === 'revisit_needed')) target = 'scheduled';
-    if (t === 'remote' && s === 'logged') target = 'session_booked';
+    if (t === 'on_site' && BOOK_FROM.on_site.indexOf(s) !== -1) target = 'scheduled';
+    if (t === 'remote' && BOOK_FROM.remote.indexOf(s) !== -1) target = 'session_booked';
     return target && nextStagesFor(job).indexOf(target) !== -1 ? target : null;
   }
   function visitSummaryHtml(job) {
@@ -4491,6 +4568,9 @@
     var target = bookTarget(job);
     var canField = t === 'on_site' && (isMine(job) || isLead()) && job.stage !== 'closed';
     var start = toLocalInput(job.visit_start), end = toLocalInput(job.visit_end);
+    // 1.23 — booking again (a revisit, after parts): a visit time that has
+    // passed is not offered as the new one.
+    if (target && ms(job.visit_start) != null && ms(job.visit_start) < Date.now()) { start = ''; end = ''; }
     var html = '<div class="sv2-sec"><div id="sv2-visit-summary">' + visitSummaryHtml(job) + '</div></div>';
     if (job.stage !== 'closed') {
       html += '<div class="sv2-sec"><div class="sv2-sec-title">' + (t === 'remote' ? 'Session time' : 'Visit time') + '</div>' +
@@ -4544,6 +4624,8 @@
     if (!s && booked) return err('A booked visit needs a time. To cancel it, release the ticket or move it on.');
     if (!target && sRaw === base.start && eRaw === base.end) return setStatus('sv-v-status', 'Nothing to change.', '');
     if (target && !s) return err(typeOf(job) === 'remote' ? 'Pick the session time.' : 'Pick the visit time.');
+    // 1.23 — a booking in the past would be late the moment it is made.
+    if (target && ms(s) < Date.now() - 5 * 60000) return err('That time has already passed. Pick when the ' + (typeOf(job) === 'remote' ? 'session' : 'visit') + ' will be.');
     var btn = byId('sv-v-save');
     if (btn) btn.disabled = true;
     setStatus('sv-v-status', 'Saving…', '');
@@ -5336,6 +5418,20 @@
     var d = D();
     try { return (d && typeof d.qcOfJob === 'function') ? d.qcOfJob(jobId) : null; } catch (e) { return null; }
   }
+  // 1.23 — the QC tests the desk priced as Paid and the bench actually ran
+  // (passed or failed); a queued or cancelled one is not charged. Their price
+  // used to be stored and then left off the handover bill and the receipt.
+  function paidQcRuns(jobId) {
+    var d = D(), list = [];
+    try { list = (d && typeof d.qcJobs === 'function') ? (d.qcJobs() || []) : []; } catch (e) { list = []; }
+    return list.filter(function (q) {
+      return q && String(q.job_id) === String(jobId) && q.charge === 'paid' && Number(q.amount) > 0 &&
+        (q.status === 'passed' || q.status === 'failed');
+    });
+  }
+  function paidQcTotal(jobId) {
+    return paidQcRuns(jobId).reduce(function (t, q) { return t + Number(q.amount); }, 0);
+  }
   function qcGoalRow(kind, i) {
     if (kind === 'game') {
       return '<div class="sv2-qc-goal" data-goal="game" data-i="' + i + '">' +
@@ -5417,6 +5513,8 @@
         var charge = nval(s, '#svd-qc-charge') || 'free';
         var amount = charge === 'paid' ? Number(nval(s, '#svd-qc-amount')) : null;
         if (charge === 'paid' && !(amount > 0)) return 'Enter what the QC test costs.';
+        // The server's limit (service_qc.amount ≤ 10,00,000): said here instead of a raw database error.
+        if (charge === 'paid' && amount > 1000000) return 'A QC test cannot cost more than ₹10,00,000.';
         try {
           await d.sendToQc(jobId, { goals: goals, charge: charge, amount: amount, minutes: Number(nval(s, '#svd-qc-min')) || 15,
                                     words: nval(s, '#svd-qc-words') });
@@ -5498,7 +5596,8 @@
     var d = D();
     var job = jobById(jobId);
     if (!d || !job) return;
-    var list = techList().slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
+    // 1.23: a technician without a login (crew) has no "Asked for you" to see.
+    var list = techList().filter(function (t) { return !t.crew; }).sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
     var opts = [{ value: '', label: 'No suggestion' }].concat(list.map(function (t) { return { value: t.email, label: techOptLabel(t, job) }; }));
     var cur = job.suggested_tech_email || '';
     var html = '<p class="sv-hint">It still needs assigning. The person you name sees it under “Asked for you”.</p>' +

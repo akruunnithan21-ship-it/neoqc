@@ -57,6 +57,8 @@
   <link rel="stylesheet" href="account-menu.css">
   <link rel="stylesheet" href="history-page.css">
   <link rel="stylesheet" href="serial-box.css">
+  <!-- 1.23 Help: the ? buttons, the Help drawer and "Point at anything". -->
+  <link rel="stylesheet" href="help/help.css">
 </head>
 <body class="light-mode">
   
@@ -153,7 +155,7 @@
         <div id="login-error" class="login-error hidden"></div>
         <button type="submit" id="login-submit" class="primary-pink-btn login-submit-btn">Sign In</button>
       </form>
-      <p class="login-foot">For Neo Tokyo staff only. To reset your PIN, ask the admin or use the staff portal at <strong>neoqctracker.netlify.app</strong>.</p>
+      <p class="login-foot">For Neo Tokyo staff only. To reset your PIN, ask the IT department.</p>
     </div>
   </div>
 
@@ -168,7 +170,7 @@
         <p class="logo-subtitle" style="margin-top:8px;">NEO SERVICE</p>
       </div>
       <h2>Welcome, <span id="tier-notice-name">staff</span></h2>
-      <p class="selector-desc" id="tier-notice-msg">Your Neo Tokyo workspace is on the web portal. Please sign in at <strong>neoqctracker.netlify.app</strong> to manage your work.</p>
+      <p class="selector-desc" id="tier-notice-msg">Your Neo Tokyo workspace is on the staff website. Please sign in at <strong>service.neotokyo.in/staff</strong> to manage your work.</p>
       <p class="selector-desc hidden" id="tier-notice-phone">Your jobs are on your phone: open the <strong>NeoHR</strong> app to see the tickets assigned to you. Neo Service on the computer is for the office and senior technicians.</p>
       <button id="btn-tier-logout" class="secondary-btn" style="margin-top:18px;">Sign out</button>
     </div>
@@ -216,7 +218,6 @@
         <div class="bench-empty-icon">🧰</div>
         <h3>No builds on your bench</h3>
         <p>When the Builds desk gives you a build, it appears here automatically.</p>
-        <button type="button" id="btn-bench-showall" class="secondary-btn">Show all active builds</button>
       </div>
 
       <!-- Legacy control kept (hidden): existing code reads the chosen ticket
@@ -306,8 +307,9 @@
               <option value="awaiting">Awaiting Components</option>
               <option value="building">Build Commenced</option>
               <option value="waiting_qc">Awaiting QC</option>
-              <option value="qc_testing">QC & Testing</option>
-              <option value="completed">Completed / Passed</option>
+              <option value="qc_testing">QC Stress Testing</option>
+              <!-- No "Completed": this board holds active builds only; finished
+                   ones are in the Completed builds table below. -->
             </select>
             <select id="filter-tech" class="qb-select" aria-label="Filter by technician">
               <option value="all">All Technicians</option>
@@ -402,7 +404,7 @@
       </div>
       <div class="nav-controls">
         <input type="text" id="ov-search" class="sv-search" placeholder="Customer, device, code, technician…" autocomplete="off">
-        <select id="ov-filter" class="filter-select">
+        <select id="ov-filter" class="filter-select" aria-label="Filter the list">
           <option value="attention">Needs attention</option>
           <option value="open" selected>Everything open</option>
           <option value="builds">Builds only</option>
@@ -1054,7 +1056,6 @@
           <div id="client-sync-status" class="client-sync-status hidden"></div>
           <span class="bc-savebar-hint">Sync &amp; Save sends this PC's checks and test results to the build.</span>
           <div class="client-actions-row">
-            <button id="btn-client-export" class="secondary-btn large-btn">💾 Export Offline Config File (.json)</button>
             <button id="btn-client-submit" class="primary-pink-btn large-btn" disabled>💾 Sync & Save</button>
           </div>
         </div>
@@ -1128,6 +1129,8 @@
                 <!-- 1.12.5 — the Builds desk picks who builds it right here, new
                      builds included; it is sent when the build is saved. -->
                 <select id="form-tech-pick" class="hidden" aria-labelledby="form-tech-label"></select>
+                <!-- 1.23 — leads add and remove technicians who do not sign in (tech-roster.js). -->
+                <button type="button" id="btn-tech-roster" class="q-tech-manage hidden">Manage technicians</button>
                 <div class="q-tech-btns">
                   <button type="button" id="btn-tech-offer" class="secondary-btn hidden">Assign…</button>
                   <button type="button" id="btn-tech-release" class="secondary-btn hidden">Hand back…</button>
@@ -1502,7 +1505,7 @@
                 <div id="modal-windows-activation-info" style="margin-top: 12px; padding: 10px; background: rgba(255,255,255,0.02); border: 1px solid var(--glass-border); border-radius: 8px; font-size: 0.8rem;">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                     <span style="font-weight: 700; color: var(--primary-pink); text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.7rem;">🛡️ Windows License Tracker</span>
-                    <button type="button" id="btn-admin-detect-license" style="background: rgba(var(--primary-pink-rgb),0.1); border: 1px solid var(--primary-pink); color: var(--primary-pink); font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; cursor: pointer; font-weight: 600; transition: all 0.2s;" onmouseover="this.style.background='var(--primary-pink)'; this.style.color='white';" onmouseout="this.style.background='rgba(var(--primary-pink-rgb),0.1)'; this.style.color='var(--primary-pink)';">Auto-Detect</button>
+                    <button type="button" id="btn-admin-detect-license">Auto-Detect</button>
                   </div>
                   <div style="display: flex; flex-direction: column; gap: 4px;">
                     <span id="modal-activation-os" style="display: none;">Windows</span>
@@ -2727,6 +2730,8 @@
   <script src="app.js"></script>
   <script src="modules.js"></script>
   <script src="ops-ui.js"></script>
+  <!-- 1.23 — "Technicians": add and remove technicians who do not sign in (server v2.25). -->
+  <script src="tech-roster.js"></script>
   <script src="ops-data.js"></script>
   <script src="photo-tray.js"></script>
   <!-- 1.20 the serial photo: barcode engine, model, reader, box; deleting a ticket. -->
@@ -2775,5 +2780,16 @@
   <!-- 1.19 the History page: finished work, opened from every tab. -->
   <script src="history-page.js"></script>
   <script src="shell.js"></script>
+  <!-- 1.23 Help (help/help.js) and its guides, one file per module. Last, so
+       a fault in a guide can never stop the app from starting. -->
+  <script src="help/help.js"></script>
+  <script src="help/topics-start.js"></script>
+  <script src="help/topics-overview.js"></script>
+  <script src="help/topics-care.js"></script>
+  <script src="help/topics-qc.js"></script>
+  <script src="help/topics-testrun.js"></script>
+  <script src="help/topics-service.js"></script>
+  <script src="help/topics-rma.js"></script>
+  <script src="help/topics-account.js"></script>
 </body>
 </html>

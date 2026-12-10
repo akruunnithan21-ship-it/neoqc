@@ -3,13 +3,22 @@
   pillbox to see options regarding the account logged in").
 
   The titlebar pill opens it: who is signed in, what they did today and what is
-  with them now, the theme and size of this PC, their PIN, the rest of their
-  account on the staff website, updates, and Sign out.
+  with them now, the theme and size of this PC, their profile, their PIN,
+  updates, and Sign out.
 
   Reads NeoQcData.myToday(). Writes: the theme and size (this PC's settings,
-  through app.js setThemeChoice and NeoPrefs) and the person's own PIN
-  (Supabase auth, after checking the current one). PINs are never stored,
-  logged or put in an error. window.NeoAccount = { toggle, close, isOpen }.
+  through app.js setThemeChoice and NeoPrefs), the person's own PIN
+  (Supabase auth, after checking the current one), and (1.23) their own photo
+  and mobile number. PINs are never stored, logged or put in an error.
+  window.NeoAccount = { toggle, close, isOpen, profile }.
+
+  1.23 (owner, 10 Dec 2026: "staff can edit anything with their profile other
+  than their credentials, within the app"). The server lets a person change
+  only avatar_url and mobile on their own profiles row (column grants, policy
+  "profiles self update") and write only their own folder in the avatars
+  bucket (3 MB, JPEG/PNG/WebP). Name, designation, department, rank and email
+  are set by the IT department: designation picks the app's edition and rank
+  its permissions, so they are shown, never edited here.
 */
 (function () {
   'use strict';
@@ -27,14 +36,12 @@
   function toast(m, t) { if (typeof window.showToast === 'function') window.showToast(m, t || 'info'); }
   function errText(e) { var u = U(); return u && u.errText ? u.errText(e) : String((e && e.message) || e); }
 
-  // The staff website's own profile page: photo, mobile number and PIN.
-  var ACCOUNT_URL = 'https://service.neotokyo.in/staff/?view=profile';
   var THEMES = [['light', 'Light'], ['dark', 'Dark'], ['sand', 'Sand'], ['midnight', 'Midnight'], ['system', 'Match Windows']];
   var SIZES = [['0.9', '90%'], ['1', '100%'], ['1.1', '110%'], ['1.25', '125%']];
   var IC = {
     work: '<path d="M4 7h16v12H4z"/><path d="M9 7V5h6v2"/><path d="m8.5 13 2.3 2.3L15.5 11"/>',
     pin: '<rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
-    web: '<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c2.6 2.3 2.6 14.1 0 16.4M12 3.8c-2.6 2.3-2.6 14.1 0 16.4"/>',
+    me: '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5a7 7 0 0 1 14 0"/>',
     update: '<path d="M4.5 12a7.5 7.5 0 0 1 13-5.1L20 9.5"/><path d="M20 5v4.5h-4.5"/><path d="M19.500 12a7.500 7.500 0 0 1-13 5.100L4 14.500"/><path d="M4 19v-4.500h4.500"/>',
     news: '<path d="M12 4v3M12 17v3M4 12h3M17 12h3M6.500 6.500l2 2M15.500 15.500l2 2M17.500 6.500l-2 2M8.500 15.500l-2 2"/>',
     log: '<path d="M6 4.500h12A1.500 1.500 0 0 1 19.500 6v12A1.500 1.500 0 0 1 18 19.500H6A1.500 1.500 0 0 1 4.500 18V6A1.500 1.500 0 0 1 6 4.500z"/><path d="M8 9h8M8 12.500h8M8 16h5"/>',
@@ -52,6 +59,14 @@
   function sizeNow() { return window.NeoPrefs ? String(window.NeoPrefs.get('zoom')) : '1'; }
 
   function isOpen() { return !!(root && root.classList.contains('open')); }
+  // 1.23: the app's one initials rule (ops-ui.js), so the menu matches the
+  // Overview team list; an email gives the letters before the @.
+  function initialsOf(name) {
+    var n = String(name || '').replace(/@.*$/, '').trim();
+    var U = window.NeoQcUI;
+    if (U && U.initials) return U.initials(n);
+    return (n || '?').charAt(0).toUpperCase();
+  }
   function row(act, icon, title, sub, end) {
     return '<button type="button" class="am-row" role="menuitem" data-am="' + act + '">' + svg(icon) + '<span class="am-row-m"><span>' + esc(title) + '</span>' +
       (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' + (end || '') + '</button>';
@@ -61,7 +76,7 @@
     var name = p.full_name || p.email || '';
     var av = p.avatar_url && /^https:\/\//i.test(p.avatar_url)
       ? '<span class="am-av" style="background-image:url(&quot;' + esc(p.avatar_url.replace(/["'()\\]/g, encodeURIComponent)) + '&quot;)"></span>'
-      : '<span class="am-av">' + esc((name || '?').charAt(0).toUpperCase()) + '</span>';
+      : '<span class="am-av">' + esc(initialsOf(name)) + '</span>';
     var t = themeNow(), z = sizeNow();
     var sum = today === null ? 'Loading…' : today.error ? 'Could not load' :
       (today.done.length ? today.done.length + (today.done.length === 1 ? ' thing done' : ' things done') : 'Nothing recorded yet') + ', ' + (today.now.length ? today.now.length + ' with you now' : 'nothing with you now');
@@ -73,8 +88,8 @@
       }).join('') + '</div><div class="am-l">Size</div><div class="am-sizes" role="radiogroup" aria-label="Size">' + SIZES.map(function (x) {
         return '<button type="button" role="radio" aria-checked="' + (z === x[0]) + '" class="am-size' + (z === x[0] ? ' on' : '') + '" data-am-size="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div></div>' +
-      '<div class="am-sec">' + row('pin', 'pin', 'Change my PIN', '') +
-        row('web', 'web', 'Edit my account on the website', 'Photo and mobile number', '<span class="am-end">' + svg('go') + '</span>') + '</div>' +
+      '<div class="am-sec">' + row('profile', 'me', 'My profile', 'Photo and mobile number', '<span class="am-end">' + svg('next') + '</span>') +
+        row('pin', 'pin', 'Change my PIN', '') + '</div>' +
       // 1.22 — the owner's activity log: who did what, on which PC.
       (Number(p.tier) >= 5 ? '<div class="am-sec">' + row('activity', 'log', 'Activity log', 'Who did what, on which PC', '<span class="am-end">' + svg('next') + '</span>') + '</div>' : '') +
       '<div class="am-sec">' + row('update', 'update', 'Check for updates', version() ? 'You have v' + version() : '') + row('news', 'news', 'What’s new', '') + '</div>' +
@@ -154,8 +169,8 @@
     var act = a.getAttribute('data-am');
     close();
     if (act === 'today') showToday();
+    else if (act === 'profile') profileDialog();
     else if (act === 'pin') pinDialog();
-    else if (act === 'web') { var u = U(); if (!u || !u.openExternal || u.openExternal(ACCOUNT_URL) === false) toast('Open ' + ACCOUNT_URL + ' in a browser.', 'info'); }
     else if (act === 'update') checkUpdates();
     else if (act === 'activity') { close(); if (window.NeoActivityView) window.NeoActivityView.open(); else toast('The activity log is not loaded.', 'warning'); }
     else if (act === 'news') { var n = document.getElementById('changelog-modal'); if (n) n.classList.add('active'); else toast('What’s new shows in the app.', 'info'); }
@@ -195,6 +210,128 @@
         });
       }
     });
+  }
+
+  // ── my profile (1.23) ─────────────────────────────────────────────────────
+  // Photo and mobile number, the two things the server lets a person change
+  // on their own account. Everything else is shown and left to IT.
+  var PHOTO_MAX = 3 * 1024 * 1024, PHOTO_SIDE = 512;
+  function avStyle(el, url, letter) {
+    if (url) { el.style.backgroundImage = 'url("' + String(url).replace(/["\\\n\r]/g, encodeURIComponent) + '")'; el.textContent = ''; }
+    else { el.style.backgroundImage = ''; el.textContent = letter; }
+  }
+  // A picture from this PC, cut to a centred square and shrunk to 512 px as a
+  // JPEG, so even a large phone photo fits the 3 MB limit and loads quickly.
+  function squarePhoto(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type || '')) { reject(new Error('Choose a JPG, PNG or WebP picture.')); return; }
+      var src = URL.createObjectURL(file), img = new Image();
+      var fail = function (m) { URL.revokeObjectURL(src); reject(new Error(m)); };
+      img.onerror = function () { fail('That picture could not be read. Try another one.'); };
+      img.onload = function () {
+        var w = img.naturalWidth, h = img.naturalHeight, s = Math.min(w, h);
+        if (!s) { fail('That picture is empty.'); return; }
+        if (s < 96) { fail('That picture is too small. Choose one at least 96 pixels across.'); return; }
+        var side = Math.min(PHOTO_SIDE, s), cv = document.createElement('canvas');
+        cv.width = cv.height = side;
+        var g = cv.getContext('2d');
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, side, side);   // a PNG's see-through parts become white, not black
+        g.drawImage(img, (w - s) / 2, (h - s) / 2, s, s, 0, 0, side, side);
+        cv.toBlob(function (b) {
+          URL.revokeObjectURL(src);
+          if (!b) reject(new Error('That picture could not be prepared. Try another one.'));
+          else if (b.size > PHOTO_MAX) reject(new Error('That picture is still too large. Try another one.'));
+          else resolve(b);
+        }, 'image/jpeg', 0.88);
+      };
+      img.src = src;
+    });
+  }
+  function profileDialog() {
+    var u = U(), p = profile();
+    if (!u || !p) return;
+    var letter = initialsOf(p.full_name || p.email);
+    var photo = null;          // a new picture waiting to be saved: { blob, url }
+    var dropPhoto = false;     // "Remove photo" was pressed
+    var fact = function (k, v) { return '<div class="am-pf-fact"><dt>' + esc(k) + '</dt><dd>' + esc(v || '—') + '</dd></div>'; };
+    var forget = function () { if (photo) { URL.revokeObjectURL(photo.url); photo = null; } };
+    u.dialog({
+      title: 'My profile', sub: p.full_name || p.email || '', okText: 'Save', busyText: 'Saving…',
+      body:
+        '<div class="am-pf-photo"><span class="am-av am-pf-av" id="am-pf-av" aria-hidden="true"></span>' +
+          '<div class="am-pf-pick"><div class="am-pf-btns"><button type="button" class="secondary-btn" id="am-pf-choose">Choose a photo</button>' +
+            '<button type="button" class="am-pf-link" id="am-pf-remove">Remove photo</button></div>' +
+            '<p class="cd-muted" id="am-pf-note">JPG, PNG or WebP. It is cut to a square.</p>' +
+            '<input type="file" id="am-pf-file" accept="image/jpeg,image/png,image/webp" hidden></div></div>' +
+        '<div class="cd-f"><label class="cd-f-l" for="am-pf-mobile">Mobile number</label>' +
+          '<input type="tel" id="am-pf-mobile" class="am-pf-in" maxlength="20" autocomplete="tel" placeholder="98470 12345" value="' + esc(p.mobile || '') + '">' +
+          '<p class="cd-muted">So the office can reach you. Leave it empty to remove it.</p></div>' +
+        '<dl class="am-pf-facts">' + fact('Name', p.full_name) + fact('Designation', p.designation) + fact('Department', p.department) + fact('Email', p.email) + '</dl>' +
+        '<p class="cd-muted">To change your name, designation, department or email, or to reset your PIN, ask the IT department.</p>',
+      onOpen: function (el) {
+        var av = el.querySelector('#am-pf-av'), file = el.querySelector('#am-pf-file');
+        var rm = el.querySelector('#am-pf-remove'), note = el.querySelector('#am-pf-note');
+        var show = function () {
+          avStyle(av, photo ? photo.url : dropPhoto ? '' : p.avatar_url, letter);
+          rm.classList.toggle('hidden', !photo && (dropPhoto || !p.avatar_url));
+        };
+        show();
+        el.querySelector('#am-pf-choose').addEventListener('click', function () { file.value = ''; file.click(); });
+        file.addEventListener('change', async function () {
+          var f = file.files && file.files[0];
+          if (!f) return;
+          note.textContent = 'Preparing the picture…';
+          try {
+            var b = await squarePhoto(f);
+            forget();
+            photo = { blob: b, url: URL.createObjectURL(b) };
+            dropPhoto = false;
+            note.textContent = 'New photo. Press Save to keep it.';
+          } catch (e) { note.textContent = e.message; }
+          show();
+        });
+        rm.addEventListener('click', function () {
+          if (photo) { forget(); note.textContent = 'JPG, PNG or WebP. It is cut to a square.'; }
+          else { dropPhoto = true; note.textContent = 'The photo will be removed when you press Save.'; }
+          show();
+        });
+      },
+      onOk: async function (el) {
+        var c = client();
+        if (!c || !c.from) return 'Not connected. Try again when you are online.';
+        var mob = el.querySelector('#am-pf-mobile').value.replace(/\s+/g, ' ').trim();
+        if (mob && !(u.isValidPhone ? u.isValidPhone(mob) : /\d{10}/.test(mob))) {
+          return 'Check the mobile number: 10 digits, or the full number with its country code.';
+        }
+        var patch = {};
+        if (mob !== (p.mobile || '')) patch.mobile = mob || null;
+        if (photo) {
+          // One file per person, replaced each time. The ?t= makes every PC
+          // fetch the new picture instead of the one it has cached.
+          var path = p.id + '/dp.jpg', up;
+          try { up = await c.storage.from('avatars').upload(path, photo.blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' }); }
+          catch (e) { up = { error: e }; }
+          if (up && up.error) return 'The photo was not uploaded: ' + String(up.error.message || 'try again').slice(0, 120);
+          var pub = c.storage.from('avatars').getPublicUrl(path);
+          var base = pub && pub.data && pub.data.publicUrl;
+          if (!base) return 'The photo was uploaded but its address could not be read. Try again.';
+          patch.avatar_url = base + '?t=' + Date.now();
+        } else if (dropPhoto && p.avatar_url) patch.avatar_url = null;
+        if (!Object.keys(patch).length) { toast('Nothing changed.', 'info'); return; }
+        patch.updated_at = new Date().toISOString();
+        var r;
+        try { r = await c.from('profiles').update(patch).eq('id', p.id).select('mobile, avatar_url'); } catch (e) { r = { error: e }; }
+        if (r && r.error) return 'Not saved: ' + String(r.error.message || 'try again').slice(0, 120);
+        // The server answers with the rows it changed. None means it refused
+        // quietly (signed out elsewhere, or not this person's row).
+        if (!r || !Array.isArray(r.data) || !r.data.length) return 'Not saved. Sign out, sign in again, and try once more.';
+        p.mobile = r.data[0].mobile;
+        p.avatar_url = r.data[0].avatar_url;
+        forget();
+        if (typeof window.renderUserChip === 'function') { try { window.renderUserChip(); } catch (e) { /* the pill catches up at the next screen */ } }
+        toast('Profile saved.', 'success');
+      }
+    }).then(forget);
   }
 
   // ── my PIN ────────────────────────────────────────────────────────────────
@@ -247,5 +384,5 @@
     else toast('Neo Service is up to date (v' + (r.current || version()) + ').', 'success');
   }
 
-  window.NeoAccount = { toggle: toggle, close: close, isOpen: isOpen };
+  window.NeoAccount = { toggle: toggle, close: close, isOpen: isOpen, profile: profileDialog };
 })();

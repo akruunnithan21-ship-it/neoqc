@@ -26,7 +26,7 @@
   background: transparent; color: var(--text-muted); border: 0; cursor: pointer;
 }
 .q-chip:hover { color: var(--text-dark); background: rgba(var(--primary-pink-rgb), 0.06); }
-.q-chip.on { color: var(--primary-pink); background: var(--glass-bg); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); font-weight: 700; }
+.q-chip.on { color: var(--nt-brand, var(--primary-pink)); background: var(--glass-bg); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); font-weight: 700; }
 body.dark-mode .q-chip.on { background: rgba(255, 255, 255, 0.08); box-shadow: none; }
 .q-chip:focus-visible, .q-btn:focus-visible, .q-toast-open:focus-visible { outline: 2px solid var(--primary-pink); outline-offset: 2px; }
 .q-mine { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-muted); cursor: pointer; white-space: nowrap; }
@@ -117,7 +117,7 @@ body.dark-mode .q-senior { color: #c4b5fd; }
 .q-clock.q-risk-2 { color: var(--status-urgent); font-weight: 800; }
 body.dark-mode .q-clock.q-risk-1 { color: #fbbf24; }
 body.dark-mode .q-clock.q-risk-2 { color: #fca5a5; }
-.q-clock-offer { color: var(--primary-pink); font-weight: 800; font-size: 0.8rem; }
+.q-clock-offer { color: var(--nt-brand, var(--primary-pink)); font-weight: 800; font-size: 0.8rem; }
 .q-reason {
   margin-top: 4px; padding: 6px 9px; border-radius: 8px; font-size: 0.76rem; line-height: 1.4;
   color: var(--text-dark); background: rgba(var(--primary-pink-rgb), 0.06); overflow-wrap: anywhere;
@@ -255,3 +255,12 @@ body.dark-mode .q-role.is-new { color: #fbbf24; }
   .q-prow { grid-template-columns: 1fr; }
   .q-dlg-grid3 { grid-template-columns: 1fr; }
 }
+
+/* 1.23 — "Manage technicians" under the build form's technician picker. */
+.q-tech-manage {
+  margin-top: 6px; padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: 0.78rem; font-weight: 600; color: var(--nt-brand, var(--primary-pink));
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.q-tech-manage:hover { text-decoration-thickness: 2px; }
+.q-tech-manage:focus-visible { outline: 2px solid var(--primary-pink); outline-offset: 2px; border-radius: 4px; }

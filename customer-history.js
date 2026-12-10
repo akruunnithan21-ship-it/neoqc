@@ -156,7 +156,8 @@
     var openRma = (data.rma || []).filter(function (r) { return r.stage !== 'closed'; }).length;
     var billed = (data.jobs || []).reduce(function (t, j) { return t + (Number(j.bill_total) || 0); }, 0);
     var first = list.length ? list[list.length - 1].at : c.created_at;
-    var initials = String(name).trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
+    var U = window.NeoQcUI;                       // 1.23: the app's one initials rule
+    var initials = U && U.initials ? U.initials(name) : String(name).trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
     var tabs = [['all', 'All', list.length], ['svc', 'Service', nSvc], ['rma', 'RMA', nRma], ['bld', 'Builds', nBld]];
     var shown = state.tab === 'all' ? list : list.filter(function (x) { return x.type === state.tab; });
     var tag = { svc: 'Service', rma: 'RMA', bld: 'Build' };

@@ -255,7 +255,7 @@ function applyMenu() {
     document.getElementById('menu-utier').textContent = currentProfile.designation || '';
     const av = document.getElementById('menu-avatar');
     if (currentProfile.avatar_url) { av.style.backgroundImage = `url("${currentProfile.avatar_url}")`; av.textContent = ''; }
-    else { av.style.backgroundImage = ''; av.textContent = first.charAt(0).toUpperCase(); }
+    else { av.style.backgroundImage = ''; av.textContent = nameInitials(first); }
     // Role-based nav: technicians (T2) get "My Builds" (their own) and NOT the
     // full-floor Dashboard; T3+ keep the Dashboard; T1 keeps read-only Ticket Status.
     const tier = Number(currentProfile.tier);
@@ -604,8 +604,18 @@ function renderProfile() {
   document.getElementById('pf-mobile').value = p.mobile || '';
   const av = document.getElementById('pf-avatar');
   if (p.avatar_url) { av.style.backgroundImage = `url("${p.avatar_url}")`; av.textContent = ''; }
-  else { av.style.backgroundImage = ''; av.textContent = (p.full_name || p.email || '?').charAt(0).toUpperCase(); }
+  else { av.style.backgroundImage = ''; av.textContent = nameInitials(p.full_name || p.email || '?'); }
   const st = document.getElementById('pf-status'); if (st) { st.textContent = ''; st.className = 'pf-status'; }
+}
+
+// Same rule as the app (ops-ui.js NeoQcUI.initials): first letters of the first
+// and last words; a one-word name gives its first two letters (Rahul -> RA).
+function nameInitials(name) {
+  const s = String(name || '').replace(/@.*$/, '').replace(/\([^)]*\)/g, ' ').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+  const w = s ? s.split(/\s+/) : [];
+  if (!w.length) return '?';
+  const first = Array.from(w[0]);
+  return (w.length > 1 ? first[0] + Array.from(w[w.length - 1])[0] : first.slice(0, 2).join('')).toUpperCase();
 }
 
 function initProfileUI() {

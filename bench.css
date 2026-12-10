@@ -68,7 +68,7 @@ body.dark-mode #client-screen {
 #client-welcome-screen .bench-head-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 #client-welcome-screen .bench-stat {
-  flex-direction: row; align-items: baseline; gap: 8px;
+  flex-direction: row; gap: 8px;
   height: 44px; box-sizing: border-box; padding: 0 16px; border-radius: 12px;
   background: var(--nt-brand-tint);
   border: 1px solid rgba(var(--primary-pink-rgb), 0.22);

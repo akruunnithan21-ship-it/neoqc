@@ -213,6 +213,7 @@
       b.classList.toggle('active', on);
       if (on) { b.setAttribute('aria-current', 'page'); activeBtn = b; } else b.removeAttribute('aria-current');
     });
+    fitRailLabels();
     placeRailIndicator(activeBtn);
   }
 
@@ -222,9 +223,31 @@
     var rail = el('app-rail');
     if (!rail) return;
     if (!btn) { rail.style.setProperty('--rail-ind-o', '0'); return; }
-    var y = btn.offsetTop + (btn.offsetHeight - 26) / 2;
+    // 1.23: centred on the icon tile, not on the whole button. The button also
+    // holds the label under the tile, so its middle sat about 9 px low.
+    var tile = btn.querySelector('.rail-ic');
+    // (clientTop: the tile's offsetTop starts inside the button's 1 px border.)
+    var top = tile ? btn.offsetTop + btn.clientTop + tile.offsetTop : btn.offsetTop;
+    var y = top + ((tile || btn).offsetHeight - 26) / 2;
     rail.style.setProperty('--rail-ind-y', y + 'px');
     rail.style.setProperty('--rail-ind-o', '1');
+  }
+  // 1.23 — a label wider than its button ("CUSTOMERS" is 63 px in a 55 px
+  // button) spilled past both edges and, with the hover letter-spacing, ran
+  // into the pink marker. Measured, not guessed, so it holds for every label,
+  // size and font: when any label does not fit, every label is drawn a touch
+  // smaller and tighter (neo-theme.css .app-rail.rail-tight), so the rail keeps
+  // one text size. Skipped while the rail is hidden (nothing to measure); it
+  // runs again when the rail is shown.
+  function fitRailLabels() {
+    var rail = el('app-rail');
+    if (!rail || !rail.offsetWidth) return;
+    rail.classList.remove('rail-tight');
+    var tight = Array.prototype.some.call(rail.querySelectorAll('.rail-item'), function (b) {
+      var l = b.querySelector('.rail-label');
+      return !!l && l.scrollWidth > b.clientWidth - 2;
+    });
+    rail.classList.toggle('rail-tight', tight);
   }
   function bindRailMotion(rail) {
     if (!rail || rail.dataset.motion) return;
@@ -242,6 +265,12 @@
       });
     }, { passive: true });
     window.addEventListener('resize', function () {
+      fitRailLabels();
+      placeRailIndicator(rail.querySelector('.rail-item.active'));
+    });
+    // Web fonts can arrive after the first paint and change label widths.
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () {
+      fitRailLabels();
       placeRailIndicator(rail.querySelector('.rail-item.active'));
     });
   }
@@ -257,6 +286,7 @@
     rma: '<path d="M20.5 7.8 12 3.2 3.5 7.8v8.4l8.5 4.6 8.5-4.6z"/><path d="M3.5 7.8 12 12.4l8.5-4.6"/><path d="M12 12.4v8.4"/><path d="m7.8 5.5 8.5 4.6"/>',
     neohr: '<circle cx="9" cy="8" r="3.4"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M15.6 4.8a3.4 3.4 0 0 1 0 6.4"/><path d="M17.8 14.3A6.2 6.2 0 0 1 21.2 20"/>',
     bench: '<path d="M4.6 17.5a8.5 8.5 0 1 1 14.8 0"/><path d="m12 13.5 3.8-3.8"/><circle cx="12" cy="13.5" r="1.4"/>',
+    help: '<circle cx="12" cy="12" r="8.8"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.1-2.4 3.6"/><circle cx="12" cy="17" r=".6"/>',
     superadmin: '<path d="M12 2.8 4.5 5.8v5.7c0 4.6 3.2 8.2 7.5 9.7 4.3-1.5 7.5-5.1 7.5-9.7V5.8Z"/><path d="m12 8.2 1.2 2.4 2.6.4-1.9 1.8.5 2.6L12 14.2l-2.3 1.2.5-2.6-1.9-1.8 2.6-.4Z"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.6"/>'
   };
@@ -268,6 +298,7 @@
   function railTitle(e) {
     if (e.id === 'bench') return 'Open the Testing Client';
     if (e.id === 'superadmin') return 'Super admin: every admin tool in one place';
+    if (e.id === 'help') return 'Help: guides for every screen (F1)';
     return e.label || e.id;
   }
 
@@ -364,7 +395,14 @@
     var office = (mode == null) ? activeScreenHasRail() : isOfficeMode(mode);
     var show = !!(office && profile() && anyOfficeOpen());
     if (show) renderRail();
+    var wasHidden = rail.classList.contains('hidden');
     rail.classList.toggle('hidden', !show);
+    // 1.23: a rail drawn while hidden has nothing to measure (every size is 0),
+    // so fit the labels and place the marker again once it is showing.
+    if (show && wasHidden) {
+      fitRailLabels();
+      placeRailIndicator(rail.querySelector('.rail-item.active'));
+    }
   }
 
   // Signing out, the tier notice and the login screen change screens WITHOUT
@@ -385,6 +423,11 @@
     var action = entry ? entry.action : ((section === 'settings' || section === 'bench') ? section : null);
     if (action === 'settings') {
       if (typeof openSettingsModal === 'function') openSettingsModal();
+      return;
+    }
+    // 1.23 — Help (help/help.js): the drawer, at the guide for this screen.
+    if (action === 'help') {
+      if (window.NeoHelp && typeof window.NeoHelp.openForScreen === 'function') window.NeoHelp.openForScreen();
       return;
     }
     // 1.23 — the Super admin panel (superadmin.js): opens over the screen.
@@ -544,6 +587,24 @@
     return t.technician || 'Unassigned';
   }
 
+  // 1.23 — who has a build, as a plain name ('' = nobody). A build that is
+  // only offered is still nobody's. The stored name is used as it is; with
+  // only an email on the ticket, the staff list gives the name.
+  function buildPerson(t) {
+    if (!t) return '';
+    var offered = appGlobal(function () { return typeof ticketOfferLive === 'function' ? ticketOfferLive(t) : false; });
+    var name = String(t.technician || '').trim();
+    if (name) return name;
+    var mail = String(t.technicianEmail || '').trim().toLowerCase();
+    if (!mail || offered) return '';
+    var d = window.NeoQcData, list = [];
+    try { list = (d && typeof d.staff === 'function' && d.staff()) || []; } catch (e) { list = []; }
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].email || '').trim().toLowerCase() === mail) return String(list[i].full_name || list[i].name || '').trim() || mail;
+    }
+    return mail;
+  }
+
   // Builds, service tickets and RMA parts are normalised to ONE row shape
   // here, and nowhere else. Each side keeps its own stage vocabulary; what
   // they share is "who is this for", "what state", "whose turn", "how long".
@@ -564,8 +625,13 @@
         var stage = (typeof getStatusLabelText === 'function') ? getStatusLabelText(t.status) : (t.status || '');
         var done = t.status === 'completed';
         // A build's clock is its deadline, which is the promise that was made.
-        var late = !done && typeof isAtRisk === 'function' ? isAtRisk(t.deadline) : false;
+        // Late = past it, the same as a Service/RMA row (risk 2) and the
+        // Builds pipeline bar. Due-in-24-hours is not late: "Due soon" lists it.
         var overdue = !done && typeof deadlineRisk === 'function' && deadlineRisk(t.deadline) === 'overdue';
+        // Ready to collect = finished, not handed over, and finished in the
+        // last 14 days (History's rule: older than that it has gone, unmarked).
+        var doneAt = msOf(t.completedAt || t.updatedAt, now);
+        var ready = done && !t.handedOverAt && now - doneAt < 14 * DAY;
         var since = msOf(t.updatedAt || t.createdAt, now);
         rows.push({
           kind: 'build', id: t.id,
@@ -577,12 +643,16 @@
           // v1.11 — the work queue's wording (claimed / offered / in the
           // build queue / not sent to the floor), the same as the Builds card.
           tech: buildTechText(t),
+          // 1.23 — the person who has it, for the Team list. `tech` above is a
+          // status line ("Assigned to Rahul · 2d ago"), which the Team list
+          // took for a name: a row of its own, with the avatar "AA".
+          person: done ? '' : buildPerson(t),
           code: String(t.id || '').slice(-6).toUpperCase(),
           ageMs: now - since,
-          late: !!(late || overdue),
+          late: !!overdue,
           open: !done,
           waitingCustomer: false, waitingVendor: false,
-          ready: done
+          ready: ready
         });
       });
     }
@@ -680,16 +750,18 @@
 
   var KIND_CHIP = { build: 'Build', service: 'Service', rma: 'RMA' };
 
-  // The filter list and the lead sentence follow what this person can see:
-  // a service desk user is not offered "Builds only", and is not told about
-  // builds at all.
+  // The filter list follows what this person can see: a service desk user is
+  // not offered "Builds only". (The 1.16 greeting card replaced the old
+  // .sv-lead sentence; index.html no longer has one.)
   function syncOverviewChrome() {
     var kinds = visibleKinds();
     var shown = ['build', 'service', 'rma'].filter(function (k) { return kinds[k]; });
 
     var f = el('ov-filter');
     if (f) {
-      var opts = [['attention', 'Needs attention'], ['open', 'Everything open']];
+      // 'vendor' and 'ready' are what the two tiles of those names pick.
+      var opts = [['attention', 'Needs attention'], ['open', 'Everything open'],
+                  ['vendor', 'Waiting on a supplier'], ['ready', 'Ready to collect']];
       if (shown.length > 1) {
         if (kinds.build) opts.push(['builds', 'Builds only']);
         if (kinds.service) opts.push(['service', 'Service only']);
@@ -705,22 +777,6 @@
         }).join('');
       }
       f.value = ovFilter;
-    }
-
-    var lead = document.querySelector('#overview-screen .sv-lead');
-    if (lead) {
-      var parts = [];
-      if (kinds.build) parts.push('a <strong>Build</strong> is a machine we are making');
-      if (kinds.service) parts.push('a <strong>Service</strong> ticket is one we are fixing');
-      if (kinds.rma) parts.push('an <strong>RMA</strong> is a part on a warranty claim');
-      var html = 'Everything open that you can see, late work first. ';
-      if (parts.length) {
-        var s = parts.join('; ');
-        html += s.charAt(0).toUpperCase() + s.slice(1) + '. ';
-      }
-      html += 'The number on the right is how long it has sat in its current state.';
-      // Static strings only — no data reaches this innerHTML.
-      if (lead.dataset.sig !== html) { lead.dataset.sig = html; lead.innerHTML = html; }
     }
   }
 
@@ -744,6 +800,8 @@
       // everything that exists. Counted over the visible kinds only.
       // 1.16: each card says one more thing under its number.
       var subs = tileSubs(all);
+      // The tile whose filter the list is on wears the ring.
+      var selTile = { attention: 'late', vendor: 'vendor', ready: 'ready' }[ovFilter];
       tiles.innerHTML = [
         ['late',   't-late',   counts.late,   'Late or overdue'],
         ['cust',   't-cust',   counts.cust,   'Waiting on a customer'],
@@ -751,7 +809,7 @@
         ['ready',  't-ready',  counts.ready,  'Ready to collect'],
         ['open',   't-open',   counts.open,   'Open altogether']
       ].map(function (t) {
-        return '<div class="ov-tile ' + t[1] + (ovFilter === 'attention' && t[0] === 'late' ? ' sel' : '') +
+        return '<div class="ov-tile ' + t[1] + (t[0] === selTile ? ' sel' : '') +
                '" data-tile="' + t[0] + '" role="button" tabindex="0"><div class="ov-tile-l">' + esc(t[3]) + '</div>' +
                '<div class="ov-tile-n">' + t[2] + '</div>' +
                (subs[t[0]] ? '<div class="ov-tile-s">' + esc(subs[t[0]]) + '</div>' : '') + '</div>';
@@ -776,7 +834,10 @@
       if (ovFilter === 'service' && r.kind !== 'service') return false;
       if (ovFilter === 'rma'     && r.kind !== 'rma') return false;
       if (ovFilter === 'attention' && !(r.open && (r.late || r.waitingCustomer))) return false;
-      if (ovFilter !== 'all' && !r.open && ovFilter !== 'attention') return false;
+      if (ovFilter === 'vendor' && !r.waitingVendor) return false;
+      // A finished build that is still to collect is not "open", so 'ready' keeps it.
+      if (ovFilter === 'ready' && !r.ready) return false;
+      if (!r.open && ovFilter !== 'all' && ovFilter !== 'ready') return false;
       if (!q) return true;
       return (r.who + ' ' + r.sub + ' ' + r.tech + ' ' + r.code + ' ' + r.stage + ' ' + (r.why || '')).toLowerCase().indexOf(q) !== -1;
     });
@@ -1007,10 +1068,13 @@
     var by = {};
     all.forEach(function (r) {
       if (!r.open) return;
-      var name = String(r.tech || '').trim();
+      // A build row names its person apart from its status line (buildRows).
+      var name = String(r.person != null ? r.person : (r.tech || '')).trim().replace(/\s+/g, ' ');
       if (!name || /^(no technician yet|unassigned|nobody yet)$/i.test(name)) name = 'Nobody yet';
-      if (/queue|offered|not sent/i.test(name)) name = 'Nobody yet';
-      var t = by[name] || (by[name] = { name: name, n: 0, late: 0, kinds: {} });
+      if (r.person == null && /queue|offered|not sent/i.test(name)) name = 'Nobody yet';
+      // One row per person, whatever the capitals ("rahul" and "Rahul").
+      var key = name.toLowerCase();
+      var t = by[key] || (by[key] = { name: name, n: 0, late: 0, kinds: {} });
       t.n++;
       if (r.late) t.late++;
       t.kinds[r.kind] = (t.kinds[r.kind] || 0) + 1;
@@ -1018,8 +1082,11 @@
     var list = Object.keys(by).map(function (k) { return by[k]; })
       .sort(function (a, b) { return (a.name === 'Nobody yet') - (b.name === 'Nobody yet') || b.n - a.n; });
     var max = list.reduce(function (a, t) { return Math.max(a, t.n); }, 1);
+    // 1.23: the app's one initials rule (ops-ui.js NeoQcUI.initials).
     var initials = function (n) {
       if (n === 'Nobody yet') return '?';
+      var U = window.NeoQcUI;
+      if (U && U.initials) return U.initials(n);
       var words = n.replace(/\(.*?\)/g, ' ').split(/\s+/).filter(function (w) { return /^[A-Za-z]/.test(w); });
       return (words.map(function (w) { return w.charAt(0); }).join('').slice(0, 2) || '?').toUpperCase();
     };
@@ -1027,7 +1094,11 @@
       var what = [t.kinds.service ? t.kinds.service + ' service' : '', t.kinds.rma ? t.kinds.rma + ' RMA' : '', t.kinds.build ? plural(t.kinds.build, 'build') : '']
         .filter(Boolean).join(' · ');
       return '<li class="ov2-tm' + (t.name === 'Nobody yet' ? ' is-none' : '') + '">' +
-        '<span class="ov2-av" aria-hidden="true">' + esc(initials(t.name)) + '</span>' +
+        (function () {                               // 1.23: their photo when they set one
+          var U = window.NeoQcUI;
+          var a = t.name !== 'Nobody yet' && U && U.avatarBits ? U.avatarBits(t.name) : { cls: '', attr: '', text: esc(initials(t.name)) };
+          return '<span class="ov2-av' + a.cls + '" aria-hidden="true"' + a.attr + '>' + a.text + '</span>';
+        })() +
         '<span class="ov2-tm-main"><span class="ov2-tm-n">' + esc(t.name) + '</span><span class="ov2-tm-s">' + esc(what) + '</span>' +
           '<span class="ov2-tm-bar"><span style="width:' + Math.round(t.n / max * 100) + '%"></span></span></span>' +
         '<span class="ov2-tm-c">' + t.n + (t.late ? '<span class="ov2-late">' + t.late + ' late</span>' : '') + '</span></li>';
@@ -1110,7 +1181,7 @@
       tiles.dataset.bound = '1';
       var pick = function (t) {
         if (!t) return;
-        var map = { late: 'attention', cust: 'attention', vendor: 'open', ready: 'open', open: 'open' };
+        var map = { late: 'attention', cust: 'attention', vendor: 'vendor', ready: 'ready', open: 'open' };
         ovFilter = map[t.dataset.tile] || 'open';
         if (f) f.value = ovFilter;
         renderOverview();

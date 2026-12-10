@@ -267,6 +267,9 @@ function run(opts) {
         done('not started', e.message);
         return;
       }
+      // 1.23 — the caller keeps a list of its test processes, so quitting the
+      // app can end this one too (Windows does not end it with its parent).
+      if (typeof o.onSpawn === 'function') { try { o.onSpawn(me); } catch (e) { /* the run goes on */ } }
       logger.info(`Cinebench launched (attempt ${attempt}):`, o.exe, args.join(' '));
 
       me.on('error', (e) => { if (me === proc) done('not started', e.message); });

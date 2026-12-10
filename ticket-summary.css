@@ -33,7 +33,7 @@ body.tk-lock { overflow: hidden; }
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
   font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted);
 }
-.tk-code { font-family: 'JetBrains Mono', monospace; letter-spacing: 0.02em; text-transform: none; color: var(--primary-pink); }
+.tk-code { font-family: 'JetBrains Mono', monospace; letter-spacing: 0.02em; text-transform: none; color: var(--nt-brand, var(--primary-pink)); }
 .tk-title { margin: 4px 0 2px; font-size: 1.55rem; font-weight: 800; line-height: 1.2; }
 .tk-sub { font-size: 0.86rem; color: var(--text-muted); }
 /* 1.23 — the part or device, right under the customer's name */
@@ -46,7 +46,7 @@ body.tk-lock { overflow: hidden; }
   background: transparent; color: var(--text-muted); font-size: 1.4rem; line-height: 1; cursor: pointer;
 }
 .tk-x:hover { color: var(--text-dark); }
-.tk-link { border: 0; background: none; padding: 0; font: inherit; color: var(--primary-pink); cursor: pointer; text-decoration: underline; }
+.tk-link { border: 0; background: none; padding: 0; font: inherit; color: var(--nt-brand, var(--primary-pink)); cursor: pointer; text-decoration: underline; }
 
 /* the status band: now, the steps, the facts at a glance */
 .tk-status {

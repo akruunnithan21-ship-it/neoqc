@@ -685,7 +685,155 @@
     return { results: results, filledCount: filledCount, reviewCount: reviewCount, candidateLines: rows, unused: unused };
   }
 
+  // ── 1.23: the invoice's header and every product on it, for the RMA forms ──
+  // An RMA needs the invoice number and date (the warranty runs from it), who
+  // it was billed to, and the one part being claimed, which can be anything
+  // on the bill (a second SSD, a monitor), not only the eight build parts.
+
+  var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+  var DATE_RE = /\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})\b|\b(\d{4})-(\d{2})-(\d{2})\b|\b(\d{1,2})(?:st|nd|rd|th)?[\s\-]+(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*[\s\-,]+(\d{4})\b/i;
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  // The first date in s as YYYY-MM-DD (Indian day-first order), or ''.
+  function isoDateIn(s) {
+    var m = String(s || '').match(DATE_RE);
+    if (!m) return '';
+    var d, mo, y;
+    if (m[4]) { y = +m[4]; mo = +m[5]; d = +m[6]; }
+    else if (m[7]) { d = +m[7]; mo = MONTHS[m[8].toLowerCase().slice(0, 4)] || MONTHS[m[8].toLowerCase().slice(0, 3)]; y = +m[9]; }
+    else { d = +m[1]; mo = +m[2]; y = +m[3]; if (m[3].length === 2) y += 2000; }
+    if (!(y >= 2000 && y <= 2099 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return '';
+    var dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCMonth() !== mo - 1) return '';                 // 31/02 and the like
+    return y + '-' + pad2(mo) + '-' + pad2(d);
+  }
+  var INVOICE_NO_SAME_LINE = /\b(?:tax\s*)?invoice\s*(?:no|number|#)\.?\s*[:#\-]?\s*([A-Za-z0-9][A-Za-z0-9\/\-]{1,29})/i;
+  var BILL_TO = /\b(?:bill(?:ed)?\s*to|buyer|sold\s*to|customer\s*(?:name|details)?\s*:)/i;
+  var LABEL_WORD = /^(invoice|date|dated|no|number|bill|ship|to|buyer|customer|name|details|mobile|phone|gstin|place|state)$/i;
+  // "Asha Menon Asha Menon" — the Bill To and Ship To columns side by side, same name.
+  function dedupeColumns(s) {
+    var w = String(s).trim().split(/\s+/);
+    if (w.length >= 2 && w.length % 2 === 0) {
+      var a = w.slice(0, w.length / 2).join(' '), b = w.slice(w.length / 2).join(' ');
+      if (a.toLowerCase() === b.toLowerCase()) return a;
+    }
+    return w.join(' ');
+  }
+  function mobileIn(s) {
+    var m = String(s || '').replace(/[()]/g, ' ').match(/(?:\+?91[\s\-]?)?\b([6-9]\d{4})[\s\-]?(\d{5})\b/);
+    return m ? m[1] + m[2] : '';
+  }
+  function readInvoiceHeader(text) {
+    var lines = normalizeLines(text);
+    var out = { invoiceNo: '', date: '', customerName: '', customerPhone: '', fromNeoTokyo: false, proforma: false };
+    if (!lines.length) return out;
+    var billIdx = -1;
+    for (var i = 0; i < Math.min(lines.length, 60); i++) { if (BILL_TO.test(lines[i])) { billIdx = i; break; } }
+    var head = lines.slice(0, billIdx > 0 ? billIdx : Math.min(lines.length, 14)).join(' \n ');
+    out.fromNeoTokyo = /\bneo\s*tokyo\b|neotokyo\.in/i.test(head);
+    out.proforma = /\bpro\s*-?\s*forma\b/i.test(head);
+
+    // Invoice number and date: on the label's own line ("Invoice No: 123"), or
+    // in a row of values under a row of labels ("Invoice No. Invoice Date"
+    // then "204492 23/09/2026"), as the shop's own template prints them.
+    for (var j = 0; j < Math.min(lines.length, 40) && !(out.invoiceNo && out.date); j++) {
+      var L = lines[j];
+      if (!/invoice|bill\s*no|\bdate\b|\bdated\b/i.test(L)) continue;
+      var same = L.match(INVOICE_NO_SAME_LINE);
+      if (same && /\d/.test(same[1]) && !LABEL_WORD.test(same[1]) && !out.invoiceNo) out.invoiceNo = same[1].replace(/[\/\-]+$/, '');
+      var dSame = L.match(/\b(?:invoice\s*date|dated|date)\b\s*[:\-]?\s*(.{6,20})/i);
+      if (dSame && !out.date) out.date = isoDateIn(dSame[1]);
+      if (/\b(?:invoice|bill)\s*(?:no|number|#)/i.test(L) && (!out.invoiceNo || !out.date)) {
+        for (var k = j + 1; k <= j + 5 && k < lines.length; k++) {
+          if (BILL_TO.test(lines[k])) break;
+          var row = lines[k].match(/^\s*([A-Za-z]{0,6}[\-\/]?\d[A-Za-z0-9\/\-]{1,24})\s+(.+)$/);
+          if (!row) continue;
+          var dd = isoDateIn(row[2]);
+          if (!dd) continue;
+          if (!out.invoiceNo) out.invoiceNo = row[1];
+          if (!out.date) out.date = dd;
+          break;
+        }
+      }
+    }
+    if (!out.date) {                      // a lone date near the top
+      for (var q = 0; q < Math.min(lines.length, billIdx > 0 ? billIdx + 1 : 15); q++) {
+        var dq = isoDateIn(lines[q]);
+        if (dq) { out.date = dq; break; }
+      }
+    }
+
+    // Who it was billed to: after the label on its line, else the next line.
+    if (billIdx >= 0) {
+      var after = lines[billIdx].replace(/^.*?\b(?:bill(?:ed)?\s*to|buyer|sold\s*to|customer\s*(?:name|details)?)\s*[:\-]?\s*/i, '')
+        .replace(/\bship(?:ped)?\s*to\b.*$/i, '').trim();
+      var cand = after && /[a-z]{2,}/i.test(after) ? after : (lines[billIdx + 1] || '');
+      cand = dedupeColumns(cand.replace(/\bship(?:ped)?\s*to\b.*$/i, '').replace(/^(?:name|m\/s|mr|mrs|ms)\.?\s*[:\-]?\s*/i, ''));
+      // a name, not an address or a number
+      if (/[a-z]{2,}/i.test(cand) && (cand.match(/\d/g) || []).length <= 2 && cand.split(/\s+/).length <= 8 && !NOISE_LINE.test(cand)) {
+        out.customerName = cand.replace(/[,;:]+$/, '').trim();
+      }
+      for (var p = billIdx; p < Math.min(lines.length, billIdx + 9); p++) {
+        if (/\b(?:place\s*of\s*supply|hsn|qty|items?\b)/i.test(lines[p]) && p > billIdx) break;
+        var ph = mobileIn(lines[p]);
+        if (ph) { out.customerPhone = ph; break; }
+      }
+    }
+    return out;
+  }
+
+  // The RMA kind for an invoice part (rma.js KIND_ORDER).
+  var KIND_OF_CATEGORY = { cpu: 'cpu', gpu: 'gpu', motherboard: 'motherboard', ram: 'ram', psu: 'psu', cooler: 'cooler' };
+  function rmaKindOf(category, name) {
+    var n = String(name || '');
+    if (category === 'storage' || (!category && /\b(ssd|nvme|hdd|hard\s*(disk|drive))\b/i.test(n))) {
+      return /\bhdd\b|hard\s*(disk|drive)|\b\d{4}\s*rpm\b|barracuda|ironwolf|skyhawk|\bwd\s*(purple|red)\b/i.test(n) && !/\b(ssd|nvme)\b/i.test(n) ? 'hdd' : 'ssd';
+    }
+    if (KIND_OF_CATEGORY[category]) return KIND_OF_CATEGORY[category];
+    if (/\bmonitor\b|\bdisplay\b|\b\d{2}(\.\d)?\s*(?:"|inch|in\b)|\b\d{2,3}\s*hz\b.*\b(ips|va|oled|qhd|fhd|uhd)\b|\b(ips|va|oled|qhd|fhd|uhd)\b.*\b\d{2,3}\s*hz\b/i.test(n)) return 'monitor';
+    if (/\b(keyboard|mouse|mice|headset|headphones?|earphones?|earbuds|webcam|speakers?|microphone|mic|gamepad|controller|mouse\s*pad|joystick)\b/i.test(n)) return 'peripheral';
+    if (/\b(laptop|notebook)\b/i.test(n)) return 'laptop';
+    return 'other';
+  }
+
+  // Charges, not parts: never offered as the part of an RMA.
+  var NOT_A_PART = /\b(labou?r|service\s*charges?|installation|assembly|assembling|delivery|shipping|courier\s*charges?|packing|handling|freight|os\s*install(ation)?|windows\s*install(ation)?)\b/i;
+  // Every product on the invoice, in the order printed, for "which part is
+  // this RMA for?". The eight build parts come from buildFromInvoice (its
+  // names and serials); every other priced product line is added after them.
+  function invoiceItems(text, catalogMatcher) {
+    var b = buildFromInvoice(text, catalogMatcher, {});
+    var cleanName = (typeof window !== 'undefined' && window.NeoQcMatcher && window.NeoQcMatcher.cleanName) || function (s) { return s; };
+    var order = {};
+    (b.candidateLines || []).forEach(function (r, i) { if (order[r.text] == null) order[r.text] = i; });
+    var items = [], used = {};
+    Object.keys(b.results).forEach(function (c) {
+      var r = b.results[c];
+      used[r.rawLine] = 1;
+      items.push({ category: c, kind: rmaKindOf(c, r.displayName), name: r.displayName, serial: r.serial || '',
+                   serials: (r.serials || []).slice(), price: r.priceInr, qty: r.quantity || 1, at: order[r.rawLine] != null ? order[r.rawLine] : 999 });
+    });
+    (b.candidateLines || []).forEach(function (row, i) {
+      if (used[row.text] || (row.rate == null && row.total == null)) return;
+      if (NOISE_LINE.test(row.text) || FOOTER_WORDS.test(row.text) || NOT_A_PART.test(row.text)) return;
+      var name = cleanName(row.text);
+      if (!looksLikeProductName(name) || name.split(/\s+/).length > 24) return;
+      var rk = rankCategories(row.text);
+      var cat = rk.topScore > 0 ? rk.ranked[0] : null;
+      if (cat === 'case' && !/\b(cabinet|chassis|tower|case)\b/i.test(name)) cat = null;
+      var sns = (row.serials || []).slice();
+      items.push({ category: cat, kind: rmaKindOf(cat, name), name: name, serial: sns[0] || '', serials: sns,
+                   price: row.rate, qty: row.qty || 1, at: i });
+    });
+    items.sort(function (a, b2) { return a.at - b2.at; });
+    items.forEach(function (it) { delete it.at; });
+    return { header: readInvoiceHeader(text), items: items };
+  }
+
   var api = {
+    readInvoiceHeader: readInvoiceHeader,
+    invoiceItems: invoiceItems,
+    rmaKindOf: rmaKindOf,
+    isoDateIn: isoDateIn,
     buildFromInvoice: buildFromInvoice,
     normalizeLines: normalizeLines,
     reconstructRows: reconstructRows,

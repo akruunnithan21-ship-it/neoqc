@@ -1,12 +1,14 @@
 {
   "name": "neo-qc",
-  "version": "1.22.5",
+  "version": "1.23.0",
   "description": "Neo Service — Neo Tokyo operations: builds, QC, service and RMA",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "build": "node build-helper.js selector && electron-builder --config electron-builder.json",
-    "sync-shared": "node sync-shared.js"
+    "sync-shared": "node sync-shared.js",
+    "test": "node tests/run.js",
+    "build:quiet": "node dev/quiet-build.js"
   },
   "keywords": [
     "pc",

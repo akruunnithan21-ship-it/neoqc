@@ -1003,6 +1003,9 @@
       if (vf.buildFinishedAt) rows.push({ at: vf.buildFinishedAt, what: 'Build timer stopped', result: fmtBuildTime(vf.buildDurationMs) || 'not a believable build time — left running', by: '' });
       var signed = (d.eventLog || []).filter(function (e) { return e && /signed off/i.test(e.event || ''); }).slice(-1)[0];
       if (signed) rows.push({ at: signed.timestamp, what: 'Stress testing signed off', result: '', by: signed.user || '' });
+      // 1.23 — the Bench's spec-check override (Ctrl+Alt+G) is an audited sign-off.
+      var ovr = specs.__specOverride;
+      if (ovr && ovr.at) rows.push({ at: ovr.at, what: 'Part check overridden by hand', result: 'all parts passed by the technician', by: ovr.by || '' });
       rows = rows.filter(function (r) { return r.at && !isNaN(Date.parse(r.at)); }).sort(function (a, b) { return Date.parse(a.at) - Date.parse(b.at); });
       if (rows.length > 14) rows = rows.slice(-14);
       body.innerHTML = rows.map(function (r) {

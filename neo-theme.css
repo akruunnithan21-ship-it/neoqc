@@ -258,7 +258,10 @@ body.sv-printing .num,
   /* 1.16.1: every accent token follows Settings → Appearance → Accent
      (app.js sets --primary-pink / -rgb / -hover on <html>). Neo pink stays
      the default; a green or blue accent now recolours all of them. */
-  --nt-brand: color-mix(in srgb, var(--primary-pink) 84%, #000);   /* accent TEXT (AA on white) */
+  /* accent TEXT. 1.23: --nt-brand-l is worked out per accent (app.js
+     applyAccentColor), deep enough for 4.5:1 on a tinted row; the mix is
+     only the fallback before an accent is applied. */
+  --nt-brand: var(--nt-brand-l, color-mix(in srgb, var(--primary-pink) 78%, #000));
   --nt-focus: var(--primary-pink);
   --nt-focus-halo: rgba(var(--primary-pink-rgb), 0.18);
   --nt-brand-tint: rgba(var(--primary-pink-rgb), 0.08);
@@ -285,7 +288,7 @@ body.sv-printing .num,
   --nt-aurora-blue: rgba(59, 130, 246, 0.04);
   --nt-aurora-violet: rgba(139, 92, 246, 0.04);
   --nt-blur: 24px;                    /* Settings → Appearance → Glass */
-  --nt-aur-a: 0.11;                   /* animated aurora strength (light) */
+  --nt-aur-a: 0.18;                   /* animated aurora strength (light); 1.23: was 0.11 (owner: "visible lightly") */
   --nt-font: 'NT Rupee', 'Outfit', 'Segoe UI', system-ui, sans-serif;
 }
 body.dark-mode {
@@ -327,7 +330,7 @@ body.dark-mode {
   --nt-aurora-pink: rgba(var(--primary-pink-rgb), 0.08);
   --nt-aurora-blue: rgba(59, 130, 246, 0.068);
   --nt-aurora-violet: rgba(139, 92, 246, 0.114);
-  --nt-aur-a: 0.16;
+  --nt-aur-a: 0.25;                   /* 1.23: was 0.16 */
 }
 
 /* ── 1.16.1 Neo Glass themes: Sand (warm light) and Midnight (deep dark), on
@@ -336,7 +339,7 @@ body.theme-sand {
   --bg-color: #F3EFE6;
   --bg-gradient: linear-gradient(135deg, #F7F3EB 0%, #EFE8DA 100%);
   --text-dark: #2A2622;
-  --text-muted: #6B635A;
+  --text-muted: #584F47;              /* 1.23: was #6B635A, 4.0:1 on a tinted (late) card */
   --stat-text: #2A2622;
   --glass-bg: rgba(255, 252, 246, 0.78);
   --glass-border: rgba(60, 40, 20, 0.09);
@@ -356,7 +359,7 @@ body.theme-midnight {
   --nt-chrome: rgba(8, 8, 12, 0.82);
   --nt-surface: #0C0C11;
   --nt-sunken: rgba(255, 255, 255, 0.035);
-  --nt-aur-a: 0.19;
+  --nt-aur-a: 0.28;                   /* 1.23: was 0.19 */
 }
 /* Glass: Soft / Normal / Strong (the blur behind the chrome and dialogs). */
 body.glass-soft { --nt-blur: 12px; }
@@ -403,6 +406,40 @@ body.dark-mode ::selection { background: rgba(var(--primary-pink-rgb), 0.32); }
 .titlebar-text { letter-spacing: 0.14em; font-weight: 600; }
 .titlebar-user { font-family: var(--nt-font); border-color: var(--nt-hairline); background: var(--nt-sunken); }
 .tbu-avatar { background: linear-gradient(135deg, color-mix(in srgb, var(--primary-pink) 75%, #fff), var(--primary-pink-hover, var(--primary-pink))); }
+
+/* 1.23 — white text on the accent. These carry white (or near-white) text on
+   an accent fill; inside them the accent is the deepened --accent-fill
+   (app.js applyAccentColor), so their own backgrounds and gradients need no
+   change. Neo pink is the same colour either way. */
+.primary-pink-btn, .tbu-avatar, .am-av, .ov2-av, .cd-av, .sv2-sb-av {
+  --primary-pink: var(--accent-fill, #DA1A5D);
+  --primary-pink-hover: var(--accent-fill-hover, #BC1F59);
+}
+.tbu-avatar, .am-av, .ov2-av, .cd-av, .sv2-sb-av { --primary-pink: var(--accent-fill-deep, #DA1A5D); }
+
+/* 1.23 — small labels on the light themes (Light and Sand). They were a muted
+   grey dimmed again with opacity, 2:1 to 3.4:1; the grey alone passes. On a
+   tinted "late" card the bright red and amber become their text shades. */
+body .sv-k,
+body .ov-age-l,
+body .sv-empty,
+body .sv-col-hint,
+body .settings-sidebar-version { opacity: 1; }
+body .cd-pick.closed { opacity: 0.9; }
+/* The dark themes had the same on a tinted card: 2.4:1 to 4.1:1. */
+body.dark-mode .rma-card.risk-breached .rma-idle,
+body.dark-mode .ov-row.is-late .ov-age,
+body.dark-mode .tk-flag-red strong { color: var(--nt-danger-text); }
+body.dark-mode .tk-pri-high { color: #fbbf24; }
+body.dark-mode .sv2-sb-count.has-late { color: #1a0505; }
+body.light-mode .rma-card.risk-breached .rma-idle { color: color-mix(in srgb, var(--nt-danger-text) 88%, #000); }
+body.light-mode .rma-card.risk-breached .ops-late { color: color-mix(in srgb, var(--nt-danger-text) 85%, #000); }
+body.light-mode .rma-card.risk-soon .rma-idle { color: var(--nt-warning-text); }
+/* This hint sits straight on the page, over the moving glow (4.3:1 at worst). */
+body.light-mode .sv2-sb-hint { color: color-mix(in srgb, var(--text-muted) 78%, #000); }
+body.light-mode .sv-stat.has-breach { color: var(--nt-danger-text); }
+body.light-mode .tk-pri-high { color: #92400e; }
+body.light-mode .rma-fee-quoted { color: #8a3c05; }
 
 /* The rail: see "1.16.1 the rail" at the end of this file. */
 
@@ -517,20 +554,32 @@ body.dark-mode .sv2-step-s, body.dark-mode .sv2-step.is-now .sv2-step-dot { colo
 @keyframes nt-aur-2 { 0% { transform: translate3d(0, 0, 0) scale(1.05); } 50% { transform: translate3d(-18vmax, 12vmax, 0) scale(0.92); } 100% { transform: translate3d(-8vmax, 24vmax, 0) scale(1.1); } }
 @keyframes nt-aur-3 { 0% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(12vmax, -14vmax, 0) scale(1.15); } 100% { transform: translate3d(-10vmax, -6vmax, 0) scale(0.96); } }
 @keyframes nt-aur-4 { 0% { transform: translate3d(0, 0, 0) scale(0.95); } 50% { transform: translate3d(-14vmax, -10vmax, 0) scale(1.1); } 100% { transform: translate3d(-4vmax, -18vmax, 0) scale(1); } }
-body.aurora-subtle { --nt-aur-a: 0.06; }
-body.dark-mode.aurora-subtle { --nt-aur-a: 0.09; }
-body.aurora-vivid { --nt-aur-a: 0.17; }
-body.dark-mode.aurora-vivid { --nt-aur-a: 0.25; }
+/* 1.23 (owner: "make the aurora live and breathing and visible lightly in the
+   screens where the screens are transparent"). Stronger (the --nt-aur-a
+   values above), drifting about twice as fast so the movement is seen, and
+   breathing: the whole field swells and fades every 10 s. Opacity and
+   transform only, both on the compositor. It still holds still while a list
+   scrolls, in the background and under overlays (the Performance block). */
+.nt-aurora { animation: nt-breathe 10s ease-in-out infinite; }
+.nt-aurora .a1 { animation-duration: 24s; }
+.nt-aurora .a2 { animation-duration: 28s; }
+.nt-aurora .a3 { animation-duration: 32s; }
+.nt-aurora .a4 { animation-duration: 26s; }
+@keyframes nt-breathe { 0%, 100% { opacity: 0.68; } 50% { opacity: 1; } }
+body.aurora-subtle { --nt-aur-a: 0.10; }
+body.dark-mode.aurora-subtle { --nt-aur-a: 0.14; }
+body.aurora-vivid { --nt-aur-a: 0.27; }
+body.dark-mode.aurora-vivid { --nt-aur-a: 0.36; }
 body.aurora-off .nt-aurora { display: none; }
 body.dots-off .blueprint-dots { background-image: none; }
 
 /* Motion: Settings → Appearance → Reduce motion (or Windows' own setting). */
-body.motion-reduced .nt-aurora span { animation: none; }
+body.motion-reduced .nt-aurora span, body.motion-reduced .nt-aurora { animation: none; }
 body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::after {
   animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  .nt-aurora span { animation: none; }
+  .nt-aurora span, .nt-aurora { animation: none; }
   .primary-pink-btn:hover:not(:disabled) { transform: none; }
 }
 
@@ -584,6 +633,12 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 .rail-item.active:hover .rail-ic { transform: translateY(-2px) scale(1.06); }
 .rail-label { font-size: 0.6rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; transition: letter-spacing 0.3s ease, color 0.25s ease; }
 .rail-item:hover .rail-label { letter-spacing: 0.1em; }
+/* 1.23: when a label is wider than its button (CUSTOMERS), all labels are
+   drawn a touch smaller and tighter and do not widen on hover, so they stay
+   inside their buttons, clear of the pink marker, at one text size.
+   shell.js fitRailLabels() measures and sets .rail-tight. */
+.app-rail.rail-tight .rail-label,
+.app-rail.rail-tight .rail-item:hover .rail-label { font-size: 0.54rem; letter-spacing: 0.02em; }
 .rail-item.has-alert::after { top: 6px; right: 12px; box-shadow: 0 0 0 2px var(--nt-chrome); animation: nt-pulse 2s ease-in-out infinite; }
 @keyframes nt-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.25); } }
 .app-rail.rail-enter .rail-item { animation: nt-rail-in 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.2) both; }
@@ -777,7 +832,7 @@ body.dark-mode .settings-tab-btn { color: var(--text-muted); }
   select option::checkmark { color: var(--primary-pink); }
   select option:disabled { opacity: 0.45; }
   select optgroup { padding: 2px 0 4px; }
-  select optgroup::label, select optgroup legend {
+  select optgroup legend {
     display: block; padding: 8px 10px 4px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em;
     text-transform: uppercase; color: var(--text-muted);
   }
@@ -859,8 +914,10 @@ body.dark-mode { scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
    it. Its sweep takes 46–62 s, so the pause cannot be seen. */
 .nt-aurora.nt-hold span,
 .nt-aurora.nt-away span,
-body:has(> .modal-overlay.active, > .tk-overlay.open, > .bs-overlay.open, > .ch-overlay.open, > .qcb-overlay.open) > .nt-aurora span {
-  animation-play-state: paused;
+body:has(> .modal-overlay.active, > .tk-overlay.open, > .bs-overlay.open, > .ch-overlay.open, > .qcb-overlay.open) > .nt-aurora span,
+.nt-aurora.nt-hold, .nt-aurora.nt-away,
+body:has(> .modal-overlay.active, > .tk-overlay.open, > .bs-overlay.open, > .ch-overlay.open, > .qcb-overlay.open) > .nt-aurora {
+  animation-play-state: paused;   /* 1.23: the breathing pauses with the drift */
 }
 
 /* Full-screen pages (ticket and build summaries, customer history, the QC
@@ -885,12 +942,27 @@ body.dark-mode .modal-overlay { background: rgba(5, 5, 8, 0.6); }
 /* "With us", "Waiting on…" labels: readable on light themes (the bright teal
    and violet were made for dark). */
 body:not(.dark-mode) .sv-ball-shop, body:not(.dark-mode) .ov-ball-shop { color: #0f766e; }
-body:not(.dark-mode) .sv-ball-customer, body:not(.dark-mode) .ov-ball-customer { color: #b45309; }
+body:not(.dark-mode) .sv-ball-customer, body:not(.dark-mode) .ov-ball-customer { color: #9a4507; } /* 1.23 contrast: #b45309 was 4.48:1 on Sand */
 body:not(.dark-mode) .sv-ball-third_party, body:not(.dark-mode) .ov-ball-third_party { color: #6d28d9; }
 body.dark-mode .sv-ball-shop { color: #2dd4bf; }
 body.dark-mode .sv-ball-third_party { color: #a78bfa; }
 /* The chosen view (Board, To assign, Visits…) readable on dark themes. */
-body.dark-mode .sv2-seg-btn.on, body.dark-mode .rma-seg-btn.on { color: var(--nt-brand); }
+/* 1.23 contrast: white text on the dark theme's red (#F04438) is 3.8:1, and no
+   single red reads well both as text on near-black and under white text. So
+   solid red badges and chips that carry white text use a deeper red in dark
+   themes. (Light themes' red, #D92D20, already gives 4.8:1.) */
+body.dark-mode .bs-now.is-bad .bs-now-m,
+body.dark-mode .bs-cell.is-bad .bs-cell-ic,
+body.dark-mode .bs-part.is-bad .bs-chip-bad,
+body.dark-mode .bs-verdict.is-bad,
+body.dark-mode .bs-lv-bad,
+body.dark-mode .is-failed .cd-dot,
+body.dark-mode .svi-prio.prio-urgent,
+body.dark-mode .hr-due.late,
+body.dark-mode .hr-day-n.hr-day-late,
+body.dark-mode .ops-prio-urgent,
+body.dark-mode .sv2-pri-urgent { background: color-mix(in srgb, var(--status-urgent) 84%, #000); }
+body.dark-mode .sv2-seg-btn.on, body.dark-mode .rma-seg-btn.on { color: color-mix(in srgb, var(--primary-pink) 50%, #fff); } /* 1.23 contrast: was --nt-brand, 4.4:1 */
 /* Passed / done greens: readable on light themes. */
 body:not(.dark-mode) .cv-gate-note.ok,
 body:not(.dark-mode) .build-timer.done,
@@ -918,3 +990,12 @@ body:not(.dark-mode) .dr-pill.dr-status-pass { color: var(--nt-success-text); }
 .event-log-section:not(.collapsed) #event-log-header::after { content: 'Hide ▴'; }
 /* The × on a toast: a target a finger or a hurried mouse can hit. */
 .neo-toast-close { min-width: 26px; min-height: 26px; display: inline-grid; place-items: center; }
+
+/* 1.23 — a toast's action button ("Open" on a saved PDF). */
+.neo-toast-action {
+  flex: none; align-self: center; margin-left: 4px; padding: 5px 12px; border-radius: 8px; cursor: pointer;
+  font: inherit; font-size: 0.8rem; font-weight: 700; color: #fff; border: 0;
+  background: var(--accent-fill, var(--primary-pink));
+}
+.neo-toast-action:hover { filter: brightness(1.08); }
+.neo-toast-action:focus-visible { outline: 2px solid var(--primary-pink); outline-offset: 2px; }

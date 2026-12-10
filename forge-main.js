@@ -72,7 +72,8 @@ function register(ipcMain, deps) {
   let stopWorker = null;
   let stopCinebench = null;        // 1.23: Stop reaches Cinebench too
 
-  function track(p) { if (p) { kids.add(p); p.on('exit', () => kids.delete(p)); } return p; }
+  // 1.23 — also on main.js's list, which ends every test process when the app quits.
+  function track(p) { if (p) { kids.add(p); p.on('exit', () => kids.delete(p)); if (deps.trackChild) deps.trackChild(p); } return p; }
   function killTree(p) {
     try { p.kill(); } catch (e) { /* gone */ }
     if (p && p.pid && process.platform === 'win32') {
@@ -87,6 +88,7 @@ function register(ipcMain, deps) {
     const dll = path.join(dp, 'LibreHardwareMonitor', 'LibreHardwareMonitorLib.dll');
     if (!fs.existsSync(script) || !fs.existsSync(dll)) { out.send('forge:log', '[SENSORS] LibreHardwareMonitor is missing — no temperatures this time.'); return null; }
     const p = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-dllPath', dll], { windowsHide: true });
+    if (deps.trackChild) deps.trackChild(p);   // ended at quit (the run's finally ends it otherwise)
     let buf = '';
     p.stdout.on('data', (d) => {
       buf += d.toString();
@@ -130,7 +132,8 @@ function register(ipcMain, deps) {
       logPath: path.join(app.getPath('logs'), 'cinebench-forge.log'),
       ceilingSec: 1800, startupSec: 240, retries: 1, graceSec: 15,
       onLog: (m) => out.send('forge:log', m), logger: log,
-      onHandle: (h) => { stopCinebench = h && h.stop; if (stopRequested && stopCinebench) stopCinebench(); }
+      onHandle: (h) => { stopCinebench = h && h.stop; if (stopRequested && stopCinebench) stopCinebench(); },
+      onSpawn: deps.trackChild
     });
     stopCinebench = null;
     // 1.23 — a score Cinebench had already printed is kept even after Stop.

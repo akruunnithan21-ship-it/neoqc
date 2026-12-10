@@ -304,5 +304,14 @@
     '.own-row:hover{border-color:var(--primary-pink);background:var(--nt-brand-tint)}.own-row span{color:var(--text-muted);font-size:.8rem}';
   document.head.appendChild(css);
 
-  window.NeoOwnerTools = { open: open, unlock: unlock, isUnlocked: isUnlocked };
+  // 1.23 — sign-out (app.js closeSessionOverlays): the owner's 15-minute unlock
+  // ends with the session, and Owner tools and a waiting password prompt close.
+  // The unlock used to outlive the sign-out, so the next rank-5 sign-in on this
+  // PC opened Super admin, Owner tools and the Activity log without a password.
+  function lock() {
+    unlockedUntil = 0;
+    close();
+    Array.prototype.forEach.call(document.querySelectorAll('.own-overlay .own-cancel'), function (b) { b.click(); });
+  }
+  window.NeoOwnerTools = { open: open, unlock: unlock, isUnlocked: isUnlocked, lock: lock };
 })();

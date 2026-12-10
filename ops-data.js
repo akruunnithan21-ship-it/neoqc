@@ -714,7 +714,7 @@
     var c = readable();
     // Everyone, not a designation filter: service work is spread across
     // several job titles and a keyword match would quietly drop somebody.
-    var r = await timed(c.from('profiles').select('email, full_name, designation, active, tier').order('full_name'), READ_MS);
+    var r = await timed(c.from('profiles').select('email, full_name, designation, active, tier, avatar_url').order('full_name'), READ_MS);
     if (r && r.error) throw asError(r.error);
     if (gen !== generation || my !== seq.staff) return;
     staffList = ((r && r.data) || []).filter(function (p) { return p && p.full_name; });
@@ -1475,7 +1475,9 @@
     var e = String(email).toLowerCase();
     var hit = staffList.find(function (s) { return String(s.email || '').toLowerCase() === e; }) ||
               techList.find(function (t) { return String(t.email || '').toLowerCase() === e; });
-    return hit ? (hit.full_name || hit.name || String(email)) : String(email);
+    if (hit) return hit.full_name || hit.name || String(email);
+    // 1.23: a removed technician without a login (server v2.25 crew key).
+    return /@crew\.invalid$/i.test(e) ? 'A former technician' : String(email);
   }
   function role(module) {
     var M = window.NeoQcModules;
@@ -1807,7 +1809,9 @@
       var bcode = String(t.id || '').slice(-6).toUpperCase();
       var log = t.diagnostics && Array.isArray(t.diagnostics.eventLog) ? t.diagnostics.eventLog : [];
       log.forEach(function (e) {
-        if (e && name && e.user === name && Date.parse(e.timestamp) >= t0.getTime()) done.push({ kind: 'build', id: t.id, at: e.timestamp, title: String(e.event || ''), who: t.customerName || '', code: bcode });
+        // 1.23 — a bench PC writes "Name on PCNAME" (app.js benchActor): that is me too.
+        var u = e ? String(e.user || '') : '';
+        if (e && name && (u === name || u.indexOf(name + ' on ') === 0) && Date.parse(e.timestamp) >= t0.getTime()) done.push({ kind: 'build', id: t.id, at: e.timestamp, title: String(e.event || ''), who: t.customerName || '', code: bcode });
       });
       if (t.status !== 'completed' && lowerS(t.technicianEmail) === email) {
         now.push({ kind: 'build', id: t.id, title: 'New PC: ' + (typeof getStatusLabelText === 'function' ? getStatusLabelText(t.status) : t.status), who: t.customerName || '', code: bcode });
@@ -3356,6 +3360,58 @@
     return f;
   }
 
+  // 1.23 (server v2.25) — technicians without a login ("Manage technicians").
+  // {can_manage, people:[{email, name, kind:'account'|'crew', builds, service,
+  //  open_builds, open_service, can_remove, note}]}.
+  async function techRoster() {
+    readable();
+    if (!profile()) throw new Error('NEO_DENIED: Sign in first.');
+    var res = await rpc('tech_roster', {}, READ_MS);
+    var f = (res && typeof res === 'object' && !Array.isArray(res)) ? res : {};
+    if (!Array.isArray(f.people)) f.people = [];
+    return f;
+  }
+  // Leads only (the server checks). Both refresh the Service picker's list;
+  // the build picker reads build_tech_list each time a build opens.
+  async function crewAdd(name, builds, service) {
+    writable();
+    var res = await rpc('crew_add', { p_name: clean(name), p_builds: builds !== false, p_service: service !== false });
+    await reload('techs');
+    return res;
+  }
+  async function crewRemove(email) {
+    writable();
+    var res = await rpc('crew_remove', { p_email: clean(email) });
+    await reload('techs');
+    return res;
+  }
+  // 1.23 — adding and removing wait for the owner (rank 5), who decides in
+  // Super admin. crewAdd / crewRemove above only ASK (res.pending = true).
+  async function crewRequestCancel(id) {
+    writable();
+    return rpc('crew_request_cancel', { p_id: Number(id) });
+  }
+  async function crewRequests() {
+    readable();
+    if (!profile()) throw new Error('NEO_DENIED: Sign in first.');
+    var res = await rpc('crew_requests', {}, READ_MS);
+    var f = (res && typeof res === 'object' && !Array.isArray(res)) ? res : {};
+    if (!Array.isArray(f.pending)) f.pending = [];
+    if (!Array.isArray(f.recent)) f.recent = [];
+    return f;
+  }
+  async function crewRequestCount() {
+    readable();
+    if (!profile()) return 0;
+    return Number(await rpc('crew_request_count', {}, READ_MS)) || 0;
+  }
+  async function crewRequestDecide(id, approve, note) {
+    writable();
+    var res = await rpc('crew_request_decide', { p_id: Number(id), p_approve: approve === true, p_note: clean(note) });
+    await reload('techs');
+    return res;
+  }
+
   async function myWorkProfile() {
     readable();
     if (!profile()) throw new Error('NEO_DENIED: Sign in first.');
@@ -4133,6 +4189,13 @@
     buildQueueSend: buildQueueSend,
     buildAssign: buildAssign,
     buildTechList: buildTechList,
+    techRoster: techRoster,
+    crewAdd: crewAdd,
+    crewRemove: crewRemove,
+    crewRequestCancel: crewRequestCancel,
+    crewRequests: crewRequests,
+    crewRequestCount: crewRequestCount,
+    crewRequestDecide: crewRequestDecide,
     buildNotes: buildNotes,
     addBuildNote: addBuildNote,
     deleteBuildNote: deleteBuildNote,

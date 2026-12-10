@@ -1,0 +1,246 @@
+/* Neo Service — Help (help/help.js). Every colour is a theme token, so Light,
+   Dark, Sand, Midnight and every accent work without a rule of their own. */
+
+/* ── the ? button ─────────────────────────────────────────────────────────── */
+.nh-q {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 auto;
+  width: 18px; height: 18px; margin: 0 0 0 6px; padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--nt-hairline, rgba(0,0,0,.12));
+  background: var(--nt-surface, #fff);
+  color: var(--text-muted, #5E5E5E);
+  font: 700 11px/1 var(--nt-font, 'Outfit', sans-serif);
+  letter-spacing: 0; text-transform: none;
+  vertical-align: middle;
+  cursor: help;
+  opacity: .72;
+  transition: opacity .15s, color .15s, border-color .15s, background .15s, transform .15s;
+}
+.nh-q:hover, .nh-q:focus-visible {
+  opacity: 1;
+  color: var(--nt-brand, #DA1A5D);
+  border-color: var(--nt-brand, #DA1A5D);
+  background: var(--nt-brand-tint, rgba(218,26,93,.08));
+  transform: scale(1.08);
+}
+.nh-q-sm { width: 15px; height: 15px; font-size: 9.5px; margin-left: 4px; }
+.nh-q-demo { cursor: default; opacity: 1; }
+/* A ? never prints, never shows in a screenshot of a report. */
+@media print { .nh-q, .nh-pop, .nh-drawer, .nh-explain-bar { display: none !important; } }
+
+/* ── the small card ───────────────────────────────────────────────────────── */
+.nh-pop {
+  position: fixed; z-index: 20010;
+  width: 320px; max-width: calc(100vw - 20px);
+  padding: 14px 16px 12px;
+  border-radius: 16px;
+  background: var(--nt-surface, #fff);
+  color: var(--text-dark, #25282A);
+  border: 1px solid var(--nt-hairline, rgba(0,0,0,.08));
+  box-shadow: var(--nt-e3, 0 24px 64px rgba(0,0,0,.14));
+  font-family: var(--nt-font, 'Outfit', sans-serif);
+  animation: nh-in .14s ease-out;
+}
+.nh-pop-eyebrow, .nh-d-eyebrow, .nh-t-eyebrow {
+  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--nt-brand, #DA1A5D);
+}
+.nh-pop-title { font-size: 15px; font-weight: 700; margin: 2px 0 4px; }
+.nh-pop-text { margin: 6px 0 8px; font-size: 13.5px; line-height: 1.5; color: var(--text-dark); }
+.nh-pop-from { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.nh-pop-sign { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.nh-pop-steps { margin: 4px 0 4px 18px; padding: 0; font-size: 13px; line-height: 1.45; }
+.nh-pop-steps li { margin: 2px 0; }
+.nh-pop-more { font-size: 12px; color: var(--text-muted); margin: 2px 0 6px; }
+.nh-pop-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+
+.nh-btn {
+  border: 1px solid var(--nt-hairline, rgba(0,0,0,.1));
+  background: var(--nt-sunken, rgba(0,0,0,.04));
+  color: var(--text-dark);
+  border-radius: 12px; padding: 7px 12px;
+  font: 600 12.5px/1.2 var(--nt-font, 'Outfit', sans-serif);
+  cursor: pointer;
+}
+.nh-btn:hover { border-color: var(--nt-brand); color: var(--nt-brand); }
+.nh-btn-primary { background: var(--primary-pink, #DA1A5D); border-color: var(--primary-pink, #DA1A5D); color: #fff; }
+.nh-btn-primary:hover { background: var(--primary-pink-hover, #BC1F59); color: #fff; }
+.nh-k {
+  display: inline-block; padding: 0 5px; margin: 0 1px;
+  border: 1px solid var(--nt-hairline); border-bottom-width: 2px; border-radius: 6px;
+  background: var(--nt-sunken); font: 600 .92em/1.5 var(--nt-font, 'Outfit', sans-serif);
+  color: var(--text-dark); white-space: nowrap;
+}
+
+/* ── the drawer ───────────────────────────────────────────────────────────── */
+.nh-drawer {
+  position: fixed; z-index: 20000; top: 0; right: 0; bottom: 0;
+  width: 460px; max-width: 100vw;
+  display: flex; flex-direction: column;
+  background: var(--nt-chrome, rgba(255,255,255,.92));
+  -webkit-backdrop-filter: blur(var(--nt-blur, 24px)); backdrop-filter: blur(var(--nt-blur, 24px));
+  border-left: 1px solid var(--nt-hairline);
+  box-shadow: var(--nt-e3);
+  color: var(--text-dark);
+  font-family: var(--nt-font, 'Outfit', sans-serif);
+  transform: translateX(104%);
+  transition: transform .22s cubic-bezier(.2,.8,.2,1);
+  visibility: hidden;
+}
+.nh-drawer.open { transform: none; visibility: visible; }
+.nh-d-head { display: flex; align-items: center; gap: 8px; padding: 16px 16px 8px; }
+.nh-d-titles { flex: 1; min-width: 0; }
+.nh-d-title { font-size: 20px; font-weight: 700; }
+.nh-d-back, .nh-d-x {
+  width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--nt-hairline);
+  background: var(--nt-sunken); color: var(--text-dark); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.nh-d-back:hover, .nh-d-x:hover { color: var(--nt-brand); border-color: var(--nt-brand); }
+.nh-d-search { padding: 4px 16px 10px; }
+.nh-d-q {
+  width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--nt-input-border, #8C8C8C); background: var(--nt-surface); color: var(--text-dark);
+  font: 14px var(--nt-font, 'Outfit', sans-serif);
+}
+.nh-d-q:focus { outline: 2px solid var(--nt-focus); outline-offset: 1px; }
+.nh-d-body { flex: 1; overflow-y: auto; padding: 4px 16px 20px; outline: none; }
+.nh-d-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 16px; border-top: 1px solid var(--nt-hairline); font-size: 12.5px;
+}
+.nh-d-pref { display: flex; align-items: center; gap: 6px; color: var(--text-muted); cursor: pointer; }
+
+.nh-sec { margin: 14px 0 6px; }
+.nh-h { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 8px; }
+.nh-link {
+  display: block; width: 100%; text-align: left; padding: 9px 12px; margin: 0 0 6px;
+  border-radius: 12px; border: 1px solid var(--nt-hairline); background: var(--nt-surface);
+  color: var(--text-dark); font-family: inherit; cursor: pointer;
+}
+.nh-link:hover { border-color: var(--nt-brand); background: var(--nt-brand-tint); }
+.nh-link-t { display: block; font-weight: 600; font-size: 14px; }
+.nh-link-s { display: block; font-size: 12.5px; color: var(--text-muted); margin-top: 2px; line-height: 1.4; }
+.nh-mods { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.nh-mod {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  padding: 10px 12px; border-radius: 12px; border: 1px solid var(--nt-hairline);
+  background: var(--nt-surface); color: var(--text-dark); font: 600 13px var(--nt-font, 'Outfit', sans-serif);
+  text-align: left; cursor: pointer;
+}
+.nh-mod:hover { border-color: var(--nt-brand); background: var(--nt-brand-tint); }
+.nh-mod-n { font-size: 11.5px; color: var(--text-muted); background: var(--nt-sunken); border-radius: 999px; padding: 1px 7px; }
+.nh-card-btn {
+  display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left;
+  padding: 12px; margin-bottom: 8px; border-radius: 14px; border: 1px solid var(--nt-hairline);
+  background: var(--nt-surface); color: var(--text-dark); font: 13.5px var(--nt-font, 'Outfit', sans-serif); cursor: pointer;
+}
+.nh-card-btn:hover { border-color: var(--nt-brand); background: var(--nt-brand-tint); }
+.nh-card-ic { font-size: 22px; line-height: 1; color: var(--nt-brand); width: 26px; text-align: center; }
+.nh-hint { font-size: 12.5px; color: var(--text-muted); line-height: 1.5; margin: 14px 0 0; }
+
+/* a guide */
+.nh-t-title { font-size: 21px; font-weight: 700; margin: 2px 0 6px; line-height: 1.25; }
+.nh-t-sum { font-size: 14.5px; line-height: 1.55; margin: 0 0 10px; }
+.nh-who {
+  display: flex; gap: 10px; align-items: baseline; padding: 8px 12px; border-radius: 12px;
+  background: var(--nt-info-tint); color: var(--text-dark); font-size: 13px; line-height: 1.45;
+}
+.nh-who-l { font-weight: 700; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--nt-info-text); }
+.nh-ul { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.55; }
+.nh-ul li { margin: 3px 0; }
+.nh-steps { list-style: none; counter-reset: nh; margin: 0; padding: 0; }
+.nh-steps > li {
+  counter-increment: nh; position: relative; padding: 2px 0 10px 36px; font-size: 13.5px; line-height: 1.55;
+}
+.nh-steps > li::before {
+  content: counter(nh); position: absolute; left: 0; top: 1px;
+  width: 24px; height: 24px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--nt-step-done, #25282A); color: var(--nt-step-done-fg, #fff);
+  font-size: 12px; font-weight: 700;
+}
+.nh-steps > li:not(:last-child)::after {
+  content: ''; position: absolute; left: 11.5px; top: 28px; bottom: 2px; width: 1px; background: var(--nt-hairline);
+}
+.nh-tip {
+  margin-top: 5px; padding: 6px 10px; border-radius: 10px; font-size: 12.5px;
+  background: var(--nt-warning-tint); color: var(--text-dark); border-left: 3px solid var(--nt-warning-text);
+}
+.nh-faq { border: 1px solid var(--nt-hairline); border-radius: 12px; margin-bottom: 6px; background: var(--nt-surface); }
+.nh-faq summary { cursor: pointer; padding: 9px 12px; font-weight: 600; font-size: 13.5px; }
+.nh-faq > div { padding: 0 12px 10px; font-size: 13.5px; line-height: 1.55; }
+.nh-t-tools { margin-top: 18px; display: flex; gap: 8px; }
+
+/* signs */
+.nh-signs { list-style: none; margin: 0; padding: 0; }
+.nh-sign { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--nt-hairline); }
+.nh-sign:last-child { border-bottom: 0; }
+.nh-sign-txt { flex: 1; min-width: 0; }
+.nh-sign-name { font-weight: 600; font-size: 13.5px; }
+.nh-sign-means { font-size: 13px; line-height: 1.5; color: var(--text-dark); opacity: .9; }
+.nh-sign-from {
+  margin-top: 3px; padding: 0; border: 0; background: none; color: var(--nt-brand);
+  font: 600 12px var(--nt-font, 'Outfit', sans-serif); cursor: pointer;
+}
+.nh-sw { flex: 0 0 auto; margin-top: 2px; box-sizing: border-box; }
+.nh-sw-chip {
+  min-width: 54px; max-width: 120px; padding: 3px 9px; border-radius: 999px; text-align: center;
+  background: var(--nh-bg); color: var(--nh-fg); font-size: 11.5px; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.nh-sw-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--nh-fg); margin: 5px 21px 0; }
+.nh-sw-ring { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--nh-fg); background: var(--nh-bg); margin: 3px 19px 0; }
+.nh-sw-bar { width: 5px; height: 26px; border-radius: 3px; background: var(--nh-fg); margin: 0 25px; }
+.nh-sw-icon {
+  width: 34px; height: 30px; margin: 0 10px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+  background: var(--nh-bg); color: var(--nh-fg); font-size: 16px; font-weight: 700;
+}
+.nh-sw-btn {
+  min-width: 54px; max-width: 120px; padding: 4px 9px; border-radius: 9px; text-align: center;
+  border: 1px solid var(--nh-fg); color: var(--nh-fg); background: var(--nh-bg);
+  font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.nh-sw-text { min-width: 54px; text-align: center; color: var(--nh-fg); font-weight: 700; font-size: 13px; }
+
+/* ── Point at anything ────────────────────────────────────────────────────── */
+body.nh-explaining, body.nh-explaining * { cursor: help !important; }
+body.nh-explaining .nh-explain-bar, body.nh-explaining .nh-explain-bar *,
+body.nh-explaining .nh-pop, body.nh-explaining .nh-pop * { cursor: default !important; }
+body.nh-explaining .nh-explain-bar button, body.nh-explaining .nh-pop button { cursor: pointer !important; }
+.nh-hover {
+  outline: 2px dashed var(--nt-focus, #DA1A5D) !important; outline-offset: 2px !important;
+  box-shadow: 0 0 0 5px var(--nt-focus-halo, rgba(218,26,93,.18)) !important;
+}
+.nh-explain-bar {
+  position: fixed; z-index: 20020; left: 50%; top: 12px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 40px);
+  padding: 9px 10px 9px 16px; border-radius: 14px;
+  background: var(--nt-surface); color: var(--text-dark); border: 1px solid var(--nt-focus);
+  box-shadow: var(--nt-shadow-brand, 0 8px 24px rgba(218,26,93,.25)), var(--nt-e2);
+  font: 13.5px/1.4 var(--nt-font, 'Outfit', sans-serif);
+  animation: nh-in .16s ease-out;
+}
+.nh-explain-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--nt-focus); box-shadow: 0 0 0 4px var(--nt-focus-halo); animation: nh-pulse 1.6s infinite; }
+
+@keyframes nh-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; } }
+.nh-explain-bar { animation-name: nh-in-bar; }
+@keyframes nh-in-bar { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes nh-pulse { 50% { box-shadow: 0 0 0 7px transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .nh-drawer, .nh-q { transition: none; }
+  .nh-pop, .nh-explain-bar, .nh-explain-dot { animation: none; }
+}
+
+/* ── one guide printed as an SOP sheet ────────────────────────────────────── */
+body.nh-print { background: #fff; color: #111; padding: 28px 36px; font-family: 'Outfit', 'Segoe UI', sans-serif; }
+body.nh-print .nh-print-head { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #777; border-bottom: 1px solid #ddd; padding-bottom: 8px; margin-bottom: 14px; }
+body.nh-print .nh-t-tools, body.nh-print .nh-sign-from { display: none; }
+body.nh-print .nh-link { border: 0; padding: 2px 0; }
+body.nh-print .nh-link-t::before { content: '• '; }
+body.nh-print .nh-steps > li::before { background: #111; color: #fff; }
+
+/* The screen's own ?, at the end of its header bar. */
+.nh-q-lg { width: 26px; height: 26px; font-size: 13px; margin-left: 10px; align-self: center; opacity: .85; }
+/* The guide's reading area takes focus for the keyboard, without a frame. */
+.nh-d-body:focus, .nh-d-body:focus-visible { outline: none; box-shadow: none; }

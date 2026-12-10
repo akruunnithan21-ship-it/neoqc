@@ -1093,7 +1093,69 @@
     return n;
   }
 
+  // 1.23 — one rule for the round initials on every screen (Overview team,
+  // Service board, Customer desk, customer history). They used three rules, so
+  // a three-word name was AC on one screen and AA on another, and a one-word name
+  // got a lone letter. Now: the first letters of the first and last words; a
+  // one-word name gives its first two letters (Rahul → RA). Bracketed notes
+  // ("(phone)") and punctuation are ignored. Nothing usable → '?'.
+  function initials(name) {
+    var s = String(name == null ? '' : name).replace(/\([^)]*\)/g, ' ').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+    var w = s ? s.split(/\s+/) : [];
+    if (!w.length) return '?';
+    var first = Array.from(w[0]);
+    var out = w.length > 1 ? first[0] + Array.from(w[w.length - 1])[0] : first.slice(0, 2).join('');
+    return out.toUpperCase();
+  }
+
+  // 1.23 — a person's own photo (My profile) in place of their initials.
+  // Looks the name up in the staff list (NeoQcData.staff, which now reads
+  // avatar_url). Returns '' when there is no photo, so callers keep initials.
+  // Only https links are used; the URL is made safe for a style="" value.
+  function photoFor(name) {
+    var key = String(name == null ? '' : name).replace(/\([^)]*\)/g, ' ').trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!key) return '';
+    var D = window.NeoQcData, list = [];
+    try { list = (D && typeof D.staff === 'function' && D.staff()) || []; } catch (e) { list = []; }
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      if (String(s.full_name || s.name || '').trim().replace(/\s+/g, ' ').toLowerCase() !== key) continue;
+      var u = String(s.avatar_url || '');
+      return /^https:\/\//i.test(u) ? u : '';
+    }
+    return '';
+  }
+  // The inner markup of a round avatar: the initials, with the person's photo
+  // laid over them when they have one. If the photo cannot load (old link, no
+  // internet) the image draws nothing (alt="") and the initials still show.
+  // Use as  '<span class="X' + a.cls + '"' + a.attr + '>' + a.text + '</span>'.
+  function avatarBits(name) {
+    var letters = esc(initials(name));
+    var url = photoFor(name);
+    if (!url) return { cls: '', attr: '', text: letters };
+    return {
+      cls: ' has-photo',
+      attr: '',
+      text: letters + '<img class="nq-av-photo" src="' + esc(url) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false">'
+    };
+  }
+
+  // A photo that cannot load is removed, so the initials under it show
+  // cleanly (no broken-image mark). One listener for the whole page; image
+  // errors do not bubble, so it listens in the capture phase.
+  document.addEventListener('error', function (e) {
+    var t = e.target;
+    if (t && t.tagName === 'IMG' && t.classList && t.classList.contains('nq-av-photo')) {
+      var host = t.parentNode;
+      t.remove();
+      if (host && host.classList) host.classList.remove('has-photo');
+    }
+  }, true);
+
   window.NeoQcUI = {
+    initials: initials,
+    photoFor: photoFor,
+    avatarBits: avatarBits,
     esc: esc,
     errText: errText,
     errCode: errCode,

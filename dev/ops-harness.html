@@ -211,7 +211,7 @@
       </div>
       <div class="nav-controls">
         <input type="text" id="ov-search" class="sv-search" placeholder="Customer, device, code, technician…" autocomplete="off">
-        <select id="ov-filter" class="filter-select">
+        <select id="ov-filter" class="filter-select" aria-label="Filter the list">
           <option value="attention">Needs attention</option>
           <option value="open" selected>Everything open</option>
           <option value="builds">Builds only</option>
@@ -711,6 +711,8 @@ function switchScreen(mode) {
   <script src="../modules.js"></script>
   <script src="../ops-ui.js"></script>
   <script src="../ops-data.js"></script>
+  <script src="../tech-roster.js"></script>
+  <script src="../shared/invoice-import.js"></script>
   <script>
 // Demo data, forced: the harness has no database and must never pretend to.
 (function () {

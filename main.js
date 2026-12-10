@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, crashReporter } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { exec, spawn, execSync } = require('child_process');
+const { exec, spawn, execSync, spawnSync } = require('child_process');
 const { Worker } = require('worker_threads');
 const os = require('os');
 const { autoUpdater } = require('electron-updater');
@@ -149,6 +149,55 @@ function checkAdminElevated() {
   }
 }
 
+// 1.23 — every test tool a run starts, so closing Neo Service never leaves one
+// running. Windows does not end a child process when its parent exits: Prime95
+// (up to 48 hours), FurMark, the sensor script and the dialog dismisser below
+// (which presses OK/Yes on "Error"/"Warning" windows) used to carry on alone.
+const liveChildren = new Set();
+function trackChild(p) {
+  if (p && p.pid) {
+    liveChildren.add(p);
+    p.once('exit', () => liveChildren.delete(p));
+  }
+  return p;
+}
+// Synchronous on purpose: it runs as the app quits, and each process tree must
+// be gone before Neo Service is.
+function killLiveChildren(why) {
+  if (!liveChildren.size) return;
+  log.warn(`Stopping ${liveChildren.size} test process(es): ${why}`);
+  for (const p of liveChildren) {
+    try { spawnSync('taskkill', ['/F', '/T', '/PID', String(p.pid)], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); }
+    catch (e) { /* already gone */ }
+  }
+  liveChildren.clear();
+}
+app.on('will-quit', () => killLiveChildren('Neo Service is closing'));
+
+// 1.23 — nothing closes Neo Service in the middle of a test without asking:
+// the window's X / Alt+F4, Settings → Restart, and installing an update all
+// used to quit at once. true = go ahead (no test running, or the person chose
+// to stop it). quitConfirmed stops a second question when one quit leads to
+// another (an update install closes the window).
+let quitConfirmed = false;
+function okToQuitDuringRun(action, goLabel) {
+  if (quitConfirmed || !benchJournal.isRunning()) return true;
+  const opts = {
+    type: 'warning',
+    title: 'A test is running',
+    message: 'A stress test is running on this PC.',
+    detail: action + ' stops it before it finishes, and closes the test tools.',
+    buttons: ['Keep testing', goLabel],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true
+  };
+  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const go = (parent ? dialog.showMessageBoxSync(parent, opts) : dialog.showMessageBoxSync(opts)) === 1;
+  if (go) quitConfirmed = true;
+  return go;
+}
+
 // Launches a background PowerShell watcher that auto-accepts known benchmark dialogs
 // Returns the spawned PowerShell process so it can be killed later
 function startDialogDismisser() {
@@ -203,7 +252,7 @@ function startDialogDismisser() {
       windowsHide: true
     });
     ps.unref();
-    return ps;
+    return trackChild(ps);   // detached: only an explicit kill ends it
   } catch(e) {
     console.error('Dialog dismisser spawn error:', e);
     return null;
@@ -330,10 +379,25 @@ function createWindow() {
   mainWindow.webContents.on('unresponsive', () => {
     log.warn('Renderer became unresponsive — waiting for it to recover.');
   });
+  // 1.23 — load failures count too: only page crashes did, so a page that
+  // could not load (a broken install) reloaded every half second for ever.
+  let recentLoadFails = [];
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
     // -3 = ERR_ABORTED, normal for superseded in-app loads; ignore.
     if (errorCode !== -3) {
       log.error(`did-fail-load: ${errorCode} ${errorDescription} (${validatedURL})`);
+      const now = Date.now();
+      recentLoadFails = recentLoadFails.filter(t => now - t < 20000);
+      recentLoadFails.push(now);
+      if (recentLoadFails.length >= 3) {
+        log.error(`The page failed to load ${recentLoadFails.length} times in 20s — not reloading again.`);
+        try {
+          dialog.showErrorBox('Neo Service — Cannot load',
+            `Neo Service could not load its own page (${errorDescription || errorCode}).\n\n` +
+            `Please reinstall from the latest release, and send the log file to the developer:\n${log.transports.file.getFile().path}`);
+        } catch (e) { /* ignore */ }
+        return;
+      }
       if (mainWindow && !mainWindow.isDestroyed() && recentCrashes.length < 3) {
         setTimeout(() => { try { mainWindow.loadFile('index.html'); } catch (e) {} }, 500);
       }
@@ -341,6 +405,11 @@ function createWindow() {
   });
 
   mainWindow.loadFile('index.html');
+
+  // 1.23 — the X button and Alt+F4 ask first while a test is running.
+  mainWindow.on('close', (e) => {
+    if (!okToQuitDuringRun('Closing Neo Service', 'Stop the test and close')) e.preventDefault();
+  });
 
   // --- Renderer navigation hardening (defense-in-depth for the nodeIntegration
   // renderer). The app is a single local page. Block any navigation that would take
@@ -483,6 +552,9 @@ app.whenReady().then(() => {
       'Administrator Privileges Required',
       'Neo Service requires administrator privileges to access low-level CPU/GPU registers and temperature sensors. Please run the application as Administrator.'
     );
+    // 1.23 — process.exit skips will-quit, where the clean close is noted: the
+    // next proper start used to record this as "stopped without closing normally".
+    try { crashWatch.markClean(); } catch (e) { /* ignore */ }
     app.quit();
     process.exit(0);
   }
@@ -508,6 +580,9 @@ app.whenReady().then(() => {
 
   initDb();
   createWindow();
+
+  // 1.23 — true from "download" until it finishes or fails (see 'error' below).
+  let updateDownloading = false;
 
   // The app now ships as a single unified build (electron-builder.json publishes
   // only to the default "latest" channel), so we no longer branch the update
@@ -545,7 +620,10 @@ app.whenReady().then(() => {
     // Only surface real errors (network down, signature mismatch, etc.).
     const msg = err.message || '';
     const isNoRelease = msg.includes('404') || msg.includes('ERR_CONNECTION') || msg.includes('Cannot find latest');
-    if (!isNoRelease) {
+    // 1.23 — during a download every error shows (a dropped connection too):
+    // hiding it left the pill at "Downloading… N%" with no way to try again.
+    if (updateDownloading || !isNoRelease) {
+      updateDownloading = false;
       sendUpdateStatus('error', { message: msg });
     }
   });
@@ -556,6 +634,7 @@ app.whenReady().then(() => {
 
   // Prompt user to install update when ready
   autoUpdater.on('update-downloaded', (info) => {
+    updateDownloading = false;
     log.info(`Update version ${info.version} downloaded successfully.`);
     sendUpdateStatus('downloaded', { version: info.version });
     dialog.showMessageBox({
@@ -567,7 +646,12 @@ app.whenReady().then(() => {
       cancelId: 1
     }).then((result) => {
       if (result.response === 0) {
+        if (!okToQuitDuringRun('Installing the update', 'Stop the test and update')) {
+          log.info('Update install put off: a test is running.');
+          return;
+        }
         log.info('User approved restart. Quitting and installing update...');
+        killLiveChildren('installing an update');
         autoUpdater.quitAndInstall();
       } else {
         log.info('User chose to install update later.');
@@ -578,10 +662,18 @@ app.whenReady().then(() => {
   // Manual update controls triggered by pill click in renderer
   ipcMain.on('update:download', () => {
     log.info('User triggered update download via pill.');
-    autoUpdater.downloadUpdate();
+    updateDownloading = true;
+    // The 'error' event above reports a failure; this only keeps a rejected
+    // promise from going unhandled.
+    autoUpdater.downloadUpdate().catch(e => log.warn('update download failed:', e && e.message));
   });
   ipcMain.on('update:install', () => {
     log.info('User triggered quit-and-install via pill.');
+    if (!okToQuitDuringRun('Installing the update', 'Stop the test and update')) {
+      log.info('Update install put off: a test is running.');
+      return;
+    }
+    killLiveChildren('installing an update');
     autoUpdater.quitAndInstall();
   });
 
@@ -648,6 +740,9 @@ ipcMain.handle('app:open-logs', async () => {
   catch (e) { return { ok: false, error: e.message }; }
 });
 ipcMain.handle('app:relaunch', () => {
+  if (!okToQuitDuringRun('Restarting Neo Service', 'Stop the test and restart')) return false;
+  // app.exit skips will-quit, so the test tools are ended here.
+  killLiveChildren('restart from Settings');
   // 1.23 — app.exit skips will-quit: mark the quit clean here, or the next
   // start reports this relaunch as a crash.
   try { crashWatch.markClean(); } catch (e) { /* ignore */ }
@@ -1060,13 +1155,21 @@ ipcMain.handle('invoice:ocr-images', async (event, images) => {
 // serial can have. The renderer (serial-reader.js) sends PNGs and picks the
 // serial out of what comes back.
 let serialTess = null;         // { worker, idle }
+// 1.23 — the start is shared: two photos read at once used to start two
+// workers, and the first was never shut down.
+let serialTessStarting = null;
 async function serialTesseract() {
   if (serialTess) { clearTimeout(serialTess.idle); return serialTess.worker; }
-  const { createWorker } = require('tesseract.js');
-  const worker = await createWorker('eng', 1, { cachePath: ocrAssetDir(), cacheMethod: 'readOnly', gzip: false, logger: () => {} });
-  await worker.setParameters({ tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/:.#() ', preserve_interword_spaces: '1' });
-  serialTess = { worker, idle: null };
-  return worker;
+  if (!serialTessStarting) {
+    serialTessStarting = (async () => {
+      const { createWorker } = require('tesseract.js');
+      const worker = await createWorker('eng', 1, { cachePath: ocrAssetDir(), cacheMethod: 'readOnly', gzip: false, logger: () => {} });
+      await worker.setParameters({ tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/:.#() ', preserve_interword_spaces: '1' });
+      serialTess = { worker, idle: null };
+      return worker;
+    })().finally(() => { serialTessStarting = null; });
+  }
+  return serialTessStarting;
 }
 function serialTessRest() {
   if (!serialTess) return;
@@ -1380,11 +1483,25 @@ ipcMain.handle('sys:print-pdf', async (event, arg) => {
     });
 
     fs.writeFileSync(result.filePath, pdfData);
+    savedPdfs.add(path.resolve(result.filePath));
     return { success: true, filePath: result.filePath };
   } catch (err) {
     console.error("Print to PDF Error:", err);
     return { success: false, error: err.message };
   }
+});
+
+// 1.23 (owner: "add an open button once the pdf is generated and downloaded
+// in the selected location"). The "saved" message's Open button opens the PDF
+// in the PC's own PDF viewer. Only a file this app saved above, in this run,
+// can be opened: the page cannot name any other path (security #3).
+const savedPdfs = new Set();
+ipcMain.handle('pdf:open', async (event, filePath) => {
+  const p = typeof filePath === 'string' ? path.resolve(filePath) : '';
+  if (!p || !savedPdfs.has(p)) return { ok: false, error: 'Only a PDF Neo Service saved can be opened here.' };
+  if (!fs.existsSync(p)) return { ok: false, error: 'The PDF is not there any more (moved or deleted).' };
+  const err = await shell.openPath(p);
+  return err ? { ok: false, error: err } : { ok: true };
 });
 
 const crypto = require('crypto');
@@ -1485,7 +1602,7 @@ function runDiskSpdPhase({ exe, testFile, blockSize, queueDepth, durationSec, is
     let stdout = '';
     let settled = false;
     const done = (val) => { if (!settled) { settled = true; resolve(val); } };
-    const child = spawn(exe, args, { windowsHide: true });
+    const child = trackChild(spawn(exe, args, { windowsHide: true }));
     child.stdout.on('data', d => { stdout += d.toString(); });
     child.on('close', () => done(parseDiskSpdTotal(stdout)));
     child.on('error', () => done(null));
@@ -1640,31 +1757,18 @@ function resolveExecutable(providedPath, defaultExecutables) {
           if (match) return path.join(resolved, match);
           return path.join(resolved, exeFiles[0]); // fallback
         }
+        return '';   // a folder with no program in it: use the bundled copy
       }
       return resolved;
     }
   } catch (e) {
     console.error("resolveExecutable error:", e);
   }
-  return providedPath;
-}
-
-// Mocked Prime95 result for when the binary is missing but a torture test was requested.
-function mockPrime95Result(prime95Duration) {
-  return {
-    ranAt: new Date().toISOString(),
-    mode: 'blend',
-    durationRequestedSec: prime95Duration,
-    durationActualSec: prime95Duration,
-    workerCount: os.cpus().length,
-    overallResult: 'pass',
-    workers: Array.from({ length: os.cpus().length }, (_, i) => ({
-      id: i + 1, result: 'pass', errors: 0, roundingWarnings: 0, lastIterationMs: null
-    })),
-    errorSummary: [],
-    rawLogExcerpt: null,
-    toolVersion: 'mock'
-  };
+  // A path in Settings that does not exist (moved, or another PC's) answers ''
+  // so the caller falls back to the bundled copy. It used to be returned as is,
+  // which made a missing Prime95 "run" as a made-up pass, and Cinebench or
+  // FurMark fail as missing while the bundled ones were right there.
+  return '';
 }
 
 // Parse a Prime95 results.txt excerpt into a structured worker-level result.
@@ -1770,6 +1874,8 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
   const run = benchJournal.begin({ kind: 'stress', ticketId: (config && config.ticketId) || null, mode: serviceQc ? 'service-qc' : (config && config.mode) || null });
   if (!run) {
     const busy = benchJournal.active();
+    // 1.23 — a finished run whose result is not saved on its build yet.
+    if (busy && !busy.running) return { success: false, pendingSave: true, error: 'A finished test is waiting to be saved on its build.', pending: busy };
     return { success: false, busy: true, error: 'A test is already running on this PC.', running: busy };
   }
   const out = benchJournal.sender(run);
@@ -1825,7 +1931,8 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
     const gpuTempAt = [], gpuClockAt = [], gpuLoadAt = [], gpuPowerAt = [];
     const phases = [];
     const phaseOpen = {};
-    const phaseStart = (name) => { phaseOpen[name] = { name, from: tick, at: new Date().toISOString() }; };
+    // The window hears each phase too: its Time Remaining starts at 'stress'.
+    const phaseStart = (name) => { phaseOpen[name] = { name, from: tick, at: new Date().toISOString() }; out.send('sys:diag-phase', name); };
     const phaseEnd = (name) => {
       const p = phaseOpen[name]; if (!p) return;
       delete phaseOpen[name];
@@ -1842,6 +1949,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
     ], {
       windowsHide: true
     });
+    trackChild(monitorProc);
 
     let monitorBuffer = '';
     monitorProc.stdout.on('data', (data) => {
@@ -1956,6 +2064,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
         graceSec: 15,
         onLog: (msg) => out.send('sys:diag-log', msg),
         logger: log,
+        onSpawn: trackChild,
       });
       cinebenchScore = cb.score;   // null = NOT MEASURED; never an estimate
       phaseEnd('cinebench');
@@ -2133,7 +2242,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
       // -t = run torture test immediately, no GUI dialog (verified empirically
       // against this build: it starts straight into Blend-style load, no
       // pre-seeded config file needed).
-      const p95Proc = spawn(p95Exe, ['-t'], { cwd: p95Dir, windowsHide: true });
+      const p95Proc = trackChild(spawn(p95Exe, ['-t'], { cwd: p95Dir, windowsHide: true }));
 
       let p95PollTimer = null;
       let p95LastSize = 0;
@@ -2156,7 +2265,14 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
 
       const p95KillTimeout = setTimeout(() => {
         out.send('sys:diag-log', "Prime95 duration elapsed. Stopping torture test...");
-        spawn('taskkill', ['/F', '/IM', 'prime95.exe'], { windowsHide: true });
+        // 1.23 — only the Prime95 this run started: /IM prime95.exe ended every
+        // Prime95 on the PC, a customer's own copy too. If taskkill cannot start,
+        // end it directly, or the run would wait for it forever.
+        const k = spawn('taskkill', ['/F', '/T', '/PID', String(p95Proc.pid)], { windowsHide: true, stdio: 'ignore' });
+        k.on('error', (err) => {
+          log.warn('taskkill for Prime95 failed:', err && err.message);
+          try { p95Proc.kill(); } catch (e) { /* already gone */ }
+        });
       }, prime95Duration * 1000);
 
       p95Proc.on('exit', (code, signal) => {
@@ -2225,8 +2341,10 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
         checkAllDone();
       });
     } else if (runPrime95 && !hasP95) {
-      out.send('sys:diag-log', "Prime95 requested but binary not found — using mock result.");
-      prime95Result = mockPrime95Result(prime95Duration);
+      // Never a made-up result: it used to report a "pass" on every core here,
+      // and the QC report printed Prime95 as passed when it had never run.
+      out.send('sys:diag-log', "[WARN] Prime95 was asked for but prime95.exe was not found — Prime95 NOT RUN.");
+      prime95Result = { overallResult: 'not-run', durationRequestedSec: prime95Duration, errorSummary: ['prime95.exe was not found on this PC'] };
     }
 
     // 4. Start FurMark GPU stress test (using FurMark v2 CLI options)
@@ -2248,6 +2366,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
     ], {
       cwd: fmDir
     });
+    trackChild(furmarkProc);
 
     let furmarkStdout = '';
     furmarkProc.stdout && furmarkProc.stdout.on('data', d => { furmarkStdout += d.toString(); });
@@ -2453,7 +2572,7 @@ require('./forge-main').register(ipcMain, {
     ? path.join(process.resourcesPath, 'app.asar.unpacked', 'assets', 'diagnostics')
     : path.join(__dirname, 'assets', 'diagnostics')),
   diskSpdExe, enumerateSsdVolumes, runDriveBenchmark, runDiskSpdPhase, mibToMB,
-  parsePrime95Results, startDialogDismisser
+  parsePrime95Results, startDialogDismisser, trackChild
 });
 
 // IPC Handler: Verify System Hardware Ports

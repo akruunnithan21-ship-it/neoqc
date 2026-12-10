@@ -38,7 +38,7 @@
 .ov2-hero-s span { color: var(--text-dark); font-weight: 600; }
 .ov2-hanko {
   flex: none; padding: 6px 10px; border: 2px solid var(--primary-pink); border-radius: 6px;
-  color: var(--primary-pink); font-family: 'Yu Mincho', 'MS Mincho', 'Hiragino Mincho ProN', serif;
+  color: var(--nt-brand, var(--primary-pink)); font-family: 'Yu Mincho', 'MS Mincho', 'Hiragino Mincho ProN', serif;
   font-size: 1.15rem; font-weight: 700; letter-spacing: 0.12em; transform: rotate(6deg);
   opacity: 0.85; user-select: none;
 }
@@ -114,9 +114,14 @@
   background: linear-gradient(180deg, color-mix(in srgb, var(--primary-pink) 78%, #fff) 0%, var(--primary-pink) 55%, color-mix(in srgb, var(--primary-pink) 84%, #000) 100%);
   transition: height var(--dur-base) var(--ease);
 }
+/* 1.23: the late patch is a real hatch now. Its stripes were red on 75% red,
+   so at normal size the patch read as a solid red half and the bar looked
+   broken in two. Light stripes (the card colour mixed in) and a hairline
+   above it make "late" a marked part of the same bar, in either theme. */
 .ov2-pc-late {
   position: absolute; left: 0; right: 0; bottom: 0;
-  background: repeating-linear-gradient(135deg, var(--status-urgent) 0 4px, rgba(217, 45, 32, 0.75) 4px 8px);
+  background: repeating-linear-gradient(135deg, var(--status-urgent) 0 4px, color-mix(in srgb, var(--status-urgent) 42%, var(--nt-surface, #fff)) 4px 8px);
+  box-shadow: 0 -2px 0 var(--nt-surface, #fff);
   border-radius: 0 0 8px 8px;
 }
 .ov2-pc.is-empty .ov2-pc-n { color: var(--text-muted); font-weight: 500; }
@@ -178,3 +183,7 @@ body.dark-mode .ov2 .ov-row.is-late { background: linear-gradient(90deg, var(--n
   .ov2-tiles .ov-tile, .ov2-pc-fill { transition: none; }
   .ov2-tiles .ov-tile:hover { transform: none; }
 }
+
+/* 1.23: a person's own photo (My profile) in place of their initials. */
+.ov2-av.has-photo { position: relative; overflow: hidden; }
+.ov2-av .nq-av-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }

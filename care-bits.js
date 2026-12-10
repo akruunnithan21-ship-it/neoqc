@@ -27,14 +27,27 @@
   function openQs(kind, id) { return questions(kind, id).filter(function (q) { return q.status === 'open' && !q.answer; }); }
 
   // ── what was told, and what was promised ──────────────────────────────────
-  function told(kind, id) {
-    var d = D(), k = K();
-    var list = d && d.contactsOf ? d.contactsOf(kind, id) : [];
+  function toldIn(list, k) {
     var out = { last: null, next: null };
-    if (!k) return out;
     for (var i = 0; i < list.length; i++) {
       if (out.next == null && !out.last && list[i].next_update_at) out.next = k.ms(list[i].next_update_at);
       if (k.isTold(list[i])) { out.last = list[i]; break; }
+    }
+    return out;
+  }
+  function told(kind, id) {
+    var d = D(), k = K();
+    var out = { last: null, next: null };
+    if (!k) return out;
+    out = toldIn(d && d.contactsOf ? d.contactsOf(kind, id) : [], k);
+    // 1.23 — a warranty part's customer is often told through its service
+    // ticket (as care-model.js counts it): the later of the two is what they
+    // last heard. This chip used to say "Nothing logged" or an older date.
+    var u = kind === 'rma' && d && typeof d.unit === 'function' ? d.unit(id) : null;
+    if (u && u.service_job_id && d.contactsOf) {
+      var viaJob = toldIn(d.contactsOf('service', u.service_job_id), k);
+      if (viaJob.last && (!out.last || (k.ms(viaJob.last.at) || 0) > (k.ms(out.last.at) || 0))) out.last = viaJob.last;
+      if (out.next == null) out.next = viaJob.next;
     }
     return out;
   }

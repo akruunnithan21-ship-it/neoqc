@@ -460,6 +460,7 @@
     if (c.open) {
       if (ans) add('answered', 85, 'pink', 'The workshop answered: “' + (ans.text.length > 90 ? ans.text.slice(0, 88).trim() + '…' : ans.text) + '”');
       var toldThis = viaCurrent || (!!told && told.stage_key === c.stageKey);
+      c.toldThis = toldThis;   // 1.23 — the list's "told / not told" says what this rule decided
       if (c.ready && !toldThis) add('ready', 100, 'red', rule.noLog ? (c.kind === 'build' ? 'PC finished' : 'Ready for the customer') : c.kind === 'build' ? 'PC finished, customer not told yet' : 'Ready, customer not told yet');
       else if (c.ready && overQuiet && !waitAgreed) add('ready_wait', 60, 'amber', 'Ready for ' + fmtAgo(now - (c.since || now)) + ', not collected');
 
@@ -523,8 +524,14 @@
 
   function normPhone(v, C) {
     if (C && C.normPhone) { var n = C.normPhone(v); return C.phoneOk && C.phoneOk(n) ? n : ''; }
+    // 1.23 — without the catalog, the same steps as rma.js's copy of the rule
+    // (00 dropped, 0 + 10 digits = an Indian number), so a customer's parts
+    // and tickets still group under one number.
     var d = String(v == null ? '' : v).replace(/\D/g, '');
-    return d.length === 10 ? '91' + d : d.length >= 11 ? d : '';
+    if (d.slice(0, 2) === '00') d = d.slice(2);
+    if (d.length === 10) return '91' + d;
+    if (d.length === 11 && d.charAt(0) === '0') return '91' + d.slice(-10);
+    return d.length >= 11 && d.length <= 15 ? d : '';
   }
   // One customer per phone number. Without a number, one per case: a name is
   // not an identity.

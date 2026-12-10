@@ -291,5 +291,5 @@
     '.av-crash details{margin-top:6px;font-size:.76rem}.av-crash ul{margin:6px 0 0;padding-left:18px;color:var(--text-muted)}';
   document.head.appendChild(css);
 
-  window.NeoActivityView = { open: open };
+  window.NeoActivityView = { open: open, close: close };   // close: at sign-out (1.23)
 })();

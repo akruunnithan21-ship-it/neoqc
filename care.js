@@ -186,7 +186,7 @@
     if (!query) {
       if (view === 'late' && c.late) return ['red', (c.promiseKind === 'promised' ? 'Promised ' : c.promiseKind === 'collect' ? 'To collect by ' : 'Expected back ') + K.fmtDate(c.promised, now)];
       if (view === 'answer' && c.answer) return ['amber', 'Waiting for ' + c.answer];
-      if (view === 'ready' && c.ready) return ['green', 'Ready for ' + K.fmtAgo(now - (c.since || now)) + (c.lastTold && c.lastTold.stage_key === c.stageKey ? ', told' : ', not told')];
+      if (view === 'ready' && c.ready) return ['green', 'Ready for ' + K.fmtAgo(now - (c.since || now)) + (c.toldThis ? ', told' : ', not told')];
       if (view === 'nodate') return ['muted', c.stageLabel + (c.who ? ', with ' + c.who : '')];
     }
     if (c.due) return [c.noAnswerAt ? 'muted' : c.reasons[0].tone, c.noAnswerAt ? 'No answer ' + K.fmtAgo(now - c.noAnswerAt) + ' ago' : c.reasons[0].text];
@@ -194,6 +194,8 @@
     return ['muted', c.stageLabel];
   }
   function initials(n) {
+    var u = U();                                  // 1.23: the app's one rule
+    if (u && u.initials) return u.initials(n);
     var p = trim(n).replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean);
     return ((p[0] || '?').charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase();
   }
@@ -220,7 +222,7 @@
         if (b !== last) {
           last = b;
           var n = list.filter(function (x) { return K.bucketOf(leadCase(x)) === b; }).length;
-          html += '<h3 class="cd-group g-' + b + '">' + esc((K.BUCKETS.filter(function (x) { return x[0] === b; })[0] || ['', ''])[1]) + '<span>' + n + '</span></h3>';
+          html += '<h3 class="cd-group g-' + b + '" role="presentation">' + esc((K.BUCKETS.filter(function (x) { return x[0] === b; })[0] || ['', ''])[1]) + '<span>' + n + '</span></h3>';
         }
       }
       html += rowHtml(g, now);
@@ -249,7 +251,7 @@
     }).join('') + '</ol>';
   }
   function cell(k, v, sub, tone) {
-    return '<div class="cd-cell' + (tone ? ' ' + tone : '') + '"><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div>';
+    return '<div class="cd-cell' + (tone ? ' ' + tone : '') + '"><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>' + (sub ? '<dd class="cd-sub">' + esc(sub) + '</dd>' : '') + '</div>';   // 1.23: a dd, not a span (a dl holds dt/dd only)
   }
   function fact(k, v, html) {
     return v || html ? '<div class="cd-fact"><dt>' + esc(k) + '</dt><dd>' + (html || esc(v)) + '</dd></div>' : '';

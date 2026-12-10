@@ -49,12 +49,15 @@
     "!dev/**",
     "!docs/**",
     "!build/**",
-    "!deploy/**"
+    "!deploy/**",
+    "!assets/diagnostics/*.zip",
+    "!*.py",
+    "!output/**",
+    "!resume_run.bat"
   ],
   "asarUnpack": [
     "assets/diagnostics/**",
     "assets/ocr/**",
-    "*.py",
     "assets/benchmarks/**"
   ],
   "directories": {

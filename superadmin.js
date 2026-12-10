@@ -17,6 +17,13 @@
                  portal, Updates & about, Advanced)
     This PC    — app version, PC name, cloud connection, demo data, waiting events
 
+  1.23 (server v2.25) — "Waiting for you": a lead's request to add or remove
+  a technician without a login waits here for the owner's Approve or Decline
+  (owner, 2026-12-10: "the app asks for approval from me and I can only
+  approve it in my admin dashboard"). Only rank 5 can decide (the server
+  checks it), and only past this panel's password. A dot on Super admin in
+  the left supertab says something is waiting (checked every 3 minutes).
+
   window.NeoSuperAdmin = { open(), close(), isOpen() }.
 */
 (function () {
@@ -90,12 +97,13 @@
         '<div class="sa-who">' + esc([p.full_name, p.designation, 'Rank ' + (p.tier || '?')].filter(Boolean).join(' · ')) + '</div></div>' +
         '<div class="own-head-acts"><button type="button" class="own-x" aria-label="Close" title="Close (Esc)">×</button></div></header>' +
       '<div class="own-body sa-body">' +
+        '<section class="sa-group sa-appr"><h3>Waiting for you</h3><div id="sa-appr" role="status">Loading the requests…</div></section>' +
         GROUPS.map(function (g) {
           return '<section class="sa-group"><h3>' + esc(g[0]) + '</h3><div class="sa-grid">' + g[1].map(tile).join('') + '</div></section>';
         }).join('') +
         '<section class="sa-group"><h3>This PC</h3><dl class="sa-facts" id="sa-facts"><div><dt>Loading…</dt><dd></dd></div></dl></section>' +
       '</div>' +
-      '<footer class="own-foot">Only rank 5 sees Super admin. Each tile opens the tool that has always done the job; nothing here changes data by itself.</footer>' +
+      '<footer class="own-foot">Only rank 5 sees Super admin. Each tile opens the tool that has always done the job. Only Approve and Decline change data here.</footer>' +
     '</div>';
   }
 
@@ -122,6 +130,116 @@
       return '<div' + (r[2] ? ' class="is-' + r[2] + '"' : '') + '><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>';
     }).join('');
   }
+
+  // ── Waiting for you: technician requests (server v2.25) ─────────────────────
+  function D() { return window.NeoQcData; }
+  function errText(e) {
+    var u = window.NeoQcUI;
+    return String(u && u.errText ? u.errText(e) : (e && e.message) || e || 'Something went wrong.').replace(/^NEO_(GATE|DENIED):\s*/, '');
+  }
+  function ago(iso) {
+    var t = Date.parse(iso || '');
+    if (!t) return '';
+    var m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago';
+  }
+  function reqWhat(r) {
+    var pools = [r.builds ? 'Builds' : '', r.service ? 'Service' : ''].filter(Boolean).join(' and ');
+    return r.action === 'add' ? 'Add ' + r.name + (pools ? ' (' + pools + ')' : '') : 'Remove ' + r.name;
+  }
+  var declining = null;
+  function reqRow(r) {
+    var open = Number(r.open_jobs) || 0;
+    var sub = 'Asked by ' + (r.asked_by || 'someone') + (r.asked_at ? ' · ' + ago(r.asked_at) : '') +
+      (r.action === 'remove' && open ? ' · ' + open + ' open job' + (open === 1 ? '' : 's') + ' — approving is refused until they are given to someone else' : '') +
+      (r.action === 'add' ? ' · a technician without a login' : '');
+    var acts = declining === String(r.id)
+      ? '<input type="text" class="sa-note" data-ap-note maxlength="300" placeholder="Why not? (optional, the asker sees it)" aria-label="Reason for declining">' +
+        '<button type="button" class="secondary-btn sa-danger" data-ap-decline-go="' + esc(r.id) + '">Decline</button>' +
+        '<button type="button" class="secondary-btn" data-ap-keep>Back</button>'
+      : '<button type="button" class="primary-pink-btn" data-ap-approve="' + esc(r.id) + '">Approve</button>' +
+        '<button type="button" class="secondary-btn" data-ap-decline="' + esc(r.id) + '">Decline</button>';
+    return '<li class="sa-req"><div class="sa-req-m"><b>' + esc(reqWhat(r)) + '</b><span>' + esc(sub) + '</span></div><div class="sa-req-a">' + acts + '</div></li>';
+  }
+  function doneRow(r) {
+    var how = r.status === 'approved' ? 'Approved' : r.status === 'declined' ? 'Declined' : 'Taken back';
+    return '<li><span class="sa-st is-' + esc(r.status) + '">' + esc(how) + '</span> ' + esc(reqWhat(r)) +
+      '<small> · asked by ' + esc(r.asked_by || '—') + (r.decided_at ? ' · ' + esc(ago(r.decided_at)) : '') + (r.note ? ' · “' + esc(r.note) + '”' : '') + '</small></li>';
+  }
+  var apprData = null;
+  function paintApprovals(msg, kind) {
+    var box = host && host.querySelector('#sa-appr');
+    if (!box) return;
+    if (!apprData) { box.innerHTML = '<p class="sa-appr-msg' + (kind ? ' is-' + kind : '') + '">' + esc(msg || 'Loading the requests…') + '</p>'; return; }
+    var p = apprData.pending, done = apprData.recent;
+    box.innerHTML = (msg ? '<p class="sa-appr-msg' + (kind ? ' is-' + kind : '') + '">' + esc(msg) + '</p>' : '') +
+      (p.length ? '<ul class="sa-reqs">' + p.map(reqRow).join('') + '</ul>' : '<p class="sa-appr-msg">Nothing is waiting for you. Leads ask to add or remove technicians in the Technicians window.</p>') +
+      (done.length ? '<details class="sa-done"><summary>Decided recently (' + done.length + ')</summary><ul>' + done.map(doneRow).join('') + '</ul></details>' : '');
+  }
+  async function approvals(msg, kind) {
+    var d = D();
+    if (!d || typeof d.crewRequests !== 'function') { apprData = null; paintApprovals('Restart Neo Service to see requests.', 'warn'); return; }
+    try {
+      apprData = await d.crewRequests();
+      declining = null;
+      paintApprovals(msg, kind);
+    } catch (e) {
+      apprData = null;
+      paintApprovals(errText(e), 'warn');
+    }
+    refreshDot();
+  }
+  var apprBusy = false;
+  async function decide(id, approve, note) {
+    var d = D();
+    if (apprBusy || !d || typeof d.crewRequestDecide !== 'function') return;
+    apprBusy = true;
+    var r = (apprData && apprData.pending || []).filter(function (x) { return String(x.id) === String(id); })[0];
+    try {
+      await d.crewRequestDecide(id, approve, note);
+      var what = r ? reqWhat(r) : 'The request';
+      await approvals((approve ? 'Approved: ' : 'Declined: ') + what + '.', 'ok');
+      toast((approve ? 'Approved: ' : 'Declined: ') + what + '.', approve ? 'success' : 'info');
+    } catch (e) {
+      paintApprovals(errText(e), 'err');
+    } finally {
+      apprBusy = false;
+    }
+  }
+  function onApprovalClick(e) {
+    var t = e.target;
+    var a = t.closest('[data-ap-approve]');
+    if (a) { a.disabled = true; decide(a.getAttribute('data-ap-approve'), true); return true; }
+    var dl = t.closest('[data-ap-decline]');
+    if (dl) {
+      declining = dl.getAttribute('data-ap-decline');
+      paintApprovals();
+      var n = host && host.querySelector('[data-ap-note]');
+      if (n) n.focus();
+      return true;
+    }
+    var go = t.closest('[data-ap-decline-go]');
+    if (go) {
+      var note = host && host.querySelector('[data-ap-note]');
+      go.disabled = true;
+      decide(go.getAttribute('data-ap-decline-go'), false, note ? note.value : '');
+      return true;
+    }
+    if (t.closest('[data-ap-keep]')) { declining = null; paintApprovals(); return true; }
+    return false;
+  }
+
+  // The dot on Super admin while a request waits. Rank 5 only; no call for anyone else.
+  async function refreshDot() {
+    var d = D(), sh = window.NeoQcShell;
+    if (!sh || typeof sh.setRailAlert !== 'function') return;
+    if (!isSuper() || !cloud() || !d || typeof d.crewRequestCount !== 'function') { sh.setRailAlert('superadmin', false); return; }
+    var n = 0;
+    try { n = await d.crewRequestCount(); } catch (e) { n = 0; }
+    sh.setRailAlert('superadmin', n > 0);
+  }
+  setTimeout(refreshDot, 15000);
+  setInterval(refreshDot, 180000);
 
   function findBuild(code) {
     var c = String(code || '').replace(/^#/, '').trim().toLowerCase();
@@ -183,16 +301,23 @@
     document.body.appendChild(host);
     host.addEventListener('click', function (e) {
       if (e.target === host || e.target.closest('.own-x')) { close(); return; }
+      if (onApprovalClick(e)) return;
       var b = e.target.closest('[data-sa]');
       if (b) act(b.getAttribute('data-sa'));
     });
     host.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { e.stopPropagation(); close(); }
       if (e.key === 'Enter' && e.target && e.target.id === 'sa-code') { e.preventDefault(); act('owner'); }
+      if (e.key === 'Enter' && e.target && e.target.hasAttribute && e.target.hasAttribute('data-ap-note')) {
+        e.preventDefault();
+        var go = host && host.querySelector('[data-ap-decline-go]');
+        if (go) go.click();
+      }
     });
     var first = host.querySelector('.sa-go');
     if (first) { try { first.focus({ preventScroll: true }); } catch (e) { /* focus is a nicety */ } }
     facts();
+    approvals();
     return true;
   }
 
@@ -215,8 +340,18 @@
     '.sa-facts>div{padding:10px 12px;border-radius:12px;background:var(--nt-sunken);border:1px solid var(--nt-hairline)}' +
     '.sa-facts dt{font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted)}' +
     '.sa-facts dd{margin:3px 0 0;font-size:.9rem;font-weight:650}' +
-    '.sa-facts .is-ok dd{color:var(--nt-success-text)}.sa-facts .is-warn dd{color:var(--nt-warning-text)}';
+    '.sa-facts .is-ok dd{color:var(--nt-success-text)}.sa-facts .is-warn dd{color:var(--nt-warning-text)}' +
+    // 1.23 — Waiting for you
+    '.sa-appr-msg{margin:0 0 8px;font-size:.84rem;color:var(--text-muted)}.sa-appr-msg.is-ok{color:var(--nt-success-text)}.sa-appr-msg.is-warn{color:var(--nt-warning-text)}.sa-appr-msg.is-err{color:var(--nt-danger-text)}' +
+    '.sa-reqs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}' +
+    '.sa-req{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:12px 14px;border-radius:14px;background:var(--nt-warning-tint);border:1px solid color-mix(in srgb,var(--status-awaiting) 45%,transparent)}' +
+    '.sa-req-m{display:flex;flex-direction:column;gap:3px;min-width:0}.sa-req-m b{font-size:.94rem}.sa-req-m span{font-size:.78rem;color:var(--text-muted)}' +
+    '.sa-req-a{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sa-req-a .primary-pink-btn,.sa-req-a .secondary-btn{padding:7px 14px;border-radius:9px;font-size:.82rem}' +
+    '.sa-note{height:34px;min-width:240px;padding:4px 10px;border-radius:9px;border:1px solid var(--nt-input-border);background:var(--nt-surface);color:var(--text-dark);font:inherit;font-size:.84rem}' +
+    '.sa-danger{color:var(--nt-danger-text)!important;border-color:color-mix(in srgb,var(--status-urgent) 45%,transparent)!important}' +
+    '.sa-done{margin-top:10px;font-size:.82rem}.sa-done summary{cursor:pointer;color:var(--text-muted);font-weight:650}.sa-done ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}.sa-done small{color:var(--text-muted)}' +
+    '.sa-st{font-weight:750}.sa-st.is-approved{color:var(--nt-success-text)}.sa-st.is-declined{color:var(--nt-danger-text)}.sa-st.is-cancelled{color:var(--text-muted)}';
   document.head.appendChild(css);
 
-  window.NeoSuperAdmin = { open: open, close: close, isOpen: isOpen };
+  window.NeoSuperAdmin = { open: open, close: close, isOpen: isOpen, refreshDot: refreshDot };
 })();

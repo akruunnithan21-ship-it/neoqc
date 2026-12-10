@@ -192,6 +192,9 @@ body.dark-mode #staff-screen .qb-stage.s-waiting_qc { background: rgba(139, 92, 
 #staff-screen .qb-due.risk-overdue { background: var(--nt-danger-tint); border-color: transparent; color: var(--nt-danger-text); }
 #staff-screen .qb-due.risk-soon span,
 #staff-screen .qb-due.risk-overdue span { color: inherit; opacity: 0.8; }
+/* 1.23: the dimmed red date read 4.0:1 on its red tint, in every theme. */
+body #staff-screen .qb-due.risk-overdue span,
+body #staff-screen .qb-due.risk-soon span { opacity: 1; }
 #staff-screen .qb-due.none { color: var(--text-muted); }
 
 /* the empty board */
@@ -225,6 +228,8 @@ body.dark-mode #staff-screen .qb-stage.s-waiting_qc { background: rgba(139, 92, 
 #staff-screen .qb-archive .archive-table td { padding: 11px 14px; border-bottom: 1px solid var(--nt-hairline); vertical-align: middle; }
 #staff-screen .qb-archive .archive-table tbody tr:last-child td { border-bottom: 0; }
 #staff-screen .qb-archive .archive-table tr:hover td { background: var(--nt-sunken) !important; }
+#staff-screen .qb-archive .archive-table tr.archive-row-open { cursor: pointer; }
+#staff-screen .qb-archive .archive-table tr.archive-row-open:focus-visible { outline: 2px solid var(--nt-brand); outline-offset: -2px; }
 #staff-screen .qb-archive .archive-table .text-btn {
   padding: 4px 8px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; color: var(--text-dark);
 }

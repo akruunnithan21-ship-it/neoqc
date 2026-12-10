@@ -805,7 +805,11 @@ function setupBuildTimer() {
 //  syncTicketToCloud (the tickets guard ignores them from a plain upsert), and
 //  carried unchanged through every local save. These helpers read them.
 // ══════════════════════════════════════════════════════════════════════════
-const SERVER_OWNED_TICKET_FIELDS = ['technician', 'technicianEmail', 'assignedVia', 'assignedAt', 'queuedAt', 'offer', 'declinedEmails'];
+// 1.23 — handedOverAt/By too: set by their own call (Mark handed over, or the
+// website), never in the upsert. The form save rebuilt the ticket without them,
+// so this PC's copy said "not handed over" after a save.
+const SERVER_OWNED_TICKET_FIELDS = ['technician', 'technicianEmail', 'assignedVia', 'assignedAt', 'queuedAt', 'offer', 'declinedEmails',
+  'handedOverAt', 'handedOverBy'];
 
 function queueNowMs() {
   const Q = window.NeoQcQueue;
@@ -900,6 +904,17 @@ function canAssignBuilds() {
 // (desk, tech or lead) picks the technician in the ticket. canAssignBuilds()
 // stays the desk/lead test the Bench uses to show the whole floor.
 function canPickBuildTech() { return hasQcRole('desk'); }
+
+// 1.23 — who may open and save the build form: the same rule as the QC screen
+// (modules.js 'builds', mode 'staff') and the summary's Edit button. The form
+// had no check of its own, so any other way in (the flag bell's Open, an old
+// link) let anyone signed in, e.g. a sales executive, edit and save a build.
+function canEditBuildForm() {
+  if (!currentProfile) return false;
+  const M = window.NeoQcModules;
+  if (M && typeof M.canOpen === 'function') { try { return !!M.canOpen('staff'); } catch (e) { return false; } }
+  return hasQcRole('desk');
+}
 
 function myWorkPools() {
   const M = window.NeoQcModules;
@@ -1180,7 +1195,7 @@ function escapeHtmlLite(s) {
 // card into the top-right stack and auto-dismisses. Message is set via
 // textContent, so user-supplied text can never inject HTML. duration=0 = sticky.
 // Returns a dismiss() function so callers can close a sticky toast early.
-function showToast(message, type = 'info', duration = 5000) {
+function showToast(message, type = 'info', duration = 5000, opts = {}) {
   let stack = document.getElementById('neo-toast-stack');
   if (!stack) {
     stack = document.createElement('div');
@@ -1200,7 +1215,17 @@ function showToast(message, type = 'info', duration = 5000) {
   closeBtn.className = 'neo-toast-close';
   closeBtn.setAttribute('aria-label', 'Dismiss notification');
   closeBtn.innerHTML = '&times;';
-  toast.append(icon, msg, closeBtn);
+  toast.append(icon, msg);
+  // 1.23 — one action button (e.g. "Open" on a saved PDF).
+  if (opts && opts.action && typeof opts.action.fn === 'function') {
+    const act = document.createElement('button');
+    act.type = 'button';
+    act.className = 'neo-toast-action';
+    act.textContent = opts.action.label || 'Open';
+    act.addEventListener('click', () => { try { opts.action.fn(); } catch (e) { /* the action reports its own errors */ } });
+    toast.append(act);
+  }
+  toast.append(closeBtn);
 
   let dismissed = false;
   const dismiss = () => {
@@ -1216,6 +1241,21 @@ function showToast(message, type = 'info', duration = 5000) {
   if (duration > 0) setTimeout(dismiss, duration);
   return dismiss;
 }
+
+// 1.23 — "PDF saved" with an Open button (owner: "add an open button once the
+// pdf is generated and downloaded in the selected location"). Used by the QC
+// report here, the QC bench (qc-bench.js) and the delivery receipt (service.js).
+// main.js opens only a PDF it saved itself (pdf:open).
+window.neoPdfSaved = function (filePath, message) {
+  showToast(message, 'success', 15000, { action: { label: 'Open', fn: async () => {
+    try {
+      const r = await ipcRenderer.invoke('pdf:open', filePath);
+      if (r && r.ok === false) showToast('Could not open the PDF: ' + r.error, 'error', 8000);
+    } catch (e) {
+      showToast('Could not open the PDF: ' + (e && e.message ? e.message : e), 'error', 8000);
+    }
+  } } });
+};
 
 // ---- Confirm modal ----------------------------------------------------------
 // Promise-based replacement for native confirm(). Resolves true on confirm,
@@ -1999,6 +2039,50 @@ function setupSpecsAutocomplete() {
     });
   });
 }
+
+// 1.23 — an invoice for the RMA forms (rma.js): choose a PDF (the main
+// process shows the picker and sends its BYTES: invoice:pick, security #3) or
+// take a dropped File (opts.file), read its text the way the build form does
+// (text first, then OCR for invoices with no text inside), and return what
+// invoice-import.js finds: { name, file, header, items }. onStatus(text)
+// reports the slow steps. Resolves null when the person cancels the picker.
+window.NeoInvoiceRead = async function (opts) {
+  opts = opts || {};
+  const say = typeof opts.onStatus === 'function' ? opts.onStatus : () => {};
+  let pdf = null;
+  if (opts.file) {
+    pdf = { name: opts.file.name || 'invoice.pdf', bytes: new Uint8Array(await opts.file.arrayBuffer()) };
+  } else {
+    pdf = await ipcRenderer.invoke('invoice:pick');
+    if (!pdf) return null;
+    if (pdf.error) throw new Error(pdf.error);
+  }
+  if (!window.NeoQcInvoiceImport || typeof window.NeoQcInvoiceImport.invoiceItems !== 'function') {
+    throw new Error('The invoice reader is not loaded. Restart Neo Service.');
+  }
+  const name = pdf.name || 'invoice.pdf';
+  const bytes = pdf.bytes instanceof Uint8Array ? pdf.bytes : new Uint8Array(pdf.bytes || []);
+  // The PDF itself, for the part's photos (role "invoice"): made first, from a
+  // copy, because pdf.js may hand the bytes over to its worker while reading.
+  const file = opts.file || new File([bytes.slice()], name, { type: 'application/pdf' });
+  say('Reading ' + name + '…');
+  let text = '';
+  const parsed = await ipcRenderer.invoke('invoice:parse-pdf', bytes);
+  if (parsed && parsed.ok) text = parsed.text || '';
+  else if (parsed && parsed.error && /30 MB|No PDF/.test(parsed.error)) throw new Error(parsed.error);
+  const usable = window.NeoQcInvoiceOcr ? window.NeoQcInvoiceOcr.textIsUsable(text)
+    : (text.replace(/[^A-Za-z0-9]/g, '').length >= 40);
+  if (!usable) {
+    if (!window.NeoQcInvoiceOcr) throw new Error('This PDF has no readable text and the OCR reader is not loaded.');
+    say('This invoice has no text inside, so it is read from the page image (10–30 seconds)…');
+    text = await window.NeoQcInvoiceOcr.extractTextByOcr(bytes, (status, progress) => {
+      say('Reading the page image: ' + status + (progress != null ? ' ' + Math.round(progress * 100) + '%' : '') + '…');
+    });
+  }
+  if (!text || !text.trim()) throw new Error('Could not read any text from this invoice, even from the page image. Try a clearer scan.');
+  const r = window.NeoQcInvoiceImport.invoiceItems(text, catalogMatcher);
+  return { name: name, file: file, header: r.header, items: r.items };
+};
 
 // ==========================================================================
 // INVOICE IMPORT — fill Target Build Spec fields from a matched invoice build
@@ -3031,7 +3115,12 @@ function renderUserChip() {
       avEl.textContent = '';
     } else {
       avEl.style.backgroundImage = '';
-      avEl.textContent = first.charAt(0).toUpperCase();
+      // 1.23: the app's one initials rule (ops-ui.js), as in the account menu
+      // and My profile (it showed "A" beside their "AR"); an email gives the
+      // letters before the @.
+      const bare = first.replace(/@.*$/, '').trim();
+      const U = window.NeoQcUI;
+      avEl.textContent = (U && U.initials) ? U.initials(bare) : (bare || '?').charAt(0).toUpperCase();
     }
   }
 }
@@ -3068,9 +3157,8 @@ async function neoLogout() {
 }
 
 // v1.11 — per-person state that must not outlive a sign-in on a shared PC:
-// the bench's "Show all" escape hatch and the sales-executive list.
+// the sales-executive list.
 function resetSessionCaches() {
-  benchShowAll = false;
   salesExecsCache = null;
 }
 
@@ -3168,6 +3256,19 @@ function closeSessionOverlays() {
   // timer stops.
   const HR = window.NeoQcHr;
   if (HR && typeof HR.reset === 'function') run('NeoHR', () => HR.reset());
+  // 1.23 — the build summary, the QC bench, and the owner's panels and unlock:
+  // the next person to sign in on this PC must not find the last one's build
+  // open on screen, or the owner's password unlock still running.
+  const BS = window.NeoBuildSummary;
+  if (BS && typeof BS.close === 'function') run('The build summary', () => BS.close());
+  const QB = window.NeoQcBench;
+  if (QB && typeof QB.close === 'function') run('The QC bench', () => QB.close());
+  const SA = window.NeoSuperAdmin;
+  if (SA && typeof SA.close === 'function') run('Super admin', () => SA.close());
+  const AV = window.NeoActivityView;
+  if (AV && typeof AV.close === 'function') run('The activity log', () => AV.close());
+  const OT = window.NeoOwnerTools;
+  if (OT && typeof OT.lock === 'function') run('Owner tools', () => OT.lock());
   if (techAreaTimer) { clearInterval(techAreaTimer); techAreaTimer = null; }
 
   // The build ticket form, closed the way requestCloseTicketModal does after
@@ -3360,7 +3461,6 @@ function populateWelcomeTicketSelect() {
 //  ("Asif Varma"), so the two are matched on shared name tokens rather than
 //  string equality. Service heads and above see everything — they supervise.
 // ══════════════════════════════════════════════════════════════════════════
-let benchShowAll = false;
 
 function technicianMatchesProfile(techName, profile) {
   if (!techName || !profile) return false;
@@ -3386,7 +3486,7 @@ function benchTicketsFor(profile) {
   const active = (appState.tickets || []).filter(t => t && t.status !== 'completed');
   if (!profile) return active;
   const lead = benchIsLead(profile);
-  if (lead) return active;   // leads see the floor (benchShowAll only ever widens a lead's view)
+  if (lead) return active;   // leads see the floor (so the old "Show all" button could add nothing; removed)
   const me = String(profile.email || '').trim().toLowerCase();
   return active.filter(t => {
     const e = String(t.technicianEmail || '').trim().toLowerCase();
@@ -3417,8 +3517,6 @@ function renderBenchBoard() {
       ? 'All active builds on the floor.'
       : `Builds given to ${(currentProfile.full_name || '').split(' ')[0] || 'you'}.`;
   }
-  const showAllBtn = document.getElementById('btn-bench-showall');
-  if (showAllBtn) showAllBtn.classList.toggle('hidden', !(benchLead && hasQcRole('lead')));
 
   empty.classList.toggle('hidden', list.length > 0);
   grid.innerHTML = list.map(t => {
@@ -3430,7 +3528,11 @@ function renderBenchBoard() {
     const dRisk = t.status === 'completed' ? '' : deadlineRisk(t.deadline);
     const stage = isQueuedBuildTicket(t) ? 'Queued'
       : buildPct < 100 ? 'Assembly'
-      : qcPct < 100 ? 'QC & Testing' : 'Ready';
+      : qcPct < 100 ? 'QC & Testing'
+      // 1.23 — Ready only once the stress test is signed off (the finish rule);
+      // every check ticked but no sign-off used to read "Ready" here while the
+      // summary said it was waiting for the sign-off.
+      : t.stressSignedOff ? 'Ready' : 'Sign-off due';
     // 1.23 — greyed out until its checklist is ticked (benchLockOf).
     const lock = benchLockOf(t);
     const lockTitle = lock ? 'Locked until these are ticked in the build form: ' + lock.missing.join(', ') : '';
@@ -3479,13 +3581,6 @@ function setupBenchBoard() {
     renderBenchBoard();
     refresh.disabled = false;
   });
-  const showAll = document.getElementById('btn-bench-showall');
-  if (showAll) showAll.addEventListener('click', () => {
-    // Builds leads only (the button is hidden for everyone else); reset at sign-out.
-    if (!hasQcRole('lead')) return;
-    benchShowAll = true;
-    renderBenchBoard();
-  });
   const search = document.getElementById('bench-search');
   if (search) search.addEventListener('input', renderBenchBoard);
 }
@@ -3530,29 +3625,32 @@ function renderDashboard() {
   appState.tickets.forEach(function (t) {
     if (!t || !t.buildChecks || !t.qcChecks) return;
     if (t.status === 'completed') return;
-    var b = t.buildChecks, q = t.qcChecks;
-    var buildAll = b.cpuRamSsd && b.moboCase && b.cooler && b.cables && b.posted;
-    var qcAll = q.physCabinet && q.physMobo && q.physRam && q.physScrews &&
-                q.softWindows && q.softDrivers && q.softBios &&
-                q.portUsb && q.portVideo && q.portAudio && q.portWifi;
     // v1.9.8 — stress testing is a separate phase that ends with an explicit
-    // technician sign-off. Auto-completing on the build + QC checkboxes ALONE
-    // closed the ticket while stress testing was still pending, which pushed it
-    // out of the active dashboard and made the remaining progress impossible to
-    // track. A build is only finished once stress has been signed off too.
-    if (buildAll && qcAll && t.stressSignedOff) {
+    // technician sign-off; readyToFinish needs it as well as every check.
+    // 1.23 — a finish that could not sync (finishUnsynced) waits for a person
+    // to sign off or save again: promoting it here put a build the cloud never
+    // saw back in Finished builds on this PC only.
+    if (t.finishUnsynced) return;
+    if (readyToFinish(t)) {
+      _promotedTickets.push({ t: t, prevCompletedAt: t.completedAt || null });
       t.status = 'completed';
       if (!t.completedAt) t.completedAt = new Date().toISOString();
       t.updatedAt = new Date().toISOString();
-      _promotedTickets.push(t);
     }
   });
   if (_promotedTickets.length) {
     // Persist promotions locally + push to cloud so they survive restart and
-    // reach the customer dashboard immediately.
+    // reach the customer dashboard immediately. One that does not sync goes
+    // back to active builds (syncTicketToCloud answers false, never throws).
     saveDatabase().catch(function (e) { console.warn('Auto-complete local persist failed:', e); });
-    _promotedTickets.forEach(function (t) {
-      syncTicketToCloud(t).catch(function (e) { console.warn('Auto-complete cloud sync failed:', e); });
+    _promotedTickets.forEach(function (p) {
+      syncTicketToCloud(p.t).then(function (ok) {
+        if (ok) return;
+        holdUnsyncedFinish(p.t, p.prevCompletedAt);
+        saveDatabase().catch(function () {});
+        showToast((p.t.customerName || 'A build') + ': every check is done, but it could not sync, so it stays in active builds. Sign it off again once the connection is back.', 'warning', 10000);
+        renderDashboard();
+      });
     });
   }
 
@@ -3603,10 +3701,9 @@ function renderDashboard() {
       // Calculate percentages
       const buildPct = calculateBuildPercentage(t);
       const qcPct = calculateQcPercentage(t);
-      // v1.8.2 — stress-test progress on the card (same curve as the panels):
-      // asymptotic on run count, only the client sign-off reaches 100%.
-      const stressRuns = t.stressRuns || 0;
-      const stressPct = t.stressSignedOff ? 100 : (stressRuns <= 0 ? 0 : Math.min(90, Math.round(90 * (1 - Math.pow(0.5, stressRuns)))));
+      // Stress progress on the card: the same number as the build form's bar
+      // (stressProgressPercent: time under load, run count for old tickets).
+      const stressPct = stressProgressPercent(t);
       const isAwaitingParts = t.missingComponentsToggle;
       
       const isUrgent = checkIsUrgent(t.deadline);
@@ -3729,6 +3826,21 @@ function renderDashboard() {
       row.querySelector('.edit-row-btn').addEventListener('click', (e) => {
         e.stopPropagation();
         openTicketModal(t.id);
+      });
+      // A click on the row (not its buttons) opens the build summary, like a card.
+      row.classList.add('archive-row-open');
+      row.tabIndex = 0;
+      row.title = 'Open the summary';
+      const openRowSummary = () => {
+        const S = window.NeoBuildSummary;
+        if (S && typeof S.open === 'function') S.open(t.id);
+        else openTicketModal(t.id);
+      };
+      row.addEventListener('click', openRowSummary);
+      row.addEventListener('keydown', (e) => {
+        if (e.target !== row || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        openRowSummary();
       });
 
       archiveTable.appendChild(row);
@@ -3871,9 +3983,19 @@ function deadlineCountdown(deadlineStr) {
   if (!deadlineStr) return '';
   const d = new Date(deadlineStr);
   if (isNaN(d.getTime())) return '';
-  const days = Math.ceil((d.getTime() - Date.now()) / 86400000);
-  if (days < 0) return `Overdue ${Math.abs(days)}d`;
-  if (days === 0) return 'Due today';
+  // 1.23 — past the deadline always says Overdue (whole days once a day has
+  // gone), and the days left count calendar days on this PC. Math.ceil on
+  // hours said "Due today" for a build 3 hours overdue (ceil(-0.1) is -0) and
+  // "1 day left" for one due in 3 hours.
+  const msLeft = d.getTime() - Date.now();
+  if (msLeft <= 0) {
+    const late = Math.floor(-msLeft / 86400000);
+    return late >= 1 ? `Overdue ${late}d` : 'Overdue';
+  }
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  const dueDay = new Date(d.getTime()); dueDay.setHours(0, 0, 0, 0);
+  const days = Math.round((dueDay.getTime() - day0.getTime()) / 86400000);
+  if (days <= 0) return 'Due today';
   if (days === 1) return '1 day left';
   return `${days} days left`;
 }
@@ -3947,6 +4069,13 @@ async function requestCloseTicketModal() {
 }
 
 function openTicketModal(ticketId = null) {
+  // 1.23 — no QC role: a build opens its read-only summary instead of the form.
+  if (!canEditBuildForm()) {
+    const S = window.NeoBuildSummary;
+    if (ticketId && S && typeof S.open === 'function') S.open(ticketId);
+    else showToast('Only the QC team can change a build ticket.', 'info');
+    return;
+  }
   editingTicketId = ticketId;
   {
     const ot = ticketId ? (appState.tickets || []).find(x => x && x.id === ticketId) : null;
@@ -4549,6 +4678,8 @@ async function fillTechPicker(t, show) {
   if (!sel) return;
   show = !!show && canPickBuildTech();
   sel.classList.toggle('hidden', !show);
+  const manage = document.getElementById('btn-tech-roster');
+  if (manage) manage.classList.toggle('hidden', !show || !window.NeoTechRoster);
   if (!show || sel.dataset.loaded) return;
   sel.dataset.loaded = 'loading';
   const seq = ++techPickSeq;
@@ -4661,6 +4792,16 @@ function setupTechAreaButtons() {
     test.dataset.bound = '1';
     test.addEventListener('click', (e) => { e.preventDefault(); openBuildTestBench(editingTicketId); });
   }
+  // 1.23 — "Manage technicians": asks to add or remove (the owner approves in
+  // Super admin); the picker is read fresh each time a build opens.
+  const roster = document.getElementById('btn-tech-roster');
+  if (roster && !roster.dataset.bound) {
+    roster.dataset.bound = '1';
+    roster.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (window.NeoTechRoster) window.NeoTechRoster.open();
+    });
+  }
 }
 
 // 1.12.4 — "Test on this PC": from the edit ticket straight to the Bench test
@@ -4669,6 +4810,12 @@ function setupTechAreaButtons() {
 function openBuildTestBench(id) {
   if (!id) { showToast('Save the build first, then test it.', 'info'); return; }
   if (ticketFormDirty) { showToast('Save your changes to this build first, then test it.', 'warning'); return; }
+  // 1.23 — a locked build says what is missing here, with its form still open
+  // to tick it. It used to close the form and open an empty console (the
+  // console refuses a locked build, without saying why from here).
+  const lt = appState.tickets.find(x => x.id === id);
+  const lock = benchLockOf(lt);
+  if (lock) { explainBenchLock(lt, lock); return; }
   document.getElementById('ticket-modal').classList.remove('active');
   editingTicketId = null;
   ticketFormDirty = false;
@@ -5023,9 +5170,13 @@ function handleClientTicketSelect() {
 
   if (submitBtn) submitBtn.disabled = false;
   if (detectHwBtn) detectHwBtn.disabled = false;
-  if (runDiagBtn) {
+  // 1.23 — not while a test is running on this PC: a live update of the open
+  // build (another PC saving it, or this PC's own save coming back) ran this
+  // again and switched Run back on mid-test; pressing it wiped the running
+  // test's console capture. The label follows the mode (Extreme included).
+  if (runDiagBtn && !benchRunGoing()) {
     runDiagBtn.disabled = false;
-    if (typeof clientStressMode !== 'undefined') runDiagBtn.textContent = clientStressMode === 'throttle' ? '▶ Run Throttle Test' : '▶ Run Stability Test';
+    if (typeof clientStressMode !== 'undefined') runDiagBtn.textContent = stressModeLabel(clientStressMode);
   }
   if (checkWinBtn) checkWinBtn.disabled = false;
   if (typeof renderClientStressProgress === 'function') renderClientStressProgress();
@@ -5282,10 +5433,12 @@ async function savePortScanResult(data) {
   // are never mistaken for each other.
   try { renderMoboPorts(data); } catch (_) {}
 
-  if (!ticket.qcChecks) ticket.qcChecks = {};
-  ticket.qcChecks.portUsb = (data.usbControllers || []).length > 0;
-  ticket.qcChecks.portVideo = (data.videoOutputs || []).length > 0 || (data.gpus || []).length > 0;
-  ticket.qcChecks.portAudio = (data.audioEndpoints || []).length > 0;
+  // Seeing a USB controller or a sound device proves nothing about the sockets
+  // on the case, and ticking them here re-passed a USB port the case-port test
+  // had failed (the NDLNZ9 problem again). The checks follow the evidence:
+  // applyEvidenceChecks ticks USB/audio from the case-port test and video from
+  // the outputs this scan found.
+  applyEvidenceChecks(ticket);
 
   ticket.updatedAt = new Date().toISOString();
   appState.tickets[index] = ticket;
@@ -5368,10 +5521,39 @@ function setupPortsChecker() {
 }
 
 // Save ticket form data
+// 1.23 — one save at a time. A double-click on Save (or a second click while a
+// slow upload was still going) ran the whole save twice: on a new ticket the
+// form's id is still empty, so the second run made a second build.
+let ticketSaveBusy = false;
 async function handleTicketFormSubmit(e) {
   e.preventDefault();
+  if (ticketSaveBusy) return;
+  ticketSaveBusy = true;
+  const btn = document.getElementById('btn-save-ticket');
+  if (btn) btn.disabled = true;
+  try {
+    await saveTicketForm(e);
+  } finally {
+    ticketSaveBusy = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function saveTicketForm(e) {
+  e.preventDefault();
+  // 1.23 — the save checks too (a form left open across a sign-in change).
+  if (!canEditBuildForm()) { showToast('Only the QC team can change a build ticket.', 'warning'); return; }
   // 1.22 — a timer still running when the ticket is saved (and closed).
   if (editingTicketId && !(await buildTimerGuard('save'))) return;
+  // 1.23 — the build changed on another PC while this form was open (the
+  // banner): saving puts this form over those changes (a bench's results,
+  // say), so ask. It used to save over them without a word.
+  const conflictBanner = document.getElementById('ticket-conflict-banner');
+  if (editingTicketId && conflictBanner && !conflictBanner.classList.contains('hidden')) {
+    const go = await showConfirm('This build was changed on another PC while you had it open.\n\nSaving now puts what is in this form over those changes. To keep them, press Cancel, then Reload form on the banner.',
+      { title: 'Changed on another PC', okText: 'Save mine anyway', danger: true });
+    if (!go) return;
+  }
 
   // The form is `novalidate` (native HTML5 required-field validation silently
   // refuses to submit when a required field isn't focusable — e.g. empty specs
@@ -5405,11 +5587,19 @@ async function handleTicketFormSubmit(e) {
   // The field is this PC's time; it is saved as the moment it means.
   let deadline;
   const rawDeadline = deadlineVal ? new Date(deadlineVal) : null;
-  if (rawDeadline && !isNaN(rawDeadline.getTime())) deadline = rawDeadline.toISOString();
-  else deadline = new Date().toISOString();
   // An existing build's deadline is changed by QC leads only. The field holds
   // minutes, so an untouched one must not cut the seconds off the saved value.
   const beforeEdit = editingTicketId ? appState.tickets.find(t => t.id === editingTicketId) : null;
+  if (rawDeadline && !isNaN(rawDeadline.getTime())) deadline = rawDeadline.toISOString();
+  else if (beforeEdit && beforeEdit.deadline) deadline = beforeEdit.deadline;   // a cleared field keeps the old one
+  else {
+    // 1.23 — an empty deadline used to be saved as "now": the build was overdue
+    // the moment it was made.
+    showToast('Set the deadline before saving.', 'warning');
+    const f = document.getElementById('form-deadline');
+    if (f && !f.disabled) f.focus();
+    return;
+  }
   if (beforeEdit && beforeEdit.deadline && (!hasQcRole('lead') || formatDateTimeLocal(beforeEdit.deadline) === deadlineVal)) deadline = beforeEdit.deadline;
   // v1.11 — who builds it is SERVER-OWNED (the work queue). Saving the form
   // never changes it: technician and the queue/offer fields are carried from
@@ -5586,6 +5776,8 @@ async function handleTicketFormSubmit(e) {
       (existingTicket && existingTicket.specs && existingTicket.specs.__ssdSpec && existingTicket.specs.__ssdSpec.name === String(specStorage || '').trim() ? existingTicket.specs.__ssdSpec : null);
     if (onl) updatedTicket.specs.__ssdSpec = onl;
   }
+  // 1.23 — the Bench's spec-check override (Ctrl+Alt+G) is not on this form: keep it.
+  if (existingTicket && existingTicket.specs && existingTicket.specs.__specOverride) updatedTicket.specs.__specOverride = existingTicket.specs.__specOverride;
 
   // Persist per-category prices captured during autocomplete pick, so the
   // internal build value / tier still works when the ticket is reopened.
@@ -5717,12 +5909,12 @@ async function handleTicketFormSubmit(e) {
   updatedTicket.customerSupplied = readCustomerSuppliedFromForm();
   updatedTicket.specs.__customerSupplied = updatedTicket.customerSupplied;
 
-  // Sync checkbox with activation state
-  if (updatedTicket.qcChecks.softWindows && updatedTicket.specs.windowsActivationState !== 'Activated') {
-    updatedTicket.specs.windowsActivationState = 'Activated';
-  } else if (!updatedTicket.qcChecks.softWindows && updatedTicket.specs.windowsActivationState === 'Activated') {
-    updatedTicket.specs.windowsActivationState = 'Not Activated';
-  }
+  // 1.23 — the Windows box and the activation state are separate: the box says
+  // a person looked at Windows; the state is what a real check read (Auto-
+  // Detect here, or the Bench's activation check, which also tick the box when
+  // it reads Activated). Ticking the box used to write "Activated" (and
+  // unticking "Not Activated"), so the QC report could print an activation
+  // nobody checked: the box is needed before the Bench even opens the build.
 
   // Preserve existing event log from diagnostics
   if (existingTicket && existingTicket.diagnostics && existingTicket.diagnostics.eventLog) {
@@ -5806,6 +5998,13 @@ async function handleTicketFormSubmit(e) {
 
   await saveDatabase();
   const uploaded = await syncTicketToCloud(updatedTicket);
+  // 1.23 — a save that finishes the build counts only once it has synced.
+  let finishHeld = false;
+  if (!uploaded && updatedTicket.status === 'completed' && !(existingTicket && existingTicket.status === 'completed')) {
+    holdUnsyncedFinish(updatedTicket, null);
+    try { await saveDatabase(); } catch (e) { /* the held state shows anyway */ }
+    finishHeld = true;
+  }
   {
     const bc = updatedTicket.buildChecks || {}, qc = updatedTicket.qcChecks || {};
     activity('ticket-save', `Saved build ${ticketCode(updatedTicket.id)} (${updatedTicket.customerName || 'no name'}) — ${updatedTicket.status}`, {
@@ -5828,7 +6027,10 @@ async function handleTicketFormSubmit(e) {
       ? (pickedTech ? '✓ Ticket created.' : '✓ Ticket created — the Builds desk assigns a technician.')
       : '✓ Ticket created on this PC. It reaches the cloud once the connection is back.', uploaded ? 'success' : 'warning', uploaded ? 5000 : 9000);
   } else {
-    showToast(uploaded ? '✓ Ticket saved.' : '✓ Saved on this PC, but it could not reach the cloud. Save it again once the connection is back.', uploaded ? 'success' : 'warning', uploaded ? 5000 : 9000);
+    showToast(uploaded ? '✓ Ticket saved.'
+      : isPracticeTicket(updatedTicket) ? '✓ Practice build saved on this PC only. Practice builds never go to the cloud.'
+      : finishHeld ? 'Saved on this PC, but it could not reach the cloud, so the build stays in active builds. Save it again once the connection is back.'
+      : '✓ Saved on this PC, but it could not reach the cloud. Save it again once the connection is back.', uploaded ? 'success' : 'warning', uploaded ? 5000 : 9000);
   }
   if (pickedTech) assignPickedTech(updatedTicket.id, pickedTech, uploaded, curTech);
   } catch (err) {
@@ -6166,18 +6368,17 @@ async function setupClientMode() {
     // failed and nobody had looked at the BIOS or the Wi-Fi antenna.
     applyEvidenceChecks(t);
 
-    // Status transition
-    t.status = 'qc_testing';
-    const isQcFull = t.qcChecks.physCabinet && t.qcChecks.softWindows && t.qcChecks.softDrivers;
-    // v1.9.8 — do NOT close the ticket just because a Cinebench score landed.
-    // Stress testing is a separate phase that ends with an explicit technician
-    // sign-off; closing before that pulled the build out of the active dashboard
-    // while work was still in progress, so its remaining progress could no longer
-    // be tracked. It stays in 'qc_testing' until stress is signed off.
-    if (isQcFull && t.diagnostics.cinebench && t.stressSignedOff) {
-      t.status = 'completed';
-      t.completedAt = new Date().toISOString();
-    }
+    // Status: the one finish rule (readyToFinish). This used to finish a build
+    // on 3 of the 11 QC checks and none of the assembly checks, and stamped a
+    // new completedAt each time. A finished build stays finished while every
+    // check still holds; a check the new evidence fails puts it back in QC
+    // testing, as before. A new finish counts only once it syncs (below).
+    const wasDone = t.status === 'completed';
+    const prevCompletedAt = t.completedAt || null;
+    const finishes = readyToFinish(t);
+    t.status = finishes ? 'completed' : 'qc_testing';
+    if (finishes) t.completedAt = t.completedAt || new Date().toISOString();
+    const newlyFinished = finishes && !wasDone;
 
     // Add event log entry for client diagnostics submission
     if (t.diagnostics.cinebench) {
@@ -6203,6 +6404,12 @@ async function setupClientMode() {
       syncOk = false;
     }
 
+    if (syncOk && finishes) delete t.finishUnsynced;
+    if (!syncOk && newlyFinished) {
+      holdUnsyncedFinish(t, prevCompletedAt);
+      try { await saveDatabase(); } catch (e) { /* the held state shows anyway */ }
+    }
+
     if (syncOk) {
       if (syncStatus) { syncStatus.textContent = '✓ All data synced to cloud successfully. Safe to close or uninstall.'; syncStatus.className = 'client-sync-status success'; }
       if (submitBtn) { submitBtn.textContent = '✓ Synced'; }
@@ -6211,7 +6418,7 @@ async function setupClientMode() {
         switchScreen('client');
       }, 1800);
     } else {
-      if (syncStatus) { syncStatus.textContent = '✕ Cloud sync failed — data saved locally. Retry or check your network connection.'; syncStatus.className = 'client-sync-status error'; }
+      if (syncStatus) { syncStatus.textContent = '✕ Cloud sync failed — data saved locally.' + (newlyFinished ? ' The build stays in active builds until it syncs.' : '') + ' Retry or check your network connection.'; syncStatus.className = 'client-sync-status error'; }
       if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = '🔄 Retry Sync'; }
     }
   });
@@ -6400,7 +6607,7 @@ async function triggerSavePdf(ticketId) {
   const result = await ipcRenderer.invoke('sys:print-pdf', defaultFilename);
   if (result.success) {
     activity('report', `Saved the QC report of ${ticketCode(ticket.id)} (${ticket.customerName || ''}) as a PDF: ${lastReportStamp() || '—'}`, { file: String(result.filePath || '').split(/[\\/]/).pop() }, ticket.id);
-    showToast(`PDF report saved to:\n${result.filePath}`, 'success', 7000);
+    window.neoPdfSaved(result.filePath, `PDF report saved to:\n${result.filePath}`);
   } else if (result.error !== 'Cancelled') {
     showToast(`Failed to save PDF: ${result.error}`, 'error', 8000);
   }
@@ -8419,8 +8626,23 @@ function startCloudPolling() {
 
 // Upload a single ticket to Supabase. Resolves true when the row reached the
 // cloud, false otherwise (no client, an error, an exception) — never throws.
+// 1.23 — the practice builds (seedMockTickets: a fresh install, or Settings →
+// Reseed Demo Data) stay on this PC. Saving one used to upload it to the live
+// database, which the seed's own comment says must never happen.
+function isPracticeTicket(t) { return /^t_mock/.test(String((t && t.id) || '')); }
+
 async function syncTicketToCloud(ticket) {
   if (!supabaseClient || !ticket) return false;
+  if (isPracticeTicket(ticket)) { console.info(`Practice build ${ticket.id} stays on this PC.`); return false; }
+  // 1.23 — this PC's own upload comes back over realtime with the same time:
+  // mark it ours, or an open form shows "updated by another device" for it.
+  ownQueueActionAt[ticket.id] = Date.now();
+  // 1.23 — uploadPending (this PC only; the upsert below names its columns, so
+  // it is never uploaded) marks a build whose last upload failed. The poll
+  // (syncFromCloud → retryPendingUploads) tries it again; it used to wait for
+  // someone to edit that build again, and a newer copy from another PC could
+  // replace it meanwhile, losing a stress run or a sign-off.
+  const failed = () => { ticket.uploadPending = true; return false; };
   try {
     // The tickets table has no detected_specs column, but specs is JSONB and
     // already syncs — so nest the client-detected hardware inside specs.__detected
@@ -8475,8 +8697,9 @@ async function syncTicketToCloud(ticket) {
       });
     if (error) {
       console.error("Supabase upsert failed:", error.message);
-      return false;
+      return failed();
     }
+    delete ticket.uploadPending;
     // Mark that this ticket has reached the cloud at least once. syncFromCloud()
     // uses this to tell "deleted remotely" (cloudSynced && absent from cloud →
     // prune) apart from "created locally, not yet uploaded" (never synced → keep),
@@ -8486,8 +8709,30 @@ async function syncTicketToCloud(ticket) {
     return true;
   } catch (err) {
     console.error("Exception during ticket sync:", err);
-    return false;
+    return failed();
   }
+}
+
+// 1.23 — builds whose upload failed, sent again (one at a time) on each poll.
+// One that still fails keeps its mark for the next poll.
+let pendingUploadRun = null;
+function retryPendingUploads() {
+  if (pendingUploadRun || !supabaseClient || !currentProfile) return pendingUploadRun;
+  const list = (appState.tickets || []).filter(t => t && t.uploadPending && !isPracticeTicket(t));
+  if (!list.length) return null;
+  pendingUploadRun = (async () => {
+    let sent = 0;
+    for (const t of list) {
+      // Deleted, or replaced by a newer copy from the server, since the list was made.
+      if (!appState.tickets.includes(t) || !t.uploadPending) continue;
+      if (await syncTicketToCloud(t)) sent++;
+    }
+    if (sent) {
+      console.log(`Re-sent ${sent} build(s) whose earlier upload had failed.`);
+      try { await saveDatabase(); } catch (e) { /* the marks are cleared in memory */ }
+    }
+  })().finally(() => { pendingUploadRun = null; });
+  return pendingUploadRun;
 }
 
 // ── Builds waiting for build_queue_send (WQ-C1) ─────────────────────────────
@@ -8623,18 +8868,27 @@ function rerenderBuildViews(ticketId) {
 // Delete a single ticket from Supabase
 async function deleteTicketFromCloud(ticketId) {
   if (!supabaseClient) return;
+  // The build is already gone from this PC. If the cloud keeps it, the next
+  // sync brings it back, so say so instead of only logging it. A delete the
+  // server's row rules refuse comes back as "no error, 0 rows", hence count.
+  const failed = (why) => showToast('Deleted on this PC, but not in the cloud (' + why + '). It will come back at the next sync.', 'error', 10000);
   try {
-    const { error } = await supabaseClient
+    const { error, count } = await supabaseClient
       .from('tickets')
-      .delete()
+      .delete({ count: 'exact' })
       .eq('id', ticketId);
     if (error) {
       console.error("Supabase delete failed:", error.message);
+      failed(opsErrText(error));
+    } else if (count === 0) {
+      console.warn(`Cloud delete of ${ticketId} removed nothing.`);
+      failed('the server did not allow it, or it was already gone');
     } else {
       console.log(`Deleted ticket ${ticketId} from cloud.`);
     }
   } catch (err) {
     console.error("Exception during ticket deletion from cloud:", err);
+    failed(opsErrText(err));
   }
 }
 
@@ -8724,9 +8978,16 @@ async function syncFromCloud() {
     // prunes (a signed-out PC used to wipe its whole local cache here).
     const profileAtStart = currentProfile;
     const readerAtStart = await ticketReaderId();
-    const { data, error } = await supabaseClient
-      .from('tickets')
-      .select('*');
+    // 1.23 — read in pages: a reply stops at 1,000 rows, and every build past
+    // the first 1,000 would have been dropped from this PC as "deleted".
+    let data = [], error = null;
+    for (let from = 0; ; from += 1000) {
+      const page = await supabaseClient.from('tickets').select('*').order('id', { ascending: true }).range(from, from + 999);
+      if (page.error) { error = page.error; break; }
+      const rows = page.data || [];
+      data = data.concat(rows);
+      if (rows.length < 1000) break;
+    }
 
     if (error) {
       console.error("Failed to fetch cloud tickets:", error.message);
@@ -8762,12 +9023,20 @@ async function syncFromCloud() {
       const readerAtEnd = await ticketReaderId();
       const mayPrune = !!readerAtStart && readerAtEnd === readerAtStart &&
         !!currentProfile && currentProfile === profileAtStart;
-      if (mayPrune) appState.tickets = appState.tickets.filter(t => cloudIds.has(t.id) || !t.cloudSynced);
+      // 1.23 — two more guards. An empty answer while this PC holds builds that
+      // reached the cloud is read as "not allowed to read them" (a sign-in
+      // without staff rights gets [] since v2.22), never as "all deleted"; and
+      // a build whose last upload failed (uploadPending) is never dropped.
+      const emptyButHeld = data.length === 0 && appState.tickets.some(t => t && t.cloudSynced && !isPracticeTicket(t));
+      if (mayPrune && !emptyButHeld) appState.tickets = appState.tickets.filter(t => cloudIds.has(t.id) || !t.cloudSynced || t.uploadPending);
       if (appState.tickets.length !== oldLength) changed = true;
 
       await saveDatabase(); // Persist merged dataset locally
       console.log(`Pulled ${data.length} tickets, removed ${oldLength - appState.tickets.length} remotely-deleted tickets from Supabase cloud.`);
       if (changed) notifyBuildsChanged();
+      // Only once the server has answered, and only for the person who was
+      // signed in for the whole pull (a sign-out mid-pull sends nothing).
+      if (mayPrune) retryPendingUploads();
     }
   } catch (err) {
     console.error("Exception during database sync:", err);
@@ -9124,6 +9393,9 @@ function seedMockTickets() {
 let diagConsoleBuffer = [];
 // 1.21 — true while THIS page waits for a run it started (bench-journal.js).
 let diagRunStartedHere = false;
+// 1.23 — a test is running on this PC: started from this page, or one this
+// page reconnected to after a reload (diagReattachedRunId).
+function benchRunGoing() { return !!diagRunStartedHere || !!diagReattachedRunId; }
 const DIAG_CONSOLE_MAX = 2000;   // keep the synced JSONB payload bounded
 
 function logDiagLine(text) {
@@ -9424,17 +9696,29 @@ async function executeDiagnosticsWorkflow(isModal) {
     prime95Duration = p95El ? parseInt(p95El.value) : 1200;
   }
 
-  let timeRemaining = duration;
-  if (statusBox) {
-    statusBox.innerHTML = `Cinebench R23: <strong style="color: var(--status-testing)">Testing...</strong> | FurMark: <strong style="color: var(--status-testing)">Testing...</strong> | RAM: <strong style="color: var(--status-testing)">Testing...</strong> | ⏳ Time Remaining: <strong style="color: var(--primary-pink)">~${timeRemaining}s</strong>`;
-  }
+  // Cinebench and the SSD test run alone first (their length depends on the
+  // PC), then the torture part: the RAM/FurMark slice (`duration`, capped at
+  // 10 min for Stability and Extreme) with Prime95 alongside for its full
+  // length. So the countdown starts when main.js says the 'stress' phase has
+  // begun, from the longer of the two, and the run ends when that part does.
+  let timeRemaining = Math.max(duration || 0, runPrime95 ? (prime95Duration || 0) : 0);
+  let tortureStarted = false;
+  const showTimeLeft = () => {
+    if (!statusBox) return;
+    const left = !tortureStarted
+      ? `Cinebench and SSD first, then ~${fmtDuration(timeRemaining * 1000)}`
+      : '~' + (timeRemaining > 0 ? fmtDuration(timeRemaining * 1000) : '0s');
+    statusBox.innerHTML = `Cinebench R23: <strong style="color: var(--status-testing)">Testing...</strong> | FurMark: <strong style="color: var(--status-testing)">Testing...</strong> | RAM: <strong style="color: var(--status-testing)">Testing...</strong> | ⏳ Time Remaining: <strong style="color: var(--primary-pink)">${left}</strong>`;
+  };
+  const onDiagPhase = (e, name) => { if (name === 'stress') { tortureStarted = true; showTimeLeft(); } };
+  ipcRenderer.on('sys:diag-phase', onDiagPhase);
+  showTimeLeft();
 
   const timerInterval = setInterval(() => {
+    if (!tortureStarted) return;
     timeRemaining--;
     if (timeRemaining < 0) timeRemaining = 0;
-    if (statusBox) {
-      statusBox.innerHTML = `Cinebench R23: <strong style="color: var(--status-testing)">Testing...</strong> | FurMark: <strong style="color: var(--status-testing)">Testing...</strong> | RAM: <strong style="color: var(--status-testing)">Testing...</strong> | ⏳ Time Remaining: <strong style="color: var(--primary-pink)">~${timeRemaining}s</strong>`;
-    }
+    showTimeLeft();
   }, 1000);
 
   const prime95PanelId = (isModal ? 'modal-' : 'c-') + 'prime95-panel';
@@ -9467,10 +9751,22 @@ async function executeDiagnosticsWorkflow(isModal) {
 
   diagRunStartedHere = false;
   clearInterval(timerInterval);
+  ipcRenderer.removeListener('sys:diag-phase', onDiagPhase);
+  if (res && res.pendingSave) {
+    // 1.23 — a finished test (it ended while the window was reloading) is still
+    // to be saved on its build; starting another would have written over it.
+    btn.disabled = false;
+    btn.textContent = isModal ? "Run Stress Test & Auto-Fill" : stressModeLabel(clientStressMode);
+    if (pulseDot) { pulseDot.classList.remove('testing'); pulseDot.classList.add('idle'); }
+    const pt = res.pending && appState.tickets.find(x => x.id === res.pending.ticketId);
+    showToast(`A finished stress test${pt ? ' for ' + pt.customerName : ''} is not saved on its build yet. Open that build on the bench to save it, then start this one.`, 'warning', 10000);
+    checkActiveBenchRun();
+    return;
+  }
   if (res && res.busy) {
     // Another run is still going on this PC (started before a reload): show it.
     btn.disabled = false;
-    btn.textContent = isModal ? "Run Stress Test & Auto-Fill" : (clientStressMode === 'throttle' ? '▶ Run Throttle Test' : '▶ Run Stability Test');
+    btn.textContent = isModal ? "Run Stress Test & Auto-Fill" : stressModeLabel(clientStressMode);
     if (pulseDot) { pulseDot.classList.remove('testing'); pulseDot.classList.add('idle'); }
     showToast('A test is already running on this PC. Neo Service reconnected to it.', 'warning', 8000);
     checkActiveBenchRun();
@@ -9502,7 +9798,7 @@ async function finishDiagnosticsRun(res, isModal, ticketIdOverride, consoleLines
 
   btn.disabled = false;
   btn.textContent = isModal ? "Run Stress Test & Auto-Fill"
-    : (clientStressMode === 'throttle' ? '▶ Run Throttle Test' : '▶ Run Stability Test');
+    : stressModeLabel(clientStressMode);
 
   if (pulseDot) {
     pulseDot.classList.remove('testing');
@@ -9740,6 +10036,19 @@ async function finishDiagnosticsRun(res, isModal, ticketIdOverride, consoleLines
     }
   }
 
+  // 1.23 — the run is saved on ITS build (above). If someone opened another
+  // build on the bench while it ran, the result boxes on screen now hold this
+  // run's numbers, and Sync & Save would write them into that other build:
+  // show that build's own values again.
+  if (!isModal && ticketIdOverride && typeof clientActiveTicketId === 'function') {
+    const shown = clientActiveTicketId();
+    if (shown && shown !== ticketIdOverride) {
+      try { handleClientTicketSelect(); } catch (e) { console.warn('refreshing the open build failed:', e && e.message); }
+      const done = appState.tickets.find(x => x.id === ticketIdOverride);
+      showToast(`The stress test for ${(done && done.customerName) || 'the other build'} finished and is saved on that build.`, 'info', 8000);
+    }
+  }
+
   if (isModal) {
     updateModalDiagnosticsStatus();
   } else {
@@ -9831,7 +10140,7 @@ async function takeFinishedRun(run) {
       showToast(`✓ The stress test for ${t.customerName} finished while the window was reloading. Its results are saved.`, 'success', 9000);
     } else if (run.result) {
       const btn = document.getElementById('btn-run-auto-diagnostics');
-      if (btn && onClientBenchFor(tid)) { btn.disabled = false; btn.textContent = clientStressMode === 'throttle' ? '▶ Run Throttle Test' : '▶ Run Stability Test'; }
+      if (btn && onClientBenchFor(tid)) { btn.disabled = false; btn.textContent = stressModeLabel(clientStressMode); }
       showToast('The stress test that was running did not finish: ' + (run.result.error || 'unknown error'), 'error', 9000);
     }
   } finally {
@@ -10194,6 +10503,27 @@ function applyAccentColor(color) {
   root.style.setProperty('--primary-pink', a.primary);
   root.style.setProperty('--primary-pink-rgb', a.rgb);
   root.style.setProperty('--primary-pink-hover', a.hover);
+  // 1.23 — readable with ANY accent (neo-theme.css uses these). Cyan, green
+  // and gold are light colours: as text on a light theme they read about
+  // 2:1, and white text on them 2.4:1. Each accent is deepened (towards
+  // black, same hue) only as far as it needs: --nt-brand-l is the accent as
+  // TEXT on the light themes (4.5:1 even on a tinted, selected row);
+  // --accent-fill is the accent BEHIND white text (buttons, avatars).
+  // Neo pink already passes as a fill, so its buttons do not change.
+  const accentRgb = (h) => { const n = parseInt(String(h).slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const accentLum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const deepenAccent = (h, need) => {
+    let c = accentRgb(h);
+    for (let i = 0; i < 80 && 1.05 / (accentLum(c) + 0.05) < need; i++) c = c.map(v => v * 0.97);
+    return 'rgb(' + c.map(Math.round).join(', ') + ')';
+  };
+  root.style.setProperty('--nt-brand-l', deepenAccent(a.primary, 7.5));
+  root.style.setProperty('--accent-fill', deepenAccent(a.primary, 4.6));
+  root.style.setProperty('--accent-fill-hover', deepenAccent(a.hover, 5.4));
+  // Round avatars draw a gradient that starts lighter than the fill, so an
+  // accent that had to be deepened is deepened a little more for them.
+  const passesAsFill = 1.05 / (accentLum(accentRgb(a.primary)) + 0.05) >= 4.6;
+  root.style.setProperty('--accent-fill-deep', passesAsFill ? a.primary : deepenAccent(a.primary, 7));
   // The Neo Tokyo mark on the splash and sign-in screens follows the accent.
   ['splash-logo-grad', 'login-logo-grad'].forEach(id => {
     const grad = document.getElementById(id);
@@ -10490,7 +10820,7 @@ function checkSpecsMatch() {
     var target = (c.target || '').trim();
     var detected = (c.detected || '').trim();
     // Manual technician override (Ctrl+Alt+G) — force-passes this component.
-    if (specOverrides.has(c.cat)) { setChip(c.cat, 'physical', '✓ overridden'); return; }
+    if (specOverrideActive()) { setChip(c.cat, 'physical', '✓ overridden'); return; }
     // Customer-supplied / transferred part: not bought on this invoice, so a
     // difference from the target spec is expected, not a fault.
     if (isCustomerSupplied(c.cat)) { setChip(c.cat, 'size', '♻ customer part'); return; }
@@ -10549,6 +10879,7 @@ function checkSpecsMatch() {
       matchStatusEl.style.borderColor = 'rgba(16, 185, 129, 0.3)';
     }
   }
+  if (specOverrideActive()) showSpecOverrideBanner();
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -10873,6 +11204,24 @@ function openChecksOf(t) {
   const b = t.buildChecks || {}, q = t.qcChecks || {};
   return { build: BUILD_CHECK_KEYS.filter(k => !b[k]), qc: QC_CHECK_KEYS.filter(k => !q[k]) };
 }
+// 1.23 — the ONE finish rule, used by every path that finishes a build (the
+// sign-off, the ticket form, the bench's Sync & Save, the dashboard): stress
+// signed off and every assembly and QC check ticked. And a build is finished
+// only once that is saved AND synced; see holdUnsyncedFinish.
+function readyToFinish(t) {
+  if (!t || !t.stressSignedOff) return false;
+  const open = openChecksOf(t);
+  return !open.build.length && !open.qc.length;
+}
+// A finish that could not reach the cloud goes back to active builds, marked
+// finishUnsynced on this PC (never uploaded: syncTicketToCloud sends named
+// fields only) so the dashboard does not finish it again on its own, and the
+// sign-off button can be pressed again.
+function holdUnsyncedFinish(t, prevCompletedAt) {
+  t.status = 'qc_testing';
+  t.completedAt = prevCompletedAt || null;
+  t.finishUnsynced = true;
+}
 function signOffQuestion(t) {
   const open = openChecksOf(t);
   const runs = t.stressRuns || 0;
@@ -10902,10 +11251,11 @@ async function finishBuildAfterSignOff(t) {
   try { await saveDatabase(); } catch (e) { console.warn('saving the sign-off failed:', e && e.message); }
   let synced = false;
   try { synced = await syncTicketToCloud(t); } catch (e) { synced = false; }
+  if (finish && synced) delete t.finishUnsynced;
   if (finish && !synced) {
     // Not in the cloud yet: keep it in the active builds until it is.
-    t.status = prev.status === 'completed' ? 'qc_testing' : prev.status;
-    t.completedAt = prev.completedAt;
+    holdUnsyncedFinish(t, prev.completedAt);
+    if (prev.status !== 'completed') t.status = prev.status;
     try { await saveDatabase(); } catch (e) { /* stays signed off locally */ }
     showToast('Signed off, but it could not sync yet, so the build stays in active builds. Check the connection and press the sign-off again.', 'warning', 10000);
   } else if (finish) {
@@ -10984,32 +11334,47 @@ document.addEventListener('DOMContentLoaded', () => {
 //  Every override is recorded on the ticket and printed on the QC report —
 //  it is an audited manual sign-off, not a silent bypass.
 // ═══════════════════════════════════════════════════════════
-const specOverrides = new Set();
-
-function applySpecOverrideAll() {
-  ['mobo', 'cpu', 'gpu', 'ram', 'storage'].forEach(c => specOverrides.add(c));
-  if (typeof checkSpecsMatch === 'function') { try { checkSpecsMatch(); } catch (_) {} }
+// 1.23 — it is now really recorded, and on ONE build: specs.__specOverride
+// ({ at, by }, synced with specs and kept by the form save), a line in the
+// build's history, and a row in the QC report's test record. It used to live
+// in a page-wide Set: nothing was recorded anywhere, and the next build (or the
+// next person after a sign-out) showed "✓ overridden" too.
+function specOverrideTicket() {
+  const id = clientActiveTicketId();
+  return id ? (appState.tickets || []).find(x => x && x.id === id) || null : null;
+}
+function specOverrideActive() {
+  const t = specOverrideTicket();
+  return !!(t && t.specs && t.specs.__specOverride);
+}
+function showSpecOverrideBanner() {
   const el = document.getElementById('specs-match-status');
-  if (el) {
-    el.classList.remove('hidden');
-    el.textContent = '🔓 Verification manually overridden by technician (Ctrl+Alt+G) — recorded on the QC report.';
-    el.style.background = 'rgba(124,92,255,0.15)';
-    el.style.color = '#7c5cff';
-    el.style.borderColor = 'rgba(124,92,255,0.4)';
-  }
+  if (!el) return;
+  el.classList.remove('hidden');
+  el.textContent = '🔓 Verification manually overridden by technician (Ctrl+Alt+G) — recorded in this build\'s history and on its QC report.';
+  el.style.background = 'rgba(124,92,255,0.15)';
+  el.style.color = '#7c5cff';
+  el.style.borderColor = 'rgba(124,92,255,0.4)';
 }
 
 document.addEventListener('keydown', async (e) => {
-  if (e.ctrlKey && e.altKey && (e.code === 'KeyG' || e.key === 'g' || e.key === 'G')) {
-    e.preventDefault();
-    if (specOverrides.size) {
-      specOverrides.clear();
-      if (typeof checkSpecsMatch === 'function') { try { checkSpecsMatch(); } catch (_) {} }
-    } else {
-      if (!(await showConfirm('Override spec verification for this build?\n\nAll component checks will be force-passed and the override will be recorded on the QC report.', { title: 'Override spec verification', okText: 'Override', danger: true }))) return;
-      applySpecOverrideAll();
-    }
+  if (!(e.ctrlKey && e.altKey && (e.code === 'KeyG' || e.key === 'g' || e.key === 'G'))) return;
+  e.preventDefault();
+  const t = specOverrideTicket();
+  if (!t) { showToast('Choose the build on the Bench first: the override is recorded on that build.', 'info'); return; }
+  if (!t.specs) t.specs = {};
+  if (t.specs.__specOverride) {
+    delete t.specs.__specOverride;
+    addEventLog(t, 'Spec verification override removed', benchActor());
+  } else {
+    if (!(await showConfirm('Override spec verification for this build?\n\nAll component checks will be force-passed. The override is recorded in this build\'s history and on its QC report.', { title: 'Override spec verification', okText: 'Override', danger: true }))) return;
+    t.specs.__specOverride = { at: new Date().toISOString(), by: benchActor() };
+    addEventLog(t, 'Spec verification overridden by hand (Ctrl+Alt+G): every part passed on the technician\'s word', benchActor());
   }
+  t.updatedAt = new Date().toISOString();
+  try { await saveDatabase(); } catch (err) { console.warn('saving the override failed:', err && err.message); }
+  if (!(await syncTicketToCloud(t)) && !isPracticeTicket(t)) showToast('Saved on this PC. It reaches the cloud by itself once the connection is back.', 'warning');
+  if (typeof checkSpecsMatch === 'function') { try { checkSpecsMatch(); } catch (_) {} }
 });
 
 // ═══════════════════════════════════════════════════════════
@@ -11576,13 +11941,19 @@ function renderClientStressProgress() {
   if (!bar || !pctEl || !meta || !btn) return;
   const runs = (t && t.stressRuns) || 0;
   const done = !!(t && t.stressSignedOff);
-  const pct = done ? 100 : (runs <= 0 ? 0 : Math.min(90, Math.round(90 * (1 - Math.pow(0.5, runs)))));
+  const pct = stressProgressPercent(t);   // the same number as the build form's bar
   bar.style.width = pct + '%';
   bar.classList.toggle('complete', done);
   pctEl.textContent = pct + '%';
   pctEl.classList.toggle('complete', done);
   if (badge) badge.textContent = runs + (runs === 1 ? ' run' : ' runs');
-  if (done) {
+  if (done && t.finishUnsynced && t.status !== 'completed') {
+    // 1.23 — the sign-off finished the build but could not sync: the toast
+    // says to press it again, so it must be pressable.
+    meta.textContent = `Signed off after ${runs} run${runs === 1 ? '' : 's'}, but it has not reached the cloud yet, so the build is still active.`;
+    btn.textContent = '↻ Sign off again';
+    btn.disabled = false;
+  } else if (done) {
     meta.textContent = `Signed off after ${runs} run${runs === 1 ? '' : 's'}.`;
     btn.textContent = '✓ Signed off';
     btn.disabled = true;

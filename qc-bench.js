@@ -887,7 +887,11 @@
       if (mode === 'pdf') {
         var res = await IPC.invoke('sys:print-pdf', { filename: 'QC ' + ((job && job.public_code) || 'service') + '.pdf', title: 'Save the QC report as PDF' });
         endPrint();
-        if (res && res.success) toast('QC report saved: ' + (res.filePath || 'PDF') + '. Send it to the customer on WhatsApp.', 'success');
+        if (res && res.success) {
+          var said = 'QC report saved: ' + (res.filePath || 'PDF') + '. Send it to the customer on WhatsApp.';
+          if (res.filePath && typeof window.neoPdfSaved === 'function') window.neoPdfSaved(res.filePath, said);   // 1.23: with Open
+          else toast(said, 'success');
+        }
         else if (res && res.error && res.error !== 'Cancelled') toast('Could not save the PDF: ' + res.error, 'error');
       } else {
         var p = await IPC.invoke('sys:print');

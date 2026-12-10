@@ -43,7 +43,7 @@ const INVOKE = new Set([
   'sys:detect-hw', 'sys:enumerate-ports', 'sys:hw-inventory',
   'sys:forge-drives', 'sys:forge-run', 'sys:forge-stop',
   'sys:port-iotest', 'sys:port-snapshot2',
-  'sys:print', 'sys:print-pdf',
+  'sys:print', 'sys:print-pdf', 'pdf:open',
   'sys:qc-app-crashes', 'sys:qc-disks', 'sys:qc-fps-capture', 'sys:qc-idle-temps',
   'sys:qc-processes', 'sys:qc-whea',
   'sys:run-diagnostics',
@@ -65,6 +65,7 @@ const EVENTS = new Set([
   'update:status',
   'sys:diag-log', 'sys:diag-finished', 'sys:sensor-update', 'sys:ram-update', 'sys:prime95-update',
   'invoice:ocr-progress',
+  'sys:diag-phase',          // 1.23: the Testing console's countdown waits for the stress phase
   'forge:log'
 ]);
 

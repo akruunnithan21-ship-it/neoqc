@@ -99,6 +99,13 @@ module.exports = function createBenchJournal(opts) {
 
   function begin(info) {
     if (current && current.running) return null;
+    // 1.23 — a finished run whose result has not been saved on its build yet
+    // (it ended while the window was reloading) is not written over: run.json
+    // holds one run, so the next test used to lose it. Not for ever, though:
+    // after a day it gives way, so a result nobody picks up cannot block tests.
+    const prev = current || readFile();
+    if (prev && prev.done && !prev.acked && prev.result &&
+        Date.now() - (Date.parse(prev.finishedAt || prev.beatAt || prev.startedAt) || 0) < 24 * 3600 * 1000) return null;
     const now = new Date().toISOString();
     const run = {
       id: 'run_' + Date.now().toString(36),
