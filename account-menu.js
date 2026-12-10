@@ -198,8 +198,9 @@
   }
 
   // ── my PIN ────────────────────────────────────────────────────────────────
-  // The website's rule (dashboard/app.js): digits only, 6 of them, 8 from
-  // tier 4. It is the same sign-in everywhere: this app, NeoHR, the website.
+  // The website's rule (dashboard/app.js): digits only, at least 6, at least 8
+  // from tier 4, up to 20 (security #6, Dec 2026: a longer PIN is much harder
+  // to guess). It is the same sign-in everywhere: this app, NeoHR, the website.
   function weak(p) {
     if (/^(\d)\1+$/.test(p)) return true;
     return '01234567890123456789'.indexOf(p) !== -1 || '98765432109876543210'.indexOf(p) !== -1;
@@ -213,13 +214,13 @@
     };
     u.dialog({
       title: 'Change my PIN', sub: p.email || '', okText: 'Change PIN',
-      body: f('am-pin0', 'Current PIN', 'current-password') + f('am-pin1', 'New PIN (' + need + ' digits)', 'new-password') + f('am-pin2', 'New PIN again', 'new-password') +
+      body: f('am-pin0', 'Current PIN', 'current-password') + f('am-pin1', 'New PIN (' + need + ' to 20 digits)', 'new-password') + f('am-pin2', 'New PIN again', 'new-password') +
         '<p class="cd-muted">The same PIN signs you in to Neo Service, NeoHR and the staff website. Nobody else can see it.</p>',
       onOk: async function (el) {
         var a = el.querySelector('#am-pin0'), b = el.querySelector('#am-pin1'), d = el.querySelector('#am-pin2');
         var old = a.value, n1 = b.value.trim(), n2 = d.value.trim();
         if (!old) return 'Type your current PIN.';
-        if (!/^\d+$/.test(n1) || n1.length !== need) return 'The new PIN needs ' + need + ' digits.';
+        if (!/^\d+$/.test(n1) || n1.length < need || n1.length > 20) return 'The new PIN needs ' + need + ' to 20 digits.';
         if (n1 !== n2) return 'The two new PINs are not the same.';
         if (n1 === old) return 'The new PIN is the same as the current one.';
         if (weak(n1)) return 'That PIN is too easy to guess. Choose another.';
