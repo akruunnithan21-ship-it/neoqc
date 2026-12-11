@@ -3405,6 +3405,41 @@
     if (!profile()) return 0;
     return Number(await rpc('crew_request_count', {}, READ_MS)) || 0;
   }
+  // 1.23.1 (server v2.27) — testing a signed-off build again, with the
+  // owner's approval. Build tickets are never demo data, so these write with
+  // liveWritable, like the other build actions.
+  async function qcRetestRequest(ticketId, reason, verdict) {
+    liveWritable();
+    return rpc('qc_retest_request', { p_ticket_id: clean(ticketId), p_reason: clean(reason),
+      p_verdict: verdict === 'passed' || verdict === 'failed' ? verdict : null });
+  }
+  async function qcRetestCancel(id) {
+    liveWritable();
+    return rpc('qc_retest_cancel', { p_id: Number(id) });
+  }
+  async function qcRetestStatus(ticketId) {
+    readable();
+    if (!profile()) throw new Error('NEO_DENIED: Sign in first.');
+    return rpc('qc_retest_status', { p_ticket_id: clean(ticketId) }, READ_MS);
+  }
+  async function qcRetestCount() {
+    readable();
+    if (!profile()) return 0;
+    return Number(await rpc('qc_retest_count', {}, READ_MS)) || 0;
+  }
+  async function qcRetestRequests() {
+    readable();
+    if (!profile()) throw new Error('NEO_DENIED: Sign in first.');
+    var res = await rpc('qc_retest_requests', {}, READ_MS);
+    var f = (res && typeof res === 'object' && !Array.isArray(res)) ? res : {};
+    if (!Array.isArray(f.pending)) f.pending = [];
+    if (!Array.isArray(f.recent)) f.recent = [];
+    return f;
+  }
+  async function qcRetestDecide(id, approve, note) {
+    liveWritable();
+    return rpc('qc_retest_decide', { p_id: Number(id), p_approve: approve === true, p_note: clean(note) });
+  }
   async function crewRequestDecide(id, approve, note) {
     writable();
     var res = await rpc('crew_request_decide', { p_id: Number(id), p_approve: approve === true, p_note: clean(note) });
@@ -4196,6 +4231,12 @@
     crewRequests: crewRequests,
     crewRequestCount: crewRequestCount,
     crewRequestDecide: crewRequestDecide,
+    qcRetestRequest: qcRetestRequest,
+    qcRetestCancel: qcRetestCancel,
+    qcRetestStatus: qcRetestStatus,
+    qcRetestCount: qcRetestCount,
+    qcRetestRequests: qcRetestRequests,
+    qcRetestDecide: qcRetestDecide,
     buildNotes: buildNotes,
     addBuildNote: addBuildNote,
     deleteBuildNote: deleteBuildNote,

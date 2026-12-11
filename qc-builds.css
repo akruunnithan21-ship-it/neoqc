@@ -251,3 +251,17 @@ body #staff-screen .qb-due.risk-soon span { opacity: 1; }
 #staff-screen .qb-foot-who { flex: 1 1 auto; }
 #staff-screen .qb-tech { flex: 0 1 auto; }
 #staff-screen .qb-due { margin-left: auto; }
+
+/* 1.23.1 — "Test again…" under the stress panels (build form and Testing
+   console): ask with a reason; the owner approves in Super admin. */
+.qc-retest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+.qc-retest:empty { display: none; }
+.qc-retest-note { flex-basis: 100%; margin: 0; font-size: 0.8rem; line-height: 1.45; color: var(--text-muted); }
+.qc-retest-note.is-wait { color: var(--nt-warning-text, #8A4B00); }
+.qc-retest-note.is-bad { color: var(--nt-danger-text, #B42318); }
+.qc-retest-note.is-ok { color: var(--nt-success-text, #146C34); }
+.qc-retest-btn { padding: 6px 12px; font-size: 0.8rem; }
+.qc-retest-hint { font-size: 0.76rem; color: var(--text-muted); }
+.qc-retest-link { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; font-size: 0.8rem; font-weight: 600;
+  color: var(--nt-brand, var(--primary-pink)); text-decoration: underline; text-underline-offset: 2px; }
+.qc-retest-dlg textarea { width: 100%; box-sizing: border-box; }

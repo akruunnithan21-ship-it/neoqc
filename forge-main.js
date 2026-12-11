@@ -107,7 +107,8 @@ function register(ipcMain, deps) {
             continue;
           }
           const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : null; };
-          if (j.cpuTemp != null && j.tempSource !== 'thermal-zone-perf-counter') { const v = num(j.cpuTemp); if (v != null) sink.cpu.push(v); }
+          // 1.23.1 — only the CPU's own sensor counts (never a board thermal zone).
+          if (j.cpuTemp != null && (!j.tempSource || j.tempSource === 'lhm')) { const v = num(j.cpuTemp); if (v != null) sink.cpu.push(v); }
           if (j.gpuTemp != null) { const v = num(j.gpuTemp); if (v != null) sink.gpu.push(v); }
           if (j.cpuClock != null) { const v = num(j.cpuClock); if (v) sink.cpuClock.push(v); }
           if (j.gpuClock != null) { const v = num(j.gpuClock); if (v) sink.gpuClock.push(v); }

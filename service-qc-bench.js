@@ -137,7 +137,8 @@ function idleTemps({ monitorScript, dllPath, seconds = 20 }) {
         if (!t.startsWith('{')) continue;
         try {
           const p = JSON.parse(t);
-          if (p.cpuTemp != null && isFinite(+p.cpuTemp)) cpu.push(+p.cpuTemp);
+          // 1.23.1 — only the CPU's own sensor counts (never a board thermal zone).
+          if (p.cpuTemp != null && isFinite(+p.cpuTemp) && (!p.tempSource || p.tempSource === 'lhm')) cpu.push(+p.cpuTemp);
           if (p.gpuTemp != null && isFinite(+p.gpuTemp)) gpu.push(+p.gpuTemp);
           if (p.tempSource && p.cpuTemp != null) source = p.tempSource;
         } catch (e) { /* partial line */ }

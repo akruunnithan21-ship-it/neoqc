@@ -144,21 +144,28 @@
     return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago';
   }
   function reqWhat(r) {
+    // 1.23.1 (server v2.27) — a request to test a build again.
+    if (r.kind === 'retest') {
+      return 'Test again: ' + (r.customer || 'a build') + ' #' + (r.code || '') +
+        (r.verdict === 'failed' ? ' (QC failed)' : r.verdict === 'passed' ? ' (QC passed)' : '');
+    }
     var pools = [r.builds ? 'Builds' : '', r.service ? 'Service' : ''].filter(Boolean).join(' and ');
     return r.action === 'add' ? 'Add ' + r.name + (pools ? ' (' + pools + ')' : '') : 'Remove ' + r.name;
   }
+  function reqKey(r) { return (r.kind === 'retest' ? 'retest:' : 'crew:') + r.id; }
   var declining = null;
   function reqRow(r) {
     var open = Number(r.open_jobs) || 0;
-    var sub = 'Asked by ' + (r.asked_by || 'someone') + (r.asked_at ? ' · ' + ago(r.asked_at) : '') +
+    var sub = (r.kind === 'retest' && r.reason ? '“' + r.reason + '” · ' : '') + 'Asked by ' + (r.asked_by || 'someone') + (r.asked_at ? ' · ' + ago(r.asked_at) : '') +
       (r.action === 'remove' && open ? ' · ' + open + ' open job' + (open === 1 ? '' : 's') + ' — approving is refused until they are given to someone else' : '') +
       (r.action === 'add' ? ' · a technician without a login' : '');
-    var acts = declining === String(r.id)
+    var key = reqKey(r);
+    var acts = declining === key
       ? '<input type="text" class="sa-note" data-ap-note maxlength="300" placeholder="Why not? (optional, the asker sees it)" aria-label="Reason for declining">' +
-        '<button type="button" class="secondary-btn sa-danger" data-ap-decline-go="' + esc(r.id) + '">Decline</button>' +
+        '<button type="button" class="secondary-btn sa-danger" data-ap-decline-go="' + esc(key) + '">Decline</button>' +
         '<button type="button" class="secondary-btn" data-ap-keep>Back</button>'
-      : '<button type="button" class="primary-pink-btn" data-ap-approve="' + esc(r.id) + '">Approve</button>' +
-        '<button type="button" class="secondary-btn" data-ap-decline="' + esc(r.id) + '">Decline</button>';
+      : '<button type="button" class="primary-pink-btn" data-ap-approve="' + esc(key) + '">Approve</button>' +
+        '<button type="button" class="secondary-btn" data-ap-decline="' + esc(key) + '">Decline</button>';
     return '<li class="sa-req"><div class="sa-req-m"><b>' + esc(reqWhat(r)) + '</b><span>' + esc(sub) + '</span></div><div class="sa-req-a">' + acts + '</div></li>';
   }
   function doneRow(r) {
@@ -173,30 +180,37 @@
     if (!apprData) { box.innerHTML = '<p class="sa-appr-msg' + (kind ? ' is-' + kind : '') + '">' + esc(msg || 'Loading the requests…') + '</p>'; return; }
     var p = apprData.pending, done = apprData.recent;
     box.innerHTML = (msg ? '<p class="sa-appr-msg' + (kind ? ' is-' + kind : '') + '">' + esc(msg) + '</p>' : '') +
-      (p.length ? '<ul class="sa-reqs">' + p.map(reqRow).join('') + '</ul>' : '<p class="sa-appr-msg">Nothing is waiting for you. Leads ask to add or remove technicians in the Technicians window.</p>') +
+      (p.length ? '<ul class="sa-reqs">' + p.map(reqRow).join('') + '</ul>' : '<p class="sa-appr-msg">Nothing is waiting for you. Leads ask to add or remove technicians in the Technicians window, and the Builds team asks to test a signed-off build again.</p>') +
       (done.length ? '<details class="sa-done"><summary>Decided recently (' + done.length + ')</summary><ul>' + done.map(doneRow).join('') + '</ul></details>' : '');
   }
   async function approvals(msg, kind) {
     var d = D();
     if (!d || typeof d.crewRequests !== 'function') { apprData = null; paintApprovals('Restart Neo Service to see requests.', 'warn'); return; }
-    try {
-      apprData = await d.crewRequests();
-      declining = null;
-      paintApprovals(msg, kind);
-    } catch (e) {
-      apprData = null;
-      paintApprovals(errText(e), 'warn');
-    }
+    // 1.23.1 — technician requests (v2.25) and re-test requests (v2.27), in one list.
+    var tag = function (list, k) { return (list || []).map(function (r) { var o = {}; for (var x in r) o[x] = r[x]; o.kind = k; return o; }); };
+    var crew = null, rt = null, err = '';
+    try { crew = await d.crewRequests(); } catch (e) { err = errText(e); }
+    try { if (typeof d.qcRetestRequests === 'function') rt = await d.qcRetestRequests(); } catch (e) { rt = null; }
+    if (!crew && !rt) { apprData = null; paintApprovals(err || 'Could not load the requests.', 'warn'); refreshDot(); return; }
+    var at = function (r, f) { return Date.parse(r[f] || '') || 0; };
+    apprData = {
+      pending: tag(crew && crew.pending, 'crew').concat(tag(rt && rt.pending, 'retest')).sort(function (a, b) { return at(a, 'asked_at') - at(b, 'asked_at'); }),
+      recent: tag(crew && crew.recent, 'crew').concat(tag(rt && rt.recent, 'retest')).sort(function (a, b) { return at(b, 'decided_at') - at(a, 'decided_at'); }).slice(0, 15)
+    };
+    declining = null;
+    paintApprovals(msg, kind);
     refreshDot();
   }
   var apprBusy = false;
-  async function decide(id, approve, note) {
+  async function decide(key, approve, note) {
     var d = D();
     if (apprBusy || !d || typeof d.crewRequestDecide !== 'function') return;
     apprBusy = true;
-    var r = (apprData && apprData.pending || []).filter(function (x) { return String(x.id) === String(id); })[0];
+    var r = (apprData && apprData.pending || []).filter(function (x) { return reqKey(x) === String(key); })[0];
+    var id = String(key).split(':')[1];
     try {
-      await d.crewRequestDecide(id, approve, note);
+      if (r && r.kind === 'retest') await d.qcRetestDecide(id, approve, note);
+      else await d.crewRequestDecide(id, approve, note);
       var what = r ? reqWhat(r) : 'The request';
       await approvals((approve ? 'Approved: ' : 'Declined: ') + what + '.', 'ok');
       toast((approve ? 'Approved: ' : 'Declined: ') + what + '.', approve ? 'success' : 'info');
@@ -236,6 +250,7 @@
     if (!isSuper() || !cloud() || !d || typeof d.crewRequestCount !== 'function') { sh.setRailAlert('superadmin', false); return; }
     var n = 0;
     try { n = await d.crewRequestCount(); } catch (e) { n = 0; }
+    try { if (typeof d.qcRetestCount === 'function') n += await d.qcRetestCount(); } catch (e) { /* v2.27 not there yet */ }
     sh.setRailAlert('superadmin', n > 0);
   }
   setTimeout(refreshDot, 15000);

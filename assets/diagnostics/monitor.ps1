@@ -26,7 +26,10 @@ $computer.Open()
 # Priority-ordered sensor-name patterns (first match wins). Covers Intel
 # ("Package", "Core Max"), AMD Ryzen ("Core (Tctl/Tdie)", "Tctl", "Tdie",
 # "CCD1"), Apple SoC ("CPU"), and generic naming. Case-insensitive by design.
-$cpuTempPriority = @('Package', 'CPU Package', 'Core (Tctl/Tdie)', 'Tctl/Tdie', 'Tctl', 'Tdie', 'CCD1', 'Core Max', 'Core Average', 'Average', 'CPU Core', 'CPU')
+# 1.23.1 — Tdie before Tctl: first-generation Ryzen (1600X/1700X/1800X, 2700X,
+# Threadripper 19xx/29xx) shows both "Core (Tctl)" and "Core (Tdie)", and Tctl
+# reads 10-27 °C above the real die temperature. Exact sensor names come first.
+$cpuTempPriority = @('CPU Package', 'Package', 'Core (Tctl/Tdie)', 'Tctl/Tdie', 'Core (Tdie)', 'Tdie', 'CCDs Max (Tdie)', 'CCD1 (Tdie)', 'CCD1', 'Core Max', 'Core Average', 'Average', 'Core (Tctl)', 'Tctl', 'CPU Core', 'CPU')
 $gpuTempPriority = @('GPU Hot Spot', 'Hot Spot', 'GPU Core', 'Core', 'GPU')
 $cpuLoadPriority = @('CPU Total', 'Total', 'CPU Package', 'Core Max')
 $gpuLoadPriority = @('GPU Core', 'Core', 'GPU')
@@ -117,14 +120,21 @@ function Get-NvidiaSmi {
 }
 
 function Pick-Sensor {
-    param($sensors, [string[]]$priority, [string]$sensorType)
+    param($sensors, [string[]]$priority, [string]$sensorType, [switch]$cpuTemp)
     foreach ($name in $priority) {
         foreach ($s in $sensors) {
             if ($s.SensorType -eq $sensorType -and $s.Name -like "*$name*" -and $null -ne $s.Value) {
+                # 1.23.1 — the CPU temperature: never "Distance to TjMax" (it
+                # falls as the CPU heats), and a sensor with an impossible value
+                # is passed over so the next named one is tried.
+                if ($cpuTemp -and ($s.Name -match 'Distance|TjMax' -or $s.Value -le 5 -or $s.Value -gt 125)) { continue }
                 return $s
             }
         }
     }
+    # 1.23.1 — no "any temperature sensor" guess for the CPU: a named CPU
+    # sensor or nothing (the report then says not measured, and why).
+    if ($cpuTemp) { return $null }
     # Fallback: any sensor of the requested type with a real value.
     foreach ($s in $sensors) {
         if ($s.SensorType -eq $sensorType -and $null -ne $s.Value) { return $s }
@@ -172,7 +182,7 @@ try {
         foreach ($hw in $computer.Hardware) {
             if ($hw.HardwareType -eq 'Cpu') {
                 if ($null -eq $cpuTemp) {
-                    $s = Pick-Sensor $hw.Sensors $cpuTempPriority 'Temperature'
+                    $s = Pick-Sensor $hw.Sensors $cpuTempPriority 'Temperature' -cpuTemp
                     if ($null -ne $s) { $cpuTemp = $s.Value }
                 }
                 if ($null -eq $cpuLoad) {
@@ -228,13 +238,19 @@ try {
         # back to the ACPI thermal zone, then to the thermal-zone performance
         # counter. Each source is labelled in the JSON so nothing is passed off
         # as a Tctl reading when it isn't.
+        # 1.23.1 (owner: "make sure that the cpu temp is being correctly
+        # measured") — a board thermal zone is NOT the CPU: it is sent as
+        # boardTemp (for the log), never as cpuTemp. Without a CPU sensor the
+        # CPU temperature is simply not measured, and the run says why.
+        $boardTemp = $null; $boardTempSource = $null
         if ($null -eq $cpuTemp) {
+            $tempSource = 'none'
             $acpi = Get-AcpiCpuTemp
-            if ($null -ne $acpi) { $cpuTemp = $acpi; $tempSource = 'acpi-thermal-zone' }
-        }
-        if ($null -eq $cpuTemp) {
-            $perf = Get-PerfCounterCpuTemp
-            if ($null -ne $perf) { $cpuTemp = $perf; $tempSource = 'thermal-zone-perf-counter' }
+            if ($null -ne $acpi) { $boardTemp = $acpi; $boardTempSource = 'acpi-thermal-zone' }
+            if ($null -eq $boardTemp) {
+                $perf = Get-PerfCounterCpuTemp
+                if ($null -ne $perf) { $boardTemp = $perf; $boardTempSource = 'thermal-zone-perf-counter' }
+            }
         }
 
         $output = [ordered]@{
@@ -249,6 +265,8 @@ try {
             gpuTempName = $gpuTempName
             gpuSource = $gpuSource
             tempSource = $tempSource
+            boardTemp = if ($null -ne $boardTemp) { [Math]::Round($boardTemp, 1) } else { $null }
+            boardTempSource = $boardTempSource
         }
         Write-Output ($output | ConvertTo-Json -Compress)
 

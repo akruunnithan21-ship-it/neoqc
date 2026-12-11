@@ -9656,9 +9656,13 @@ async function executeDiagnosticsWorkflow(isModal) {
     appendConsoleLine(boxId, "[SYS] Checking Administrator permissions... OK");
   }
 
-  // Reset progress indicators
-  updateTempBar(hudPrefix + 'hud-cpu-temp-val', hudPrefix + 'hud-cpu-temp-bar', 35);
-  updateTempBar(hudPrefix + 'hud-gpu-temp-val', hudPrefix + 'hud-gpu-temp-bar', 38);
+  // Reset progress indicators. 1.23.1 — "--" until a real reading arrives
+  // (it showed a made-up 35 °C / 38 °C, which stayed if a sensor never read).
+  [['hud-cpu-temp-val', 'hud-cpu-temp-bar'], ['hud-gpu-temp-val', 'hud-gpu-temp-bar']].forEach(([v, b]) => {
+    const ve = document.getElementById(hudPrefix + v), be = document.getElementById(hudPrefix + b);
+    if (ve) ve.textContent = '--°C';
+    if (be) be.style.width = '0%';
+  });
   
   const ramVal = document.getElementById(hudPrefix + 'hud-ram-val');
   const ramBar = document.getElementById(hudPrefix + 'hud-ram-bar');
@@ -11156,6 +11160,7 @@ function renderStressProgress(ticket) {
       ? 'No stress runs recorded yet — the technician signs off in the Testing Client.'
       : `${runs} stress run${runs === 1 ? '' : 's'} completed${totalTxt0} — awaiting sign-off in the Testing Client.`;
   }
+  renderRetestArea('m-retest', meta, ticket);   // 1.23.1 — "Test again…" (owner's approval)
 }
 
 // Called whenever a diagnostics/stress run finishes for a ticket (admin OR client).
@@ -11962,7 +11967,152 @@ function renderClientStressProgress() {
     btn.textContent = '😈 I have tortured this PC enough';
     btn.disabled = !t || runs === 0;
   }
+  renderRetestArea('c-retest', meta, t);
 }
+
+// ==========================================================================
+// 1.23.1 — TESTING A BUILD AGAIN, with the owner's approval (server v2.27)
+// Owner, 11 Dec 2026: "there is not an option to do the stress and
+// benchmarking once the stress test is done and if the qc failed … give an
+// option for this with approval of the super admin … with a text field for
+// the reason". Under both stress panels (build form and Testing console) a
+// signed-off build shows "Test again…": the Builds team asks with a reason,
+// the owner approves it in Super admin, and the server clears the sign-off
+// and puts a Finished build back into QC testing, so it is on the bench
+// again. Earlier runs stay in its stress log.
+// ==========================================================================
+const retestCache = new Map();   // ticket id → { at, data }
+function qcVerdictOf(t) {
+  try {
+    const R = window.NeoQcPrintRender;
+    if (!R || typeof R.verdict !== 'function') return null;
+    let eff = t;
+    try { eff = reportEffectiveTicket(t); } catch (e) { eff = t; }
+    const v = R.verdict(eff, appState.settings || {});
+    return v && typeof v.overall === 'boolean' ? (v.overall ? 'passed' : 'failed') : null;
+  } catch (e) { return null; }
+}
+async function loadRetest(ticketId, fresh) {
+  const D = window.NeoQcData;
+  if (!ticketId || !D || typeof D.qcRetestStatus !== 'function') return null;
+  const c = retestCache.get(ticketId);
+  if (!fresh && c && Date.now() - c.at < 30000) return c.data;
+  try {
+    const data = await D.qcRetestStatus(ticketId);
+    retestCache.set(ticketId, { at: Date.now(), data: data });
+    return data;
+  } catch (e) {
+    return { error: opsErrText(e) };
+  }
+}
+const retestRefreshing = new Set();
+async function renderRetestArea(hostId, anchor, t) {
+  let host = document.getElementById(hostId);
+  if (!host && anchor && anchor.parentNode) {
+    host = document.createElement('div');
+    host.id = hostId;
+    host.className = 'qc-retest';
+    host.setAttribute('role', 'status');
+    anchor.parentNode.insertBefore(host, anchor.nextSibling);
+  }
+  if (!host) return;
+  const id = t ? t.id : '';
+  host.dataset.ticket = id;
+  const note = t && t.diagnostics && t.diagnostics.__retest;
+  if (!t || !t.stressSignedOff) {
+    // Being tested again after an approval: say why.
+    host.innerHTML = note && t && !t.stressSignedOff
+      ? `<p class="qc-retest-note is-ok">Testing again, approved by ${escapeHtmlLite(note.approved_by || 'the owner')}: “${escapeHtmlLite(note.reason || '')}”. Run the stress test and sign off again.</p>`
+      : '';
+    return;
+  }
+  const s = await loadRetest(t.id);
+  if (host.dataset.ticket !== id) return;          // another build is open now
+  if (!s || s.error || !s.can_ask && !s.can_approve) { host.innerHTML = ''; return; }
+  const who = s.approver || 'the owner';
+  const r = s.latest;
+  // Approved on the server, but this PC still has the signed-off copy: fetch it.
+  if (r && r.status === 'approved' && !retestRefreshing.has(t.id) && (!t.stressSignedOffAt || Date.parse(r.decided_at) > Date.parse(t.stressSignedOffAt))) {
+    retestRefreshing.add(t.id);
+    host.innerHTML = '<p class="qc-retest-note is-ok">Test again was approved. Loading the build…</p>';
+    try { await refreshTicketFromCloud(t.id); } catch (e) { /* the next poll brings it */ }
+    setTimeout(() => retestRefreshing.delete(t.id), 60000);
+    return;
+  }
+  const signed = Date.parse(t.stressSignedOffAt || '') || 0;
+  let html = '';
+  if (r && r.status === 'pending') {
+    html = `<p class="qc-retest-note is-wait">Waiting for ${escapeHtmlLite(who)}’s approval to test again: “${escapeHtmlLite(r.reason)}” (asked by ${escapeHtmlLite(r.asked_by || 'someone')}).</p>` +
+      (r.mine ? `<button type="button" class="qc-retest-link" data-retest-cancel="${escapeHtmlLite(String(r.id))}">Take the request back</button>` : '');
+  } else {
+    if (r && r.status === 'declined' && Date.parse(r.decided_at || '') > signed) {
+      html += `<p class="qc-retest-note is-bad">Test again was declined by ${escapeHtmlLite(r.decided_by || who)}${r.note ? ': “' + escapeHtmlLite(r.note) + '”' : ''}.</p>`;
+    }
+    if (s.can_ask) {
+      html += `<button type="button" class="secondary-btn qc-retest-btn" data-retest-ask="${escapeHtmlLite(t.id)}">Test again…</button>` +
+        `<span class="qc-retest-hint">Needs ${escapeHtmlLite(who)}’s approval in Super admin.</span>`;
+    }
+  }
+  host.innerHTML = html;
+}
+function repaintRetestAreas() {
+  try { if (typeof renderClientStressProgress === 'function') renderClientStressProgress(); } catch (e) { /* the console may be closed */ }
+  try {
+    const t = editingTicketId ? appState.tickets.find(x => x.id === editingTicketId) : null;
+    if (t) renderStressProgress(t);
+  } catch (e) { /* the form may be closed */ }
+}
+async function askRetest(ticketId) {
+  const t = appState.tickets.find(x => x.id === ticketId);
+  const U = window.NeoQcUI, D = window.NeoQcData;
+  if (!t || !U || typeof U.dialog !== 'function' || !D || typeof D.qcRetestRequest !== 'function') return;
+  const verdict = qcVerdictOf(t);
+  const s = await loadRetest(t.id, true);
+  const who = (s && s.approver) || 'the owner';
+  const body = document.createElement('div');
+  body.className = 'qc-retest-dlg';
+  body.innerHTML =
+    `<p class="sv-hint">${verdict === 'failed' ? 'The QC report says this build <b>failed</b>.' : verdict === 'passed' ? 'The QC report says this build passed.' : ''} ` +
+      `Once ${escapeHtmlLite(who)} approves it in Super admin, the sign-off is cleared and the build goes back to QC testing, on the bench. ` +
+      `The earlier runs stay in its log.</p>` +
+    `<label class="sv-field"><span>Why does it need testing again?</span>` +
+      `<textarea data-f="reason" rows="3" maxlength="500" placeholder="e.g. CPU reached 98 °C; thermal paste redone, test again"></textarea></label>`;
+  let sent = false;
+  await U.dialog({
+    title: 'Test this build again?', sub: `${t.customerName || 'Build'} · ${ticketCode(t.id)}`,
+    body: body, okText: 'Ask for approval', busyText: 'Sending…',
+    onOpen: (root) => { const a = root.querySelector('textarea'); if (a) a.focus(); },
+    onOk: async () => {
+      const reason = String((body.querySelector('[data-f="reason"]') || {}).value || '').replace(/\s+/g, ' ').trim();
+      if (reason.length < 5) return 'Say why it needs testing again (a few words).';
+      try { await D.qcRetestRequest(t.id, reason, verdict); } catch (e) { return opsErrText(e); }
+      sent = true;
+    }
+  });
+  if (!sent) return;
+  retestCache.delete(t.id);
+  showToast(`Sent to ${who} for approval. The build opens for testing once it is approved.`, 'success', 7000);
+  repaintRetestAreas();
+}
+async function cancelRetest(id, btn) {
+  const D = window.NeoQcData;
+  if (!D || typeof D.qcRetestCancel !== 'function') return;
+  if (btn) btn.disabled = true;
+  try {
+    await D.qcRetestCancel(id);
+    retestCache.clear();
+    showToast('Request taken back.', 'info');
+  } catch (e) {
+    showToast(opsErrText(e), 'error', 8000);
+  }
+  repaintRetestAreas();
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('[data-retest-ask]');
+  if (a) { e.preventDefault(); askRetest(a.getAttribute('data-retest-ask')); return; }
+  const c = e.target.closest && e.target.closest('[data-retest-cancel]');
+  if (c) { e.preventDefault(); cancelRetest(c.getAttribute('data-retest-cancel'), c); }
+});
 
 document.addEventListener('DOMContentLoaded', () => {
   // Mode tabs

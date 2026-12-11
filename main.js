@@ -1914,6 +1914,7 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
       benchJournal.partial(run, 'temps', { cpu: cpuReal ? summary(cpuTemps) : null, gpu: summary(gpuTemps), seconds: Math.round((Date.now() - runStartedAt) / 1000) });
     }, 30000);
     let cpuTemps = [];
+    let boardTempSeen = null;   // 1.23.1 — a board thermal zone, never the CPU temperature
     let gpuTemps = [];
     let cpuLoads = [];
     let gpuLoads = [];
@@ -1981,10 +1982,14 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
             tick++;
             // Use != null: a legitimate reading of 0 °C is unlikely but not a
             // reason to drop the sample (and load of 0 is common at idle).
-            if (parsed.cpuTemp != null) {
+            // 1.23.1 — only the CPU's own sensor (LibreHardwareMonitor) counts,
+            // sample by sample: a board reading must not become the CPU's
+            // minimum, average or maximum.
+            if (parsed.cpuTemp != null && (!parsed.tempSource || parsed.tempSource === 'lhm')) {
               const val = parseFloat(parsed.cpuTemp);
               if (!isNaN(val)) cpuTemps.push(val);
             }
+            if (parsed.boardTemp != null) boardTempSeen = parsed.boardTemp;
             if (parsed.gpuTemp != null) {
               const val = parseFloat(parsed.gpuTemp);
               if (!isNaN(val)) { gpuTemps.push(val); gpuTempAt.push([tick, val]); }
@@ -2467,6 +2472,10 @@ ipcMain.handle('sys:run-diagnostics', async (event, config) => {
           cpuTemps = [];
         }
         const validCpuTemps = cpuTemps.filter(t => typeof t === 'number' && !isNaN(t));
+        if (!validCpuTemps.length) {
+          out.send('sys:diag-log', '[WARN] No CPU temperature: LibreHardwareMonitor could not read the CPU sensor (check the PawnIO driver), so the report says not measured.' +
+            (boardTempSeen != null ? ' The board thermal zone read ' + boardTempSeen + ' °C; it is not the CPU and is not used.' : ''));
+        }
         const cpuMin = validCpuTemps.length > 0 ? Math.round(Math.min(...validCpuTemps)) : null;
         const cpuMax = validCpuTemps.length > 0 ? Math.round(Math.max(...validCpuTemps)) : null;
         const cpuAvg = validCpuTemps.length > 0 ? Math.round(validCpuTemps.reduce((a, b) => a + b, 0) / validCpuTemps.length) : null;
