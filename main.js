@@ -1655,7 +1655,7 @@ async function runDriveBenchmark(vol, exe) {
   // Refuse the run on a drive that can't fit the test file cleanly.
   if (vol.freeGB != null && vol.freeGB < REQUIRED_FREE_GB) {
     return {
-      drive: vol.drive, model: vol.model, busType: vol.busType,
+      drive: vol.drive, model: vol.model, busType: vol.busType, sizeGB: vol.sizeGB,
       pcieGen: vol.pcieGen, pcieWidth: vol.pcieWidth,
       verdict: 'RUN FAILED',
       error: `Drive ${vol.drive} has ${vol.freeGB} GB free — need ≥${REQUIRED_FREE_GB} GB for the 1 GiB benchmark.`,
@@ -1709,6 +1709,9 @@ async function runDriveBenchmark(vol, exe) {
       model: vol.model,
       busType: vol.busType,
       mediaType: vol.mediaType,
+      // 1.23.2 — the drive's size (Windows GiB, as ssd_enumerate.ps1 gives it):
+      // a 500 / 512 GB drive is held to that size's minimum (shared/ssd-spec.js).
+      sizeGB: vol.sizeGB,
       pcieGen: vol.pcieGen,
       pcieWidth: vol.pcieWidth,
       expectedMBps: vol.expectedMBps,

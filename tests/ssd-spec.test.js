@@ -81,5 +81,85 @@ test('the QC report holds the SSD to its own speeds', function () {
   assert.ok(g4.items.some(function (i) { return i.test === 'SSD speed' && /NVMe PCIe 4\.0/.test(i.found) && /rated 7,450/.test(i.found); }), 'the reason names the drive and its rating');
 });
 
+// ── 1.23.2 — 500 / 512 GB drives (tickets KGHWOJ, KWKMAN: S60 512 GB failed) ──
+var GEN4 = { busType: 'NVMe', pcieCurrentGen: 4, pcieMaxGen: 4, pcieCurrentWidth: 4 };
+
+test('an S60 512 GB is held to its own 512 GB rating, not the 1 TB floor', function () {
+  var m = S.minimums({ name: 'Adata XPG Gammix S60 512GB PCIe Gen4 NVMe M.2', online: { gen: 4, read: null, write: null }, health: GEN4, settings: SETTINGS });
+  assert.deepStrictEqual(m.rated, { read: 4700, write: 1700 });
+  assert.strictEqual(m.write, Math.round(1700 * S.WRITE_SHARE));
+  assert.ok(S.meets(7389, m.read) && S.meets(1957, m.write), 'KGHWOJ (7,389 / 1,957) passes: min ' + m.read + ' / ' + m.write);
+});
+
+test('no name: the bench size (477 GiB) makes it a 512 GB drive', function () {
+  var m = S.minimums({ name: '', health: Object.assign({ sizeGB: 477 }, GEN4), settings: SETTINGS });
+  assert.strictEqual(m.gen, 4);
+  assert.deepStrictEqual([m.read, m.write], S.FLOOR_512[4]);
+  assert.ok(S.meets(4955, m.read) && S.meets(1932, m.write), 'KWKMAN (4,955 / 1,932) passes');
+  var row = S.minimums({ name: 'Mystery Gen4 NVMe', driveSizeGB: 465, health: GEN4, settings: SETTINGS });
+  assert.strictEqual(row.size, '500/512 GB', 'a 500 GB drive (465 GiB) from the bench row');
+  var smaller = S.minimums({ name: 'Mystery 1TB PCIe Gen4', driveSizeGB: 477, settings: SETTINGS });
+  assert.strictEqual(smaller.size, '500/512 GB', 'the measured drive is smaller than the name says: its size holds');
+});
+
+test('a 512 GB drive at its maker\'s rating passes (the 1 TB rating failed it)', function () {
+  [['Crucial P3 Plus 500GB', 4700, 1900], ['Crucial CT500P3PSSD8', 4700, 1900], ['Kingston KC3000 512GB', 7000, 3900],
+   ['Kingston SKC3000S/512G', 7000, 3900], ['Lexar NM790 512GB', 7200, 4400]].forEach(function (c) {
+    var m = S.minimums({ name: c[0], health: GEN4, settings: SETTINGS });
+    assert.ok(S.meets(c[1], m.read) && S.meets(c[2], m.write), c[0] + ' at ' + c[1] + ' / ' + c[2] + ' passes: min ' + m.read + ' / ' + m.write);
+  });
+  var nv2 = S.minimums({ name: 'Kingston NV2 500GB', health: GEN4, settings: SETTINGS });
+  assert.ok(S.meets(3400, nv2.read) && S.meets(2000, nv2.write), 'a 512 GB drive without its own rating gets the 512 GB floor: ' + nv2.read + ' / ' + nv2.write);
+});
+
+test('1 TB drives and SATA drives keep their minimums', function () {
+  var s60 = S.minimums({ name: 'Adata XPG Gammix S60 1TB M.2 NVMe Gen4 Internal SSD', health: GEN4, settings: SETTINGS });
+  assert.deepStrictEqual(s60.rated, { read: 5000, write: 3200 });
+  assert.ok(S.meets(5321, s60.read) && S.meets(3501, s60.write), 'the shop\'s 1 TB S60 (5,321 / 3,501) passes');
+  assert.ok(!S.meets(2100, s60.write), 'a 1 TB S60 writing 2,100 still fails');
+  var kc = S.minimums({ name: 'Kingston KC3000 1TB', settings: SETTINGS });
+  assert.strictEqual(kc.write, Math.round(6000 * S.WRITE_SHARE), 'the 1 TB rating is unchanged');
+  var sata = S.minimums({ name: 'Samsung 870 EVO 500GB', settings: SETTINGS });
+  assert.strictEqual(sata.write, Math.round(530 * S.WRITE_SHARE), 'a 500 GB SATA drive runs at full SATA speed: same minimum');
+  var unknown = S.minimums({ name: 'Mystery 1TB PCIe Gen4', health: GEN4, settings: SETTINGS });
+  assert.deepStrictEqual([unknown.read, unknown.write], S.FLOOR[4], 'a 1 TB Gen 4 drive keeps the 3,000 / 2,000 floor');
+});
+
+test('the shops\' "up to" speeds are not used for a 512 GB drive', function () {
+  var m = S.minimums({ name: 'Mystery 512GB PCIe Gen4', online: { gen: 4, read: 5000, write: 4200 }, settings: SETTINGS });
+  assert.strictEqual(m.basis, 'generation');
+  assert.ok(m.write <= 1200, 'min write ' + m.write + ' (the listing would have made it 2,940)');
+});
+
+test('within 3% of the minimum meets it; more than 3% short does not', function () {
+  assert.strictEqual(S.meets(1957, 2000), true);
+  assert.strictEqual(S.meets(1930, 2000), false);
+  assert.strictEqual(S.meets(null, 2000), null);
+});
+
+test('the report: a 512 GB S60 at its speeds passes, and the badge agrees', function () {
+
+  try {
+    function ticket(storage, read, write, sizeGiB) {
+      return { id: 't_ssd512', type: 'build', status: 'qc_testing', specs: { cpu: 'AMD Ryzen 5 7500F', gpu: 'NVIDIA GeForce RTX 4060', storage: storage },
+        buildChecks: { cpuRamSsd: true, moboCase: true, cooler: true, cables: true, posted: true },
+        qcChecks: { physCabinet: true, physMobo: true, physRam: true, physScrews: true, softWindows: true, softDrivers: true, softBios: true, portUsb: true, portVideo: true, portAudio: true, portWifi: true },
+        diagnostics: { cpuTempMax: 75, cpuTempAvg: 70, gpuTempMax: 70, gpuTempAvg: 65, cinebench: 13000, furmark: 9000, ssdRead: read, ssdWrite: write, ramStress: 'passed',
+          ssdHealth: { model: 'XPG GAMMIX S60', sizeGB: sizeGiB, busType: 'NVMe', mediaType: 'NVMe SSD', pcieCurrentGen: 4, pcieMaxGen: 4, pcieCurrentWidth: 4, pcieMaxWidth: 4 },
+          driveBenchmarks: [{ drive: 'C:', model: 'XPG GAMMIX S60', busType: 'NVMe', pcieGen: 4, pcieWidth: 4, sizeGB: sizeGiB, seqRead: read, seqWrite: write, alone: true }] } };
+    }
+    var a = R.verdict(ticket('Adata XPG Gammix S60 512GB PCIe Gen4 NVMe M.2', 7389, 1957, 477), SETTINGS);
+    assert.strictEqual(a.tests.ssd.pass, true, 'KGHWOJ passes');
+    assert.strictEqual(a.tests.ssd.grade.label, 'AT SPEC', 'the badge agrees: ' + a.tests.ssd.grade.label);
+    var b = R.verdict(ticket('', 4955, 1932, 477), SETTINGS);
+    assert.strictEqual(b.tests.ssd.pass, true, 'KWKMAN (no storage name) passes');
+    var c = R.verdict(ticket('Adata XPG Gammix S60 1TB M.2 NVMe Gen4', 5321, 3501, 954), SETTINGS);
+    assert.strictEqual(c.tests.ssd.grade.label, 'AT SPEC', 'a healthy 1 TB S60 is no longer "BELOW SPEC"');
+    var d = R.verdict(ticket('Adata XPG Gammix S60 512GB', 7389, 900, 477), SETTINGS);
+    assert.strictEqual(d.tests.ssd.pass, false, 'a 512 GB S60 writing 900 still fails');
+    assert.strictEqual(d.items.filter(function (i) { return /^SSD speed/.test(i.test); }).length, 1, 'one line for one problem');
+  } finally { }
+});
+
 console.log((failures ? 'FAILED' : 'OK') + ' ssd-spec: ' + passed + ' passed, ' + failures + ' failed');
 process.exit(failures ? 1 : 0);

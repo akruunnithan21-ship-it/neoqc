@@ -111,8 +111,12 @@
       '<div class="nf-head">' +
         '<div><span class="bc-eyebrow">Neo Forge</span><h4 class="nf-title">Test one part at a time</h4>' +
         '<p class="nf-sub">One tool, one mode, one part — for chasing a doubt the full stress run can’t pin down.</p></div>' +
-        '<span class="nf-count">' + (list.length ? list.length + ' result' + (list.length === 1 ? '' : 's') + ' on this build' : 'No results yet') + '</span>' +
+        '<span class="nf-count">' + (!t ? 'Pick a build first' : list.length ? list.length + ' result' + (list.length === 1 ? '' : 's') + ' on this build' : 'No results yet') + '</span>' +
       '</div>' +
+      // 1.23.2 — the card shows before a build is picked (it used to stay
+      // hidden until then, so Neo Forge looked gone): the tests are listed,
+      // Run waits for a build.
+      (!t ? '<p class="nf-pick">Pick the build at the top of the bench, then run any test below. Results are saved on that build.</p>' : '') +
       '<div class="nf-tabs" role="tablist" aria-label="Part to test">' +
         PARTS.map(function (p) {
           var n = list.filter(function (r) { return r.part === p.id; }).length;
@@ -360,4 +364,8 @@
   }
 
   window.NeoForge = { render: render, reattach: reattach, onFinished: onFinished, TESTS: TESTS };
+  // 1.23.2 — draw the card once at start-up too, so Neo Forge is on the bench
+  // before a build is picked (app.js draws it again on every pick).
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { try { render(); } catch (e) { /* drawn on the next pick */ } });
+  else { try { render(); } catch (e) { /* drawn on the next pick */ } }
 })();

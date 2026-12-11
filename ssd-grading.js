@@ -66,10 +66,19 @@
   // classLabel, expectedMBps, reasons: [], level, label }.
   // opts.alone: true = the speed test ran with nothing else running; false =
   //   it ran during the stress test (every run before 1.22); null = unknown.
+  // opts.min: the drive's own QC minimum (shared/ssd-spec.js minimums()). When
+  //   given, the grade uses it instead of the flat class tier, so the badge
+  //   agrees with the report's verdict (1.23.2: the tier held every Gen 4 x4
+  //   drive to 6,000 / 4,500 and called a healthy 1 TB S60 "BELOW SPEC").
   function grade(health, ssdRead, ssdWrite, opts) {
     opts = opts || {};
     var cls = classify(health);
     var tier = cls.tier;
+    var own = opts.min && opts.min.gen != null && opts.min.read && opts.min.write ? opts.min : null;
+    if (own) {
+      tier = { name: own.label, readOK: own.read, writeOK: own.write };
+      if (cls.genUnknown) cls = { key: 'nvme', label: own.label, tier: tier };
+    }
     var reasons = [];
 
     // Sub-generation negotiation ("Gen4 drive running at Gen3"): worth

@@ -563,7 +563,12 @@
     // minSsdRead, so it always used 3,000.)
     var SsdSpec = (typeof window !== 'undefined' && window.NeoSsdSpec) ? window.NeoSsdSpec
       : (typeof require === 'function' ? (function () { try { return require('./shared/ssd-spec.js'); } catch (e) { return null; } })() : null);
-    var ssdMin = SsdSpec ? SsdSpec.minimums({ name: specs.storage, online: specs.__ssdSpec || null, health: d.ssdHealth || null, settings: settings }) : null;
+    // The drive whose speeds are on the report (the first one benchmarked):
+    // its size decides the minimum too (1.23.2, 500 / 512 GB drives).
+    var benchRows = Array.isArray(d.driveBenchmarks) ? d.driveBenchmarks : [];
+    var firstRow = benchRows.find ? benchRows.find(function (r) { return r && r.verdict !== 'RUN FAILED'; }) : null;
+    var ssdMin = SsdSpec ? SsdSpec.minimums({ name: specs.storage, online: specs.__ssdSpec || null, health: d.ssdHealth || null,
+      driveSizeGB: firstRow && firstRow.sizeGB, settings: settings }) : null;
     var readThresh = ssdMin ? ssdMin.read : (settings.minSsdRead || settings.minSsdSpeed || 3000);
     var writeThresh = ssdMin ? ssdMin.write : (settings.minSsdWrite || 2500);
 
@@ -737,8 +742,10 @@
     var ssdW = d.ssdWrite != null ? d.ssdWrite : null;
     var cbPass = cb !== null ? cb >= cbThresh : null;
     var fmPass = fm !== null ? fm >= fmThresh : null;
-    var readPass = ssdR !== null ? ssdR >= readThresh : null;
-    var writePass = ssdW !== null ? ssdW >= writeThresh : null;
+    // Within 3% of the minimum meets it, as the SSD grade below has since 1.22.
+    var ssdTol = SsdSpec && SsdSpec.TOLERANCE != null ? SsdSpec.TOLERANCE : 0;
+    var readPass = ssdR !== null ? ssdR >= readThresh * (1 - ssdTol) : null;
+    var writePass = ssdW !== null ? ssdW >= writeThresh * (1 - ssdTol) : null;
     var margin = function (v, min) {
       if (v == null || !min) return '—';
       var r = v / min;
@@ -767,10 +774,10 @@
     if (fm === null && ticket.type === 'build' && discreteGpu(ticket)) add('retest', 'FurMark', 'No score was recorded.', 'Run Neo Forge → GPU FurMark.');
 
     // ── SSD deep-dive (identity + PCIe link + generation-aware grade) ──
-    var grader = (typeof window !== 'undefined' && window.NeoQcSsdGrade)
-      ? window.NeoQcSsdGrade : (typeof global !== 'undefined' ? global.NeoQcSsdGrade : null);
-    var benchRows = Array.isArray(d.driveBenchmarks) ? d.driveBenchmarks : [];
-    var firstRow = benchRows.find ? benchRows.find(function (r) { return r && r.verdict !== 'RUN FAILED'; }) : null;
+    // (`global` here is this file's own wrapper argument, not Node's global, so
+    // outside the app window the grader is loaded the way SsdSpec is above.)
+    var grader = (typeof window !== 'undefined' && window.NeoQcSsdGrade) ? window.NeoQcSsdGrade
+      : (typeof require === 'function' ? (function () { try { return require('./ssd-grading.js'); } catch (e) { return null; } })() : null);
     var ssdAlone = firstRow ? (firstRow.alone === true ? true : false) : null;
     var ssdH = d.ssdHealth;
     if (ssdH && !ssdH.error) {
@@ -781,7 +788,7 @@
       setText('print-ssd-type', busLabel);
       setText('print-ssd-firmware', ssdH.firmwareVersion || '—');
       setText('print-ssd-serial', ssdH.serialNumber || '—');
-      var grade = grader ? grader.grade(ssdH, ssdR, ssdW, { alone: ssdAlone }) : null;
+      var grade = grader ? grader.grade(ssdH, ssdR, ssdW, { alone: ssdAlone, min: ssdMin }) : null;
       setText('print-ssd-class', grade ? grade.classLabel : (ssdH.mediaType || '—'));
       var pcieText = '—';
       if (ssdH.pcieCurrentGen) {
@@ -820,7 +827,8 @@
         if (summaryEl) summaryEl.textContent = summary;
         var reasonsEl = $('print-ssd-reasons');
         if (reasonsEl) reasonsEl.innerHTML = (grade.reasons || []).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('');
-        if (lvl === 'slight' || lvl === 'below') {
+        // (not when "SSD speed" above already failed: one line per problem)
+        if ((lvl === 'slight' || lvl === 'below') && readPass !== false && writePass !== false) {
           add('check', 'SSD speed for its class', 'Read ' + n0(ssdR) + ' / write ' + n0(ssdW) + ' MB/s, under the usual ' + n0(grade.readOK) + ' / ' + n0(grade.writeOK) + ' MB/s for a ' + grade.classLabel + ' drive' + (ssdAlone === false ? ', measured during the stress test' : '') + '.',
             'Run Neo Forge → SSD speed (it runs alone). If still low: the CPU-wired M.2 slot, the heatsink, the drive’s firmware.');
         }
@@ -836,7 +844,12 @@
             '<td colspan="5" style="color:#c00;">' + esc(row.error || 'Benchmark run failed') + '</td><td>--</td></tr>';
         }
         var pseudoHealth = { busType: row.busType, mediaType: row.mediaType || 'SSD', pcieCurrentGen: row.pcieGen, pcieCurrentWidth: row.pcieWidth, expectedMBps: row.expectedMBps };
-        var g2 = grader ? grader.grade(pseudoHealth, row.seqRead, row.seqWrite, { alone: row.alone === true }) : null;
+        // Each drive against its own minimum: the report's drive uses the one
+        // above; another drive goes by its Windows name and size.
+        var rowMin = row === firstRow ? ssdMin : (SsdSpec ? SsdSpec.minimums({ name: row.model, settings: settings,
+          health: { busType: row.busType, pcieCurrentGen: row.pcieGen, pcieCurrentWidth: row.pcieWidth },
+          driveSizeGB: row.sizeGB || (ssdH && ssdH.model && ssdH.model === row.model ? ssdH.sizeGB : null) }) : null);
+        var g2 = grader ? grader.grade(pseudoHealth, row.seqRead, row.seqWrite, { alone: row.alone === true, min: rowMin }) : null;
         var iface = row.busType === 'NVMe' && row.pcieGen ? 'NVMe Gen' + row.pcieGen + ' × ' + (row.pcieWidth || '?') : (row.busType || 'Unknown');
         var bt = '—', bc = '';
         if (g2 && g2.level) { bt = g2.level === 'pass' ? 'At spec' : g2.level === 'slight' ? 'Slightly low' : 'Below'; bc = g2.level === 'pass' ? 'pass' : g2.level === 'slight' ? 'mixed' : 'below'; }

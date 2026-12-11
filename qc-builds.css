@@ -234,6 +234,11 @@ body #staff-screen .qb-due.risk-soon span { opacity: 1; }
   padding: 4px 8px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; color: var(--text-dark);
 }
 #staff-screen .qb-archive .archive-table .text-btn:hover { background: var(--nt-brand-tint); color: var(--nt-brand); }
+/* 1.23.2 — Print, PDF and Edit stay on one line at the end of the row (Edit
+   dropped under Print when a long CPU name squeezed the table); the CPU
+   column wraps instead. width: 1% = only as wide as the buttons need. */
+#staff-screen .qb-archive .archive-table td.archive-actions { white-space: nowrap; width: 1%; text-align: right; }
+#staff-screen .qb-archive .archive-table th:last-child { text-align: right; }
 
 @media (max-width: 760px) {
   #staff-screen .qb-toolbar { flex-basis: 100%; }

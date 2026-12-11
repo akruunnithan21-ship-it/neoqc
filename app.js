@@ -2134,7 +2134,15 @@ function ssdMinimumsForForm() {
   const el = document.getElementById('form-spec-storage');
   const name = el ? el.value.trim() : '';
   if (!S) return null;
-  return S.minimums({ name, online: ssdOnlineFor(name), health: currentSsdHealth(), settings: appState.settings || {} });
+  return S.minimums({ name, online: ssdOnlineFor(name), health: currentSsdHealth(), driveSizeGB: currentSsdDriveGB(), settings: appState.settings || {} });
+}
+// 1.23.2 — the size of the drive the bench measured (the first one), so a
+// 500 / 512 GB drive is held to that size's minimum, as on the report.
+function currentSsdDriveGB() {
+  const t = editingTicketId ? (appState.tickets || []).find(x => x.id === editingTicketId) : null;
+  const rows = t && t.diagnostics && Array.isArray(t.diagnostics.driveBenchmarks) ? t.diagnostics.driveBenchmarks : [];
+  const first = rows.find(r => r && r.verdict !== 'RUN FAILED');
+  return (first && first.sizeGB) || null;
 }
 function renderSsdLine(busy) {
   const line = document.getElementById('ssd-spec-line');
@@ -2146,7 +2154,8 @@ function renderSsdLine(busy) {
   const m = ssdMinimumsForForm();
   if (!m) return;
   const fmt = (n) => Number(n).toLocaleString('en-IN');
-  const from = { rated: 'its rating in the parts table', online: 'the shops online', generation: 'its generation', settings: 'Settings (type not known)' }[m.basis] || '';
+  const from = ({ rated: 'its rating in the parts table', online: 'the shops online', generation: 'its generation', settings: 'Settings (type not known)' }[m.basis] || '') +
+    (m.size && m.basis !== 'settings' ? ` (${m.size})` : '');
   line.textContent = (m.gen != null ? m.label : 'Drive type not known') +
     (m.rated ? ` · rated ${fmt(m.rated.read)} / ${fmt(m.rated.write)} MB/s` : '') +
     ` · QC minimum ${fmt(m.read)} / ${fmt(m.write)} MB/s, from ${from}` + (m.note ? ' · ' + m.note : '');
@@ -3808,7 +3817,7 @@ function renderDashboard() {
         <td>${escapeHtmlLite(t.specs ? (window.NeoQcMatcher && window.NeoQcMatcher.cleanName ? window.NeoQcMatcher.cleanName(t.specs.cpu || 'System Build') : (t.specs.cpu || 'System Build')) : 'N/A')}</td>
         <td class="font-mono">${t.diagnostics && t.diagnostics.cinebench ? escapeHtmlLite(t.diagnostics.cinebench) + ' pts' : 'Not measured'}</td>
         <td>${t.completedAt ? new Date(t.completedAt).toLocaleDateString() : 'N/A'}</td>
-        <td>
+        <td class="archive-actions">
           <button class="text-btn print-row-btn">🖨️ Print</button>
           <button class="text-btn pdf-row-btn">💾 PDF</button>
           <button class="text-btn edit-row-btn">✏️ Edit</button>
@@ -4964,8 +4973,10 @@ function validateDiagnosticsThresholds() {
   const gpuMax = parseInt(appState.settings.gpuMaxTemp) || 80;
   // 1.23 — the SSD is held to its own speeds (rating or generation).
   const ssdMin = (typeof ssdMinimumsForForm === 'function') ? ssdMinimumsForForm() : null;
-  const ssdReadMin = ssdMin ? ssdMin.read : (parseInt(appState.settings.minSsdSpeed) || 3000);
-  const ssdWriteMin = ssdMin ? ssdMin.write : (parseInt(appState.settings.minSsdWrite) || 2500);
+  // 1.23.2 — within 3% of the minimum meets it, the same margin as the report.
+  const ssdTol = (window.NeoSsdSpec && window.NeoSsdSpec.TOLERANCE) || 0;
+  const ssdReadMin = (ssdMin ? ssdMin.read : (parseInt(appState.settings.minSsdSpeed) || 3000)) * (1 - ssdTol);
+  const ssdWriteMin = (ssdMin ? ssdMin.write : (parseInt(appState.settings.minSsdWrite) || 2500)) * (1 - ssdTol);
   const cbMin = parseInt(appState.settings.minCinebench) || 10000;
   const fmMin = parseInt(appState.settings.minFurmark) || 5000;
 
@@ -5162,6 +5173,8 @@ function handleClientTicketSelect() {
     detectedSpecs = null;
     const matchStatusEl = document.getElementById('specs-match-status');
     if (matchStatusEl) matchStatusEl.classList.add('hidden');
+    // 1.23.2 — Neo Forge stays on the bench with no build picked (Run off).
+    if (window.NeoForge) window.NeoForge.render();
     return;
   }
 

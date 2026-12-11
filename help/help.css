@@ -242,5 +242,11 @@ body.nh-print .nh-steps > li::before { background: #111; color: #fff; }
 
 /* The screen's own ?, at the end of its header bar. */
 .nh-q-lg { width: 26px; height: 26px; font-size: 13px; margin-left: 10px; align-self: center; opacity: .85; }
+/* 1.23.2 — a screen's header spreads its two groups to the ends
+   (justify-content: space-between). The big ? made a third item, which
+   pulled the header's buttons (bell, theme, Service, + New Ticket) into the
+   middle. The title now takes the free space, so the buttons stay at the
+   right with the ? after them. */
+.navbar:has(> .nh-q-lg) > .nav-brand { margin-right: auto; }
 /* The guide's reading area takes focus for the keyboard, without a frame. */
 .nh-d-body:focus, .nh-d-body:focus-visible { outline: none; box-shadow: none; }

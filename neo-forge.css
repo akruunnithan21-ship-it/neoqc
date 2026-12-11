@@ -18,6 +18,12 @@
   font-size: 0.72rem; font-weight: 700; color: var(--nt-brand);
   background: var(--nt-brand-tint); border-radius: 999px; padding: 4px 10px; white-space: nowrap;
 }
+/* 1.23.2 — before a build is picked: what to do first */
+.nf-pick {
+  margin: 12px 0 0; padding: 8px 12px; border-radius: 10px;
+  font-size: 0.8rem; font-weight: 600; color: var(--nt-info-text, var(--text-dark));
+  background: var(--nt-sunken); border: 1px dashed var(--glass-border);
+}
 
 .nf-tabs { display: flex; gap: 6px; margin: 14px 0 10px; padding: 4px; border-radius: 12px; background: var(--nt-sunken); flex-wrap: wrap; }
 .nf-tab {
