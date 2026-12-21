@@ -49,12 +49,17 @@
     show('pv-banner', paired && running);
 
     if (paired) {
-      text('pv-build', 'Build #' + String(s.ticketId || '').slice(-6).toUpperCase());
+      // 1.24.1 — a probe connected with no build: a quick check of this PC
+      text('pv-build', s.ticketId ? 'Build #' + String(s.ticketId).slice(-6).toUpperCase() : 'Quick check · no build');
       var who = String(s.pairedBy || 'the QC lead').split(' ')[0];
       text('pv-build-sub', 'Connected by ' + who + ' from the QC desk · code ' + code);
       var step = STEPS[String(live.phase || '')];
       var onDiag = running && s.running.indexOf('sys:run-diagnostics') !== -1;
-      if (onDiag && step) {
+      var onForge = running && s.running.indexOf('sys:forge-run') !== -1;
+      if (onForge) {
+        text('pv-step', 'Neo Forge test');
+        $('pv-bar-fill').style.width = '50%';
+      } else if (onDiag && step) {
         text('pv-step', step[0] + ' · step ' + step[1] + ' of 3');
         $('pv-bar-fill').style.width = Math.round(step[1] / 3 * 100) + '%';
       } else if (running) {

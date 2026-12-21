@@ -80,7 +80,9 @@
         { look: { kind: 'btn', tone: 'danger', text: 'Stop the test' }, name: 'Stop the test', means: 'Stops the test running on the probe\'s PC.', match: '#probe-strip [data-probe-stop]' }
       ],
       tips: [
-        'Case port tests and Neo Forge still run on this PC only: they are dimmed while a probe is connected.',
+        'Neo Forge runs over the probe too: with a probe connected, every Forge test in the build\'s console runs on that PC and saves on the build.',
+        'A quick check with no build: on My Bench, press Connect a probe in the "Testing on" strip above Neo Forge. Neo Forge and the parts checks then test that PC; the results are shown, not saved. The stability test needs a build.',
+        'Case port tests still run on this PC only: they are dimmed while a probe is connected.',
         'Moving to another build or screen does not stop a test on the probe. Open the build again to see it finish; its results are saved then.',
         'Closing Neo Probe on that PC (Stop and close) ends the connection too.'
       ],
@@ -103,7 +105,7 @@
       keywords: 'forge neo forge part cpu gpu ram ssd furmark prime95 cinebench inferno vram sustained write idle',
       before: [
         'Where it is: **Bench** on the left supertab. Neo Forge is on My Bench under the build cards, whether there are builds or not (**Neo Forge** at the top jumps to it). It is also in every build\'s console, under "Stress & Benchmark".',
-        'On My Bench it tests this PC: the result is shown under "This PC, not saved to a build" and is not saved. In a build\'s console the result is saved on that build.',
+        'On My Bench it tests this PC, or a probe you connect there with no build: the result is shown, not saved. In a build\'s console the result is saved on that build, and runs on the build\'s probe when one is connected.',
         'Run it on the build\'s own PC. The same "Is this the right PC?" check as the stress test runs before a long test.'
       ],
       steps: [

@@ -3454,6 +3454,11 @@
     liveWritable();
     return rpc('probe_pair', { p_session_id: clean(sessionId), p_ticket_id: clean(ticketId) });
   }
+  // 1.24.1 (server v2.29) — a probe with no build: a quick PC check from My Bench.
+  async function probePairFree(sessionId) {
+    liveWritable();
+    return rpc('probe_pair_free', { p_session_id: clean(sessionId) });
+  }
   async function probeMine() {
     readable();
     if (!profile()) return [];
@@ -4276,6 +4281,7 @@
     qcRetestDecide: qcRetestDecide,
     probeWaiting: probeWaiting,
     probePair: probePair,
+    probePairFree: probePairFree,
     probeMine: probeMine,
     probeSend: probeSend,
     probeFeed: probeFeed,

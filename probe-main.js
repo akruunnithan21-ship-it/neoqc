@@ -38,7 +38,9 @@
 const ALLOWED = [
   'sys:detect-hw', 'sys:hw-inventory', 'sys:check-win', 'sys:enumerate-ports',
   'sys:run-diagnostics', 'sys:check-ssd-health', 'sys:component-passport',
-  'diag:active-run', 'probe:stop'
+  'diag:active-run', 'probe:stop',
+  // phase 2 (1.24.1, server v2.29): Neo Forge over a probe, and its quick checks
+  'sys:forge-run', 'sys:forge-stop', 'sys:forge-drives', 'sys:qc-disks', 'sys:qc-idle-temps'
 ];
 // What the handlers send while they run, forwarded to the lead. Not
 // sys:diag-finished: the command's own answer is what the lead's app applies.
@@ -53,10 +55,21 @@ const clampInt = (v, lo, hi, dflt) => {
 // Only what a stress run needs, from the lead's app. Never its Settings (the
 // server keys, custom tool paths), never a Service-QC run on a build.
 function scrubArgs(channel, args) {
-  if (channel !== 'sys:run-diagnostics') return undefined;   // the others take no arguments
   const a = (args && typeof args === 'object') ? args : {};
+  const ticket = typeof a.ticketId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(a.ticketId) ? a.ticketId : null;
+  // Neo Forge: one test, its own options (forge-main.js refuses an unknown test).
+  if (channel === 'sys:forge-run') {
+    const out = { testId: /^[a-z0-9-]{3,40}$/.test(String(a.testId || '')) ? String(a.testId) : '', ticketId: ticket };
+    if (a.minutes != null) out.minutes = clampInt(a.minutes, 1, 600, 10);
+    if (a.percent != null) out.percent = clampInt(a.percent, 25, 90, 80);
+    if (a.vramGb != null) out.vramGb = clampInt(a.vramGb, 1, 48, 4);
+    if (a.drive != null && /^[A-Za-z]:?$/.test(String(a.drive))) out.drive = String(a.drive).slice(0, 1).toUpperCase() + ':';
+    return out;
+  }
+  if (channel === 'sys:qc-idle-temps') return { seconds: clampInt(a.seconds, 5, 120, 20) };
+  if (channel !== 'sys:run-diagnostics') return undefined;   // the others take no arguments
   const mode = STRESS_MODES.indexOf(String(a.mode || '')) !== -1 ? String(a.mode) : 'stability';
-  const ticketId = typeof a.ticketId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(a.ticketId) ? a.ticketId : null;
+  const ticketId = ticket;
   return {
     mode,
     useCase: a.useCase === 'gaming' ? 'gaming' : 'studio',
@@ -228,7 +241,7 @@ function createProbe(deps) {
     const sent = await sendDone(id, error ? null : fitResult(result), error);
     // The bench journal holds a finished run until it is handed over: once the
     // lead has it, let the journal go (or the next run would be refused).
-    if (sent && channel === 'sys:run-diagnostics' && result && result.runId && deps.ackRun) {
+    if (sent && (channel === 'sys:run-diagnostics' || channel === 'sys:forge-run') && result && result.runId && deps.ackRun) {
       try { deps.ackRun(result.runId); } catch (e) { /* ignore */ }
     }
   }

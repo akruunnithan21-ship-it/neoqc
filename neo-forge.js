@@ -81,6 +81,26 @@
   // console's build picker may still hold the last build, so it is ignored.
   function onBench() { var r = host(); return !!(r && r.closest && r.closest('#client-welcome-screen')); }
   function ticketId() { if (onBench()) return null; var h = H(); return h && h.activeTicketId ? h.activeTicketId() : null; }
+  // 1.24.1 — Neo Forge over a probe (probe-link.js). A probe connected for this
+  // card's place (the console's build, or My Bench with no build) runs the
+  // tests on its PC; otherwise this PC, as before.
+  function probe() {
+    var P = window.NeoProbe;
+    if (!P || !P.active()) return null;
+    var want = onBench() ? null : ticketId();
+    return (P.info().ticketId || null) === (want || null) ? P : null;
+  }
+  function bench(ch, arg) {
+    var P = probe();
+    if (P && P.handles(ch)) return P.invoke(ch, arg);
+    return arg === undefined ? ipc.invoke(ch) : ipc.invoke(ch, arg);
+  }
+  var probeKey = 'local';
+  function syncProbe() {   // the drive list belongs to the PC being tested
+    var P = probe(), k = P ? String(P.info().sessionId) : 'local';
+    if (k !== probeKey) { probeKey = k; drives = null; }
+    return P;
+  }
   function ticket() { var h = H(), id = ticketId(); return h && id ? h.ticket(id) : null; }
   function results(t) { return (t && t.diagnostics && Array.isArray(t.diagnostics.forgeTests)) ? t.diagnostics.forgeTests : []; }
   function testById(id) { for (var i = 0; i < TESTS.length; i++) if (TESTS[i].id === id) return TESTS[i]; return null; }
@@ -113,17 +133,20 @@
     var t = ticket();
     var list = t ? results(t) : loose;
     var busy = !!live;
+    var P = syncProbe();
+    var where = P ? 'the probe\u2019s PC (' + (P.pcName() || P.info().code) + ')' : 'this PC';
     var tests = TESTS.filter(function (x) { return x.part === tab; });
     var html = '' +
       '<div class="nf-head">' +
         '<div><span class="bc-eyebrow">Neo Forge</span><h4 class="nf-title">Test one part at a time</h4>' +
         '<p class="nf-sub">One tool, one mode, one part — for chasing a doubt the full stress run can’t pin down.</p></div>' +
-        '<span class="nf-count">' + (!t ? (list.length ? list.length + ' on this PC · not saved' : 'No build picked') : list.length ? list.length + ' result' + (list.length === 1 ? '' : 's') + ' on this build' : 'No results yet') + '</span>' +
+        '<span class="nf-count">' + (!t ? (list.length ? list.length + ' shown · not saved' : (P ? 'Probe ' + esc(P.info().code) : 'No build picked')) : list.length ? list.length + ' result' + (list.length === 1 ? '' : 's') + ' on this build' : 'No results yet') + '</span>' +
       '</div>' +
       // 1.23.3 — with no build picked the tests still run, on this PC only.
       (!t ? '<p class="nf-pick">' + (onBench()
-        ? 'Tests this PC. The results show below and are not saved to a build. To save them on a build, open its card above and use Neo Forge there.'
-        : 'No build picked: the tests run on this PC and the results show below only. Pick a build at the top to save them on it.') + '</p>' : '') +
+        ? 'Tests ' + esc(where) + '. The results show below and are not saved to a build. To save them on a build, open its card above and use Neo Forge there.'
+        : 'No build picked: the tests run on ' + esc(where) + ' and the results show below only. Pick a build at the top to save them on it.') + '</p>' : '') +
+      (t && P ? '<p class="nf-pick">Runs on ' + esc(where) + ', over the probe. Results are saved on this build.</p>' : '') +
       '<div class="nf-tabs" role="tablist" aria-label="Part to test">' +
         PARTS.map(function (p) {
           var n = list.filter(function (r) { return r.part === p.id; }).length;
@@ -146,7 +169,7 @@
         }).join('') +
       '</div>' +
       '<div class="nf-live' + (live ? '' : ' hidden') + '" id="nf-live" aria-live="polite">' + liveHtml() + '</div>' +
-      resultsHtml(list, t ? 'Results on this build' : 'This PC, not saved to a build');
+      resultsHtml(list, t ? 'Results on this build' : 'Not saved to a build');
     root.innerHTML = html;
     if (tab === 'ssd' && drives === null) loadDrives();
   }
@@ -187,7 +210,7 @@
     if (drivesLoading) return;
     if (!ipc) { drives = []; return; }
     drivesLoading = true;
-    ipc.invoke('sys:forge-drives').then(function (r) { drives = (r && r.drives) || []; drivesLoading = false; render(); },
+    bench('sys:forge-drives').then(function (r) { drives = (r && r.drives) || []; drivesLoading = false; render(); },
       function () { drives = []; drivesLoading = false; render(); });
   }
 
@@ -259,9 +282,11 @@
     startLive({ testId: testId, name: x.name, minutes: minutes, here: true });
     var res = null;
     try {
-      res = await ipc.invoke('sys:forge-run', Object.assign({ testId: testId, ticketId: tid }, o));
+      res = await bench('sys:forge-run', Object.assign({ testId: testId, ticketId: tid }, o));
     } catch (e) { res = { success: false, error: e.message }; }
     endLive();
+    // the console moved away while the probe runs it: it carries on there
+    if (res && res.keepsRunning) { toast(res.error, 'info'); render(); return; }
     if (res && res.busy) { toast('A test is already running on this PC. Neo Service reconnected to it.', 'warning'); render(); checkRunning(); return; }
     if (!res || !res.success) { toast('Neo Forge could not run that test: ' + ((res && res.error) || 'unknown error'), 'error'); render(); return; }
     try { await saveResult(res); } catch (e) { toast('The result could not be saved: ' + e.message, 'error'); }
@@ -276,7 +301,7 @@
     var started = new Date().toISOString(), res;
     try {
       if (x.id === 'ssd-health') {
-        var r = await ipc.invoke('sys:qc-disks');
+        var r = await bench('sys:qc-disks');
         var disks = (r && r.disks) || [];
         if (!r || r.ok === false || !disks.length) res = { verdict: 'fail', summary: (r && r.error) || 'No drive reported its health.' };
         else {
@@ -286,7 +311,7 @@
             detail: { disks: disks } };
         }
       } else if (x.id === 'sys-idle') {
-        var i = await ipc.invoke('sys:qc-idle-temps', { seconds: 20 });
+        var i = await bench('sys:qc-idle-temps', { seconds: 20 });
         if (!i || i.ok === false) res = { verdict: 'fail', summary: (i && i.error) || 'The temperatures could not be read.' };
         else {
           var hot = (i.cpuC != null && i.cpuC >= 60) || (i.gpuC != null && i.gpuC >= 60);
@@ -330,7 +355,7 @@
     render();
   }
   function checkRunning() {
-    if (!ipc) return;
+    if (!ipc || probe()) return;   // over a probe, probe-link.js follows its run
     ipc.invoke('diag:active-run').then(function (run) { if (run && run.kind === 'forge') reattach(run); }, function () {});
   }
 
@@ -343,7 +368,7 @@
     var rb = e.target.closest('[data-nf-run]');
     if (rb && !rb.disabled) { runTest(rb.getAttribute('data-nf-run')); return; }
     if (e.target.closest('[data-nf-stop]')) {
-      if (ipc) ipc.invoke('sys:forge-stop');
+      if (ipc) bench('sys:forge-stop');
       var lg = el('nf-log'); if (lg) { var d = document.createElement('div'); d.textContent = 'Stopping…'; lg.appendChild(d); }
       return;
     }
@@ -378,7 +403,16 @@
     });
   }
 
-  window.NeoForge = { render: render, reattach: reattach, onFinished: onFinished, TESTS: TESTS };
+  // 1.24.1 — a Neo Forge test that finished on a probe while this window was
+  // away or reloading (probe-link.js remembers it, app.js hands it here).
+  async function applyRemote(res) {
+    if (!res) return;
+    var saved = false;
+    try { saved = await saveResult(res); } catch (e) { saved = false; }
+    if (saved) toast('Neo Forge · ' + (res.label || '') + ' finished on the probe: ' + (res.summary || ''), res.verdict === 'fail' ? 'error' : 'info');
+    render();
+  }
+  window.NeoForge = { render: render, reattach: reattach, onFinished: onFinished, applyRemote: applyRemote, TESTS: TESTS };
   // 1.23.2 — draw the card once at start-up too, so Neo Forge is on the bench
   // before a build is picked (app.js draws it again on every pick).
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { try { render(); } catch (e) { /* drawn on the next pick */ } });

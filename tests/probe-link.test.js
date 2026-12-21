@@ -23,7 +23,8 @@ window.NeoQcData = {
   probeClose: async function () { server.closes++; return { ok: true }; },
   probeWaiting: async function () { return []; }
 };
-var host = { emitted: [], toasts: [], runResults: [], active: 't_build1',
+var host = { emitted: [], toasts: [], runResults: [], forgeResults: [], active: 't_build1',
+  onForgeResult: function (res, id) { host.forgeResults.push([res, id]); },
   ticket: function () { return { id: 't_build1', specs: {} }; },
   activeTicketId: function () { return host.active; },
   toast: function (m, t) { host.toasts.push([t, m]); },
@@ -41,7 +42,7 @@ var failures = 0, passed = 0, queue = Promise.resolve();
 function test(name, fn) {
   queue = queue.then(function () { return fn(); }).then(function () { passed++; }, function (e) {
     failures++; console.error('FAIL ' + name + '\n  ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join('\n  ') : e));
-  }).then(function () { NP._test.end(null, true); store.clear(); host.emitted = []; host.toasts = []; host.runResults = []; server.sent = []; server.feeds = []; server.feedReply = function () { return { status: 'paired', events: [], commands: [] }; }; });
+  }).then(function () { NP._test.end(null, true); store.clear(); host.emitted = []; host.toasts = []; host.runResults = []; host.forgeResults = []; host.active = 't_build1'; server.sent = []; server.feeds = []; server.feedReply = function () { return { status: 'paired', events: [], commands: [] }; }; });
 }
 var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 async function until(fn, ms) { var end = Date.now() + (ms || 3000); while (Date.now() < end) { if (fn()) return; await wait(10); } throw new Error('timed out'); }
@@ -143,6 +144,64 @@ test('the window bridge replays only a bench run\'s channels to the page\'s list
   ipc.removeListener('sys:diag-log', fn);
   assert.strictEqual(ipc.emitLocal('sys:diag-log', 'again'), 0, 'a removed listener is not called');
   window.require = saved.require; window.neoBridge = saved.neoBridge;
+});
+
+// ── phase 2 (1.24.1): Neo Forge over a probe, a probe with no build ──────────
+var FREE = { id: 's-free', code: 'H2WQ8C', status: 'paired', ticket_id: null, device: { pc: 'USED-PC', cpu: 'Core i5' }, last_seen_at: new Date().toISOString() };
+
+test('a Neo Forge test goes with its own options only; with no build it is remembered as "free"', async function () {
+  NP._test.attach(Object.assign({}, FREE), null, { resume: false });
+  assert.strictEqual(NP.handles('sys:forge-run'), true);
+  var p = NP.invoke('sys:forge-run', { testId: 'gpu-fm-gl', minutes: 5, ticketId: null, pathFurmark: 'C:\\x.exe', shopContact: 'x' });
+  await until(function () { return server.sent.length === 1; });
+  assert.deepStrictEqual(server.sent[0].args, { testId: 'gpu-fm-gl', minutes: 5, ticketId: null });
+  var r = JSON.parse(store.get('neoProbeRun:free'));
+  assert.strictEqual(r.channel, 'sys:forge-run');
+  server.feedReply = function () { return { status: 'paired', events: [], commands: [{ id: r.cmdId, status: 'done', result: { success: true, verdict: 'pass', summary: '5 min, no artefacts' } }] }; };
+  var res = await p;
+  assert.strictEqual(res.verdict, 'pass');
+  assert.strictEqual(store.has('neoProbeRun:free'), false);
+});
+
+test('a Neo Forge run that ended during a reload is handed to Neo Forge to save', async function () {
+  store.set('neoProbeRun:t_build1', JSON.stringify({ sessionId: 's-1', cmdId: 55, channel: 'sys:forge-run' }));
+  NP._test.attach(Object.assign({}, SESSION), 't_build1', { resume: true });
+  server.feedReply = function (after) { return { status: 'paired', last_event_id: 3, events: [], commands: [{ id: 55, status: 'done', result: { success: true, ticketId: 't_build1', label: 'Prime95 · Small FFTs' } }] }; };
+  await until(function () { return host.forgeResults.length === 1; });
+  assert.strictEqual(host.forgeResults[0][0].label, 'Prime95 · Small FFTs');
+  assert.strictEqual(host.runResults.length, 0, 'not taken for a stress run');
+});
+
+test('leaving during a Neo Forge run: it keeps running on the probe', async function () {
+  NP._test.attach(Object.assign({}, SESSION), 't_build1', { resume: false });
+  var p = NP.invoke('sys:forge-run', { testId: 'cpu-p95-small', minutes: 15, ticketId: 't_build1' });
+  await until(function () { return server.sent.length === 1; });
+  NP.detachLocal();
+  var r = await p;
+  assert.strictEqual(r.keepsRunning, true);
+  assert.ok(store.has('neoProbeRun:t_build1'));
+});
+
+test('each strip shows its own probe: My Bench the one with no build, the console the build\'s', function () {
+  var bench = { innerHTML: '' }, consoleEl = { innerHTML: '' };
+  NP.renderStrip(bench, { free: true });
+  assert.ok(/data-probe-connect-free/.test(bench.innerHTML) && /This PC/.test(bench.innerHTML));
+  NP._test.attach(Object.assign({}, FREE), null, { resume: false });
+  NP.renderStrip(bench, { free: true });
+  NP.renderStrip(consoleEl);
+  assert.ok(/H2WQ8C/.test(bench.innerHTML) && /no build/.test(bench.innerHTML), 'My Bench shows the probe with no build');
+  assert.ok(/This PC/.test(consoleEl.innerHTML) && !/H2WQ8C/.test(consoleEl.innerHTML), 'the console does not');
+});
+
+test('the console lets go of a probe with no build; My Bench picks it up again', async function () {
+  NP._test.attach(Object.assign({}, FREE), null, { resume: false });
+  await NP.attachFor(null);
+  assert.strictEqual(NP.active(), false, 'the console (no build picked) lets it go');
+  server.mine = [Object.assign({}, SESSION), Object.assign({}, FREE)];
+  await NP.attachFree();
+  assert.strictEqual(NP.active(), true);
+  assert.strictEqual(NP.info().code, 'H2WQ8C', 'the one with no build');
+  assert.strictEqual(NP.info().ticketId, null);
 });
 
 queue.then(function () {

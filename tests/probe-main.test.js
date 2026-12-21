@@ -178,7 +178,29 @@ test('fitResult: a long run is thinned to fit, keeping the first and last sample
 
 test('the allowlist matches the plan (and the server keeps the same list)', function () {
   assert.deepStrictEqual(P.ALLOWED.slice().sort(), ['diag:active-run', 'probe:stop', 'sys:check-ssd-health', 'sys:check-win', 'sys:component-passport',
-    'sys:detect-hw', 'sys:enumerate-ports', 'sys:hw-inventory', 'sys:run-diagnostics']);
+    'sys:detect-hw', 'sys:enumerate-ports', 'sys:forge-drives', 'sys:forge-run', 'sys:forge-stop', 'sys:hw-inventory', 'sys:qc-disks',
+    'sys:qc-idle-temps', 'sys:run-diagnostics']);
+});
+
+test('phase 2: a Neo Forge test takes only its own options, clamped', function () {
+  assert.deepStrictEqual(P.scrubArgs('sys:forge-run', { testId: 'cpu-p95-small', minutes: 9999, ticketId: 't_abc', pathPrime95: 'C:\\evil.exe', supabaseAnonKey: 'x' }),
+    { testId: 'cpu-p95-small', ticketId: 't_abc', minutes: 600 });
+  assert.deepStrictEqual(P.scrubArgs('sys:forge-run', { testId: '../../x', drive: 'd', percent: 5, vramGb: 100 }),
+    { testId: '', ticketId: null, percent: 25, vramGb: 48, drive: 'D:' });
+  assert.strictEqual(P.scrubArgs('sys:forge-run', { testId: 'ssd-sustain', drive: 'C:; del *' }).drive, undefined, 'a strange drive is dropped');
+  assert.deepStrictEqual(P.scrubArgs('sys:qc-idle-temps', { seconds: 9999 }), { seconds: 120 });
+  assert.strictEqual(P.scrubArgs('sys:forge-drives', { x: 1 }), undefined);
+});
+
+test('phase 2: a finished Neo Forge run is handed over to the bench journal too', async function () {
+  var s = fakeServer(), p = makeProbe(s);
+  p.handlers.set('sys:forge-run', async function (event, cfg) { p.calls.handlerArgs.push(cfg); return { success: true, runId: 'forge-1', verdict: 'pass' }; });
+  s.pollReply = { status: 'paired', ticket_id: null, commands: [{ id: 21, channel: 'sys:forge-run', args: { testId: 'sys-idle', minutes: 5 } }] };
+  p.probe.start();
+  await until(function () { return s.done.length === 1; });
+  assert.deepStrictEqual(p.calls.acked, ['forge-1']);
+  assert.deepStrictEqual(p.calls.handlerArgs[0], { testId: 'sys-idle', ticketId: null, minutes: 5 });
+  await p.probe.close('test over');
 });
 
 queue.then(function () {

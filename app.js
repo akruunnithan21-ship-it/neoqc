@@ -2802,6 +2802,9 @@ function switchScreen(mode, selectedId = null) {
     populateWelcomeTicketSelect();
     renderBenchBoard();
     placeNeoForge('bench');   // 1.23.3 — Neo Forge under the build cards
+    // 1.24.1 — a probe I connected here with no build is picked up again
+    if (window.NeoProbe) window.NeoProbe.attachFree().then(renderProbeStrip, renderProbeStrip);
+    renderProbeStrip();
 
     // v1.10 — a bench technician who also works service tickets gets a door to
     // the queue from the bench (the rail then shows "Bench" to come back).
@@ -10297,6 +10300,8 @@ window.NeoProbeHost = {
   toast: (m, t) => showToast(m, t),
   confirm: (text, opts) => showConfirm(text, opts || {}),
   compare: (hw, specs) => (window.NeoBenchMatch ? window.NeoBenchMatch.compare(hw, specs) : { match: null, mismatches: [] }),
+  // 1.24.1 — a Neo Forge test that ended on the probe while this window was away
+  onForgeResult: (res) => { if (window.NeoForge && window.NeoForge.applyRemote) window.NeoForge.applyRemote(res); },
   // a stress run that ended on the probe while this window was reloading
   onRunResult: (res, ticketId) => {
     Promise.resolve(finishDiagnosticsRun(res || { success: false, error: 'The probe sent no result.' }, false, ticketId))
@@ -10304,19 +10309,28 @@ window.NeoProbeHost = {
   },
   onChange: () => renderProbeStrip()
 };
-// The "Testing on" strip, and the parts that cannot go over a probe yet.
+// The "Testing on" strips (the console's, and My Bench's for a probe with no
+// build, 1.24.1), and the parts that cannot go over a probe yet.
+let probeShownKey = 'none';
 function renderProbeStrip() {
   const P = window.NeoProbe;
   const on = !!(P && P.active());
   const scr = document.getElementById('client-screen');
-  if (scr) scr.classList.toggle('probe-on', on);
+  if (scr) scr.classList.toggle('probe-on', on && !!P.info().ticketId);
   const host = document.getElementById('probe-strip');
   if (P && host) P.renderStrip(host);
+  const benchHost = document.getElementById('bench-probe-strip');
+  if (P && benchHost) P.renderStrip(benchHost, { free: true });
+  // Neo Forge redraws when the PC it tests changes (not on every feed tick:
+  // that would reset its menus while someone picks an option)
+  const key = on ? String(P.info().sessionId) : 'none';
+  if (key !== probeShownKey) { probeShownKey = key; if (window.NeoForge) window.NeoForge.render(); }
 }
 // keeps "Online · 2 s ago" (or "No contact") current while the console shows
 setInterval(() => {
   const scr = document.getElementById('client-screen');
-  if (window.NeoProbe && window.NeoProbe.active() && scr && scr.classList.contains('active')) renderProbeStrip();
+  const bench = document.getElementById('client-welcome-screen');
+  if (window.NeoProbe && window.NeoProbe.active() && ((scr && scr.classList.contains('active')) || (bench && bench.classList.contains('active')))) renderProbeStrip();
 }, 5000);
 
 window.NeoBenchHost = {
