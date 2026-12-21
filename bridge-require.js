@@ -48,8 +48,23 @@
         if (!list.length) byFn.delete(listener);
       }
       return ipcRenderer;
+    },
+    // 1.24 — Neo Probe (probe-link.js): what a probe's bench run sends arrives
+    // through the server, not from main.js. This hands it to the listeners the
+    // page already has for those channels, exactly as main.js would ({} as the
+    // event, then the payload). Only a bench run's live channels.
+    emitLocal: function (channel, payload) {
+      if (EMIT_LOCAL.indexOf(channel) === -1) return 0;
+      var byFn = offs.get(channel);
+      if (!byFn) return 0;
+      var n = 0;
+      Array.from(byFn.keys()).forEach(function (fn) {
+        try { fn({}, payload); n++; } catch (e) { /* one listener's error stays its own */ }
+      });
+      return n;
     }
   };
+  var EMIT_LOCAL = ['sys:diag-log', 'sys:diag-phase', 'sys:ram-update', 'sys:sensor-update', 'forge:log'];
 
   var electron = {
     ipcRenderer: ipcRenderer,

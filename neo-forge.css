@@ -133,3 +133,5 @@
   .nf-test-side { width: 100%; }
   .nf-run { margin-left: auto; }
 }
+/* 1.24 — line icons on the part tabs (no emojis, owner 17 Dec 2026) */
+.nf-tab .nf-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }

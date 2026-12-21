@@ -3440,6 +3440,43 @@
     liveWritable();
     return rpc('qc_retest_decide', { p_id: Number(id), p_approve: approve === true, p_note: clean(note) });
   }
+
+  // 1.24 (server v2.28) — Neo Probe, the QC lead's side of the relay
+  // (probe-link.js). Build tickets are never demo data, so the writes use
+  // liveWritable, like the other build actions.
+  async function probeWaiting() {
+    readable();
+    if (!profile()) throw new Error('NEO_DENIED: Sign in first.');
+    var r = await rpc('probe_waiting', {}, READ_MS);
+    return Array.isArray(r) ? r : [];
+  }
+  async function probePair(sessionId, ticketId) {
+    liveWritable();
+    return rpc('probe_pair', { p_session_id: clean(sessionId), p_ticket_id: clean(ticketId) });
+  }
+  async function probeMine() {
+    readable();
+    if (!profile()) return [];
+    var r = await rpc('probe_mine', {}, READ_MS);
+    return Array.isArray(r) ? r : [];
+  }
+  async function probeSend(sessionId, channel, args) {
+    liveWritable();
+    var id = await rpc('probe_send', { p_session_id: clean(sessionId), p_channel: clean(channel),
+      p_args: (args && typeof args === 'object' && !Array.isArray(args)) ? args : {} });
+    return Number(id);
+  }
+  // A finished stress run's answer can be large (temperature logs): a longer wait.
+  async function probeFeed(sessionId, afterEventId, commandIds) {
+    readable();
+    if (!profile()) throw new Error('NEO_DENIED: Sign in first.');
+    return rpc('probe_feed', { p_session_id: clean(sessionId), p_after_event_id: Number(afterEventId) || 0,
+      p_command_ids: (Array.isArray(commandIds) ? commandIds : []).map(Number).filter(function (n) { return Number.isFinite(n) && n > 0; }) }, 60000);
+  }
+  async function probeClose(sessionId) {
+    liveWritable();
+    return rpc('probe_close', { p_session_id: clean(sessionId) });
+  }
   async function crewRequestDecide(id, approve, note) {
     writable();
     var res = await rpc('crew_request_decide', { p_id: Number(id), p_approve: approve === true, p_note: clean(note) });
@@ -4237,6 +4274,12 @@
     qcRetestCount: qcRetestCount,
     qcRetestRequests: qcRetestRequests,
     qcRetestDecide: qcRetestDecide,
+    probeWaiting: probeWaiting,
+    probePair: probePair,
+    probeMine: probeMine,
+    probeSend: probeSend,
+    probeFeed: probeFeed,
+    probeClose: probeClose,
     buildNotes: buildNotes,
     addBuildNote: addBuildNote,
     deleteBuildNote: deleteBuildNote,

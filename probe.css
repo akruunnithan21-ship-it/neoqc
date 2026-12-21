@@ -1,0 +1,62 @@
+/* Neo Probe's window (probe.html, 1.24). The approved design preview
+   (docs/probe-preview, 21 Dec 2026): the app's Neo Glass tokens from
+   neo-theme.css, line icons only, no emojis. Light or dark follows the PC. */
+
+html, body { height: 100%; }
+body { margin: 0; overflow: auto; }
+.hidden { display: none !important; }
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ic-sm { width: 15px; height: 15px; }
+.ic-lg { width: 22px; height: 22px; }
+.nt-aurora { inset: 0; }
+
+.pv-body { max-width: 560px; margin: 0 auto; padding: 22px 24px 20px; display: flex; flex-direction: column; gap: 16px; box-sizing: border-box; }
+.pv-brand { display: flex; align-items: center; gap: 12px; }
+.pv-brand svg.logo { width: 30px; height: 30px; flex: none; }
+.pv-brand h1 { margin: 0; font-size: 1.05rem; font-weight: 700; letter-spacing: 0.06em; }
+.pv-brand p { margin: 1px 0 0; font-size: 0.78rem; color: var(--text-muted); }
+
+.pv-card { border-radius: 16px; border: 1px solid var(--glass-border); background: var(--glass-bg); padding: 18px 18px 16px; }
+.pv-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-muted); }
+.pv-code { display: flex; gap: 10px; margin: 10px 0 12px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 600; font-size: 3.1rem; letter-spacing: 0.14em; line-height: 1; user-select: all; }
+.pv-code span { padding: 12px 14px 12px 18px; border-radius: 14px; background: var(--nt-sunken); border: 1px solid var(--nt-hairline); }
+.pv-pcline { display: flex; align-items: center; gap: 8px; font-size: 0.84rem; color: var(--text-muted); }
+.pv-pcline b { color: var(--text-dark); font-weight: 600; }
+
+.pv-status { display: flex; align-items: flex-start; gap: 12px; }
+.pv-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; background: var(--nt-brand); animation: pv-pulse 1.8s ease-out infinite; flex: none; }
+.pv-status.is-error .pv-dot { background: var(--nt-warning-text); animation: none; }
+.pv-status.is-done .pv-dot { background: var(--text-muted); animation: none; }
+@keyframes pv-pulse { 0% { box-shadow: 0 0 0 0 rgba(var(--primary-pink-rgb), .45); } 100% { box-shadow: 0 0 0 10px rgba(var(--primary-pink-rgb), 0); } }
+@media (prefers-reduced-motion: reduce) { .pv-dot { animation: none; } }
+.pv-status h2 { margin: 0; font-size: 0.98rem; font-weight: 650; }
+.pv-status p { margin: 3px 0 0; font-size: 0.82rem; color: var(--text-muted); line-height: 1.45; }
+
+.pv-banner { display: flex; gap: 12px; align-items: flex-start; padding: 13px 15px; border-radius: 14px; background: var(--nt-warning-tint); color: var(--nt-warning-text); }
+.pv-banner b { display: block; font-size: 0.92rem; }
+.pv-banner span { font-size: 0.8rem; opacity: .9; }
+.pv-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pv-build { font-size: 0.95rem; font-weight: 650; }
+.pv-build small { display: block; font-size: 0.8rem; font-weight: 500; color: var(--text-muted); margin-top: 2px; }
+.pv-step { margin-top: 14px; font-size: 0.85rem; display: flex; justify-content: space-between; gap: 12px; color: var(--text-muted); }
+.pv-step b { color: var(--text-dark); font-weight: 600; }
+.pv-bar { height: 6px; border-radius: 99px; background: var(--nt-sunken); margin-top: 8px; overflow: hidden; }
+.pv-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--nt-brand); transition: width .6s ease; }
+.pv-temps { display: flex; gap: 18px; margin-top: 12px; font-size: 0.8rem; color: var(--text-muted); }
+.pv-temps b { color: var(--text-dark); font-family: 'JetBrains Mono', monospace; font-weight: 600; }
+.pb-pill { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 99px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.pb-pill.ok { background: var(--nt-success-tint); color: var(--nt-success-text); }
+.pb-pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+.pv-log { border-radius: 12px; background: var(--nt-sunken); border: 1px solid var(--nt-hairline); padding: 10px 12px; min-height: 3.4em;
+  font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; line-height: 1.7; color: var(--text-muted); }
+.pv-log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-log div:last-child { color: var(--text-dark); }
+.pv-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 2px; }
+.pv-foot p { margin: 0; font-size: 0.76rem; color: var(--text-muted); max-width: 30ch; line-height: 1.4; }
+.pv-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 12px; font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--glass-border); background: var(--glass-bg); color: var(--text-dark); }
+.pv-btn.danger { color: var(--nt-danger-text); border-color: color-mix(in srgb, var(--nt-danger-text) 28%, transparent); background: transparent; }
+.pv-btn.danger:hover:not(:disabled) { background: var(--nt-danger-tint); }
+.pv-btn:disabled { opacity: .55; cursor: default; }
+.pv-btn:focus-visible { outline: 2px solid var(--nt-brand); outline-offset: 2px; }

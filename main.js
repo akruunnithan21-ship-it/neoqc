@@ -7,6 +7,28 @@ const os = require('os');
 const { autoUpdater } = require('electron-updater');
 const log = require('electron-log');
 
+// The server (Supabase) and its public key. The key is the "anon" one that
+// every copy of the app already carries; the server's own rules decide what it
+// may reach. Shared by the app's first-run settings and Neo Probe.
+const NEO_SERVER = {
+  url: 'https://ggsxkhenzdhaachubrsc.supabase.co',
+  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdnc3hraGVuemRoYWFjaHVicnNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTEwNjEsImV4cCI6MjA5NzI4NzA2MX0.bDhUK-qJSgcBEcNdEdOaZGg5vsUF6jH2gbSRQaMhjBo'
+};
+
+// ── Neo Probe (1.24, phase 1 — probe-main.js) ───────────────────────────────
+// The same app, started as Neo-Probe.exe (the portable build renamed) or with
+// --probe, runs on a customer's PC with no install and no sign-in: a small
+// status window, no main window, no database, no update check. It pairs with
+// the QC lead's app through the server and runs the bench handlers below for
+// it. Everything it keeps lives in one temp folder, deleted when it closes.
+const PROBE_MODE = (() => {
+  try {
+    const outer = path.basename(process.env.PORTABLE_EXECUTABLE_FILE || '');
+    return /probe/i.test(outer) || process.argv.indexOf('--probe') !== -1;
+  } catch (e) { return false; }
+})();
+const PROBE_DIR = path.join(os.tmpdir(), 'neo-probe');
+
 // ── Security #3 (Dec 2026): who may talk to the main process ───────────────
 // The window runs sandboxed, without Node, and reaches main only through
 // preload.js (window.neoBridge, with its own channel allowlists). On top of
@@ -30,16 +52,24 @@ function trustedSender(event) {
     return isAppPageUrl(frame.url);
   } catch (e) { return false; }
 }
+// Neo Probe: every handler is also kept here, unwrapped, so probe-main.js can
+// run the allowlisted bench handlers in-process for the QC lead (no IPC, no
+// window). Only probe-main.js reads it, and only for its ALLOWED channels.
+const localHandlers = new Map();
+// The raw ipcMain, for the probe window's own two channels (probe:state,
+// probe:quit): that window is not the app page, so the check below would
+// refuse it.
+const rawIpc = { handle: ipcMain.handle.bind(ipcMain), on: ipcMain.on.bind(ipcMain) };
 {
   const handle = ipcMain.handle.bind(ipcMain);
   const on = ipcMain.on.bind(ipcMain);
-  ipcMain.handle = (channel, listener) => handle(channel, (event, ...args) => {
+  ipcMain.handle = (channel, listener) => { localHandlers.set(channel, listener); return handle(channel, (event, ...args) => {
     if (!trustedSender(event)) {
       log.warn('IPC refused (not the app page): ' + channel);
       throw new Error('Not allowed.');
     }
     return listener(event, ...args);
-  });
+  }); };
   ipcMain.on = (channel, listener) => on(channel, (event, ...args) => {
     if (!trustedSender(event)) { log.warn('IPC refused (not the app page): ' + channel); return; }
     return listener(event, ...args);
@@ -54,12 +84,25 @@ app.on('web-contents-created', (_e, contents) => {
 // %APPDATA%\neo-qc (the package name, as every release has used), so each PC
 // keeps its sign-in, settings and local data through the rename. Set before
 // anything reads userData; on an unchanged build this is a no-op.
-try { app.setPath('userData', path.join(app.getPath('appData'), 'neo-qc')); } catch (e) { /* keep the default */ }
-// Development only (never in the installed app): NEOQC_USER_DATA=<folder>
-// runs `npm start` with its own data folder, so a test copy never shares
-// sign-in or local data with an installed Neo Service open on the same PC.
-if (!app.isPackaged && process.env.NEOQC_USER_DATA) {
-  try { app.setPath('userData', path.resolve(process.env.NEOQC_USER_DATA)); } catch (e) { /* keep neo-qc */ }
+if (PROBE_MODE) {
+  // Neo Probe keeps nothing in the customer's %APPDATA%: data, logs and crash
+  // dumps go to one temp folder (removed when the probe closes). A second
+  // Neo-Probe.exe on the same PC shares this folder's lock, so it only brings
+  // the open one forward; an installed Neo Service on the PC is untouched.
+  try {
+    fs.mkdirSync(PROBE_DIR, { recursive: true });
+    app.setPath('userData', PROBE_DIR);
+    app.setAppLogsPath(path.join(PROBE_DIR, 'logs'));
+    log.transports.file.resolvePathFn = () => path.join(PROBE_DIR, 'logs', 'main.log');
+  } catch (e) { /* keep the defaults */ }
+} else {
+  try { app.setPath('userData', path.join(app.getPath('appData'), 'neo-qc')); } catch (e) { /* keep the default */ }
+  // Development only (never in the installed app): NEOQC_USER_DATA=<folder>
+  // runs `npm start` with its own data folder, so a test copy never shares
+  // sign-in or local data with an installed Neo Service open on the same PC.
+  if (!app.isPackaged && process.env.NEOQC_USER_DATA) {
+    try { app.setPath('userData', path.resolve(process.env.NEOQC_USER_DATA)); } catch (e) { /* keep neo-qc */ }
+  }
 }
 // 1.17.1 smooth scrolling: let Chromium scroll every list on the GPU. On a
 // 100–125 % display it otherwise keeps see-through scroll areas on the main
@@ -74,6 +117,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 app.on('second-instance', () => {
   try {
+    if (PROBE_MODE) { if (probeWin && !probeWin.isDestroyed()) { probeWin.show(); probeWin.focus(); } return; }
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
@@ -111,7 +155,14 @@ log.info('Neo Service launching...');
 
 // 1.21 — a bench run outlives its window (bench-journal.js), and every crash
 // is written down with what the app was doing (crash-watch.js).
-const benchJournal = require('./bench-journal')({ app, log, getWin: () => mainWindow });
+// Neo Probe: what a run sends to "the window" goes to the probe's uploader
+// instead (probe-main.js emit → the QC lead's console).
+let probeEngine = null;
+const probeSinkWin = {
+  isDestroyed: () => false,
+  webContents: { isDestroyed: () => false, send: (ch, payload) => { if (probeEngine) probeEngine.emit(ch, payload); } }
+};
+const benchJournal = require('./bench-journal')({ app, log, getWin: () => (PROBE_MODE ? probeSinkWin : mainWindow) });
 const crashWatch = require('./crash-watch')({ app, log, crashReporter, getActivity: () => benchJournal.activity() });
 crashWatch.start();
 benchJournal.boot();
@@ -284,8 +335,8 @@ const initDb = () => {
         { id: "2", name: "Intel i7-14700K + RTX 4070 Ti", cpu: "Core i7-14700K", gpu: "RTX 4070 Ti Super", cinebenchR23: 35000, readSpeed: 7000, writeSpeed: 6000, price: "₹68,000 (~$820)" }
       ],
       settings: {
-        supabaseUrl: "https://ggsxkhenzdhaachubrsc.supabase.co",
-        supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdnc3hraGVuemRoYWFjaHVicnNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTEwNjEsImV4cCI6MjA5NzI4NzA2MX0.bDhUK-qJSgcBEcNdEdOaZGg5vsUF6jH2gbSRQaMhjBo"
+        supabaseUrl: NEO_SERVER.url,
+        supabaseAnonKey: NEO_SERVER.anonKey
       }
     };
     fs.writeFileSync(dbPath, JSON.stringify(defaultData, null, 2), 'utf-8');
@@ -522,7 +573,9 @@ function ensurePawnIOInstalled() {
       if (done) return;
       done = true;
       const ok = pawnIoPresent();
-      pawnIoState = { installed: ok, checked: true, error: ok ? null : (err || 'install did not complete') };
+      // installedByUs: Neo Probe removes the driver again when it closes, so a
+      // customer's PC is left as it was found (probeCleanup below).
+      pawnIoState = { installed: ok, checked: true, error: ok ? null : (err || 'install did not complete'), installedByUs: ok };
       log.info(`[PawnIO] Install finished — present=${ok}${err ? ' err=' + err : ''}`);
       resolve(pawnIoState);
     };
@@ -558,6 +611,10 @@ app.whenReady().then(() => {
     app.quit();
     process.exit(0);
   }
+
+  // Neo Probe: no database, no main window, no update check — the engine and
+  // its small status window only (startProbe below).
+  if (PROBE_MODE) { startProbe(); return; }
 
   // v1.12 — NeoHR's route map (neohr.js) draws OpenStreetMap tiles, and the
   // OSM tile policy asks every app to say who it is. This is the ONE header
@@ -698,8 +755,117 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', function () {
+  if (PROBE_MODE) return;   // the probe closes through probeEngine.close → probeCleanup
   if (process.platform !== 'darwin') app.quit();
 });
+
+// ── Neo Probe: start, status window, clean-up (probe-main.js) ───────────────
+let probeWin = null;
+let probeQuitting = false;
+let probeLastState = null;
+const probeLines = [];
+let probeLive = { phase: null, cpu: null, gpu: null, at: null };   // the run's step and temperatures
+let probeDevice = null;   // the hardware line it sent with hello, shown under the code
+function probeView() { return { state: probeLastState, lines: probeLines.slice(-12), live: probeLive, pc: os.hostname(), version: app.getVersion(), device: probeDevice }; }
+function probePush() {
+  try {
+    if (probeWin && !probeWin.isDestroyed()) probeWin.webContents.send('probe:state', probeView());
+  } catch (e) { /* the window is between loads */ }
+}
+function startProbe() {
+  const { createProbe, makeRpc } = require('./probe-main');
+  const quietEvent = { sender: { send: () => {}, isDestroyed: () => false, id: -1 }, senderFrame: null, probe: true };
+  const clip = (v) => String(v == null ? '' : v).slice(0, 160);
+  log.info('[probe] Neo Probe ' + app.getVersion() + ' starting on ' + os.hostname());
+  probeEngine = createProbe({
+    rpc: makeRpc({ url: NEO_SERVER.url, key: NEO_SERVER.anonKey }),
+    handlers: localHandlers,
+    // What the QC lead sees in the list of waiting probes: enough to pick the
+    // right PC, nothing personal (no Windows user, no serial numbers).
+    device: async () => {
+      let hw = {};
+      try { hw = (await localHandlers.get('sys:detect-hw')(quietEvent)) || {}; } catch (e) { hw = {}; }
+      probeDevice = { pc: clip(os.hostname()), cpu: clip(hw.cpu), gpu: clip(hw.gpu), igpu: clip(hw.igpu), ram: clip(hw.ram),
+        storage: clip(hw.storage), motherboard: clip(hw.motherboard), os: clip(os.release()), app: clip(app.getVersion()) };
+      probePush();
+      return probeDevice;
+    },
+    stopAll: () => killLiveChildren('stopped from Neo Probe'),
+    ackRun: (id) => benchJournal.ack(String(id || '')),
+    onState: (s) => {
+      if (!s.running || !s.running.length) probeLive = { phase: null, cpu: probeLive.cpu, gpu: probeLive.gpu, at: probeLive.at };
+      probeLastState = s; probePush();
+    },
+    onEvent: (ch, p) => {
+      if (ch === 'sys:diag-phase') probeLive.phase = String(p || '');
+      else if (ch === 'sys:sensor-update' && p && typeof p === 'object') {
+        probeLive.cpu = Number.isFinite(Number(p.cpuTemp)) ? Math.round(Number(p.cpuTemp)) : probeLive.cpu;
+        probeLive.gpu = Number.isFinite(Number(p.gpuTemp)) ? Math.round(Number(p.gpuTemp)) : probeLive.gpu;
+        probeLive.at = Date.now();
+      } else return;
+      probePush();
+    },
+    onLine: (text) => {
+      probeLines.push(String(text).slice(0, 300));
+      if (probeLines.length > 50) probeLines.splice(0, probeLines.length - 50);
+      probePush();
+    },
+    onClosed: () => { probeCleanup().finally(() => { probeQuitting = true; app.quit(); }); },
+    log
+  });
+  // The window's own two messages. It is not the app page, so they go through
+  // the raw ipcMain, and each checks that it really came from the probe window.
+  const fromProbeWin = (e) => !!(probeWin && !probeWin.isDestroyed() && e && e.sender === probeWin.webContents);
+  rawIpc.handle('probe:get', (e) => (fromProbeWin(e) ? probeView() : null));
+  rawIpc.on('probe:quit', (e) => { if (fromProbeWin(e) && probeEngine) probeEngine.close('Stopped and closed on this PC.'); });
+  createProbeWindow();
+  probeEngine.start();
+}
+function createProbeWindow() {
+  const page = path.join(__dirname, 'probe.html');
+  if (!fs.existsSync(page)) { log.warn('[probe] probe.html is missing: running without a window.'); return; }
+  probeWin = new BrowserWindow({
+    width: 560, height: 680, minWidth: 460, minHeight: 560, title: 'Neo Probe', autoHideMenuBar: true,
+    backgroundColor: '#101217', icon: path.join(__dirname, 'assets', 'icon.ico'),
+    webPreferences: { preload: path.join(__dirname, 'probe-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false }
+  });
+  probeWin.webContents.on('will-navigate', (e) => e.preventDefault());
+  probeWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  probeWin.loadFile(page);
+  // The window's X is "Stop and close": tell the lead, stop the tools, clean up.
+  probeWin.on('close', (e) => {
+    if (probeQuitting) return;
+    e.preventDefault();
+    if (probeEngine) probeEngine.close('Closed on this PC.'); else { probeQuitting = true; app.quit(); }
+  });
+  probeWin.on('closed', () => { probeWin = null; });
+}
+// Leave the customer's PC as it was found: every test tool stopped (will-quit
+// does that too), the sensor driver removed if this probe installed it, and
+// the temp folder deleted a few seconds after this process ends (its own log
+// and lock files are open until then). DiskSpd deletes its test file per run.
+async function probeCleanup() {
+  try { killLiveChildren('Neo Probe is closing'); } catch (e) { /* ignore */ }
+  if (pawnIoState && pawnIoState.installedByUs) {
+    const setupExe = path.join(app.isPackaged
+      ? path.join(process.resourcesPath, 'app.asar.unpacked', 'assets', 'diagnostics')
+      : path.join(__dirname, 'assets', 'diagnostics'), 'PawnIO', 'PawnIO_setup.exe');
+    log.info('[probe] removing the PawnIO driver it installed');
+    await new Promise((resolve) => {
+      try {
+        const p = spawn(setupExe, ['-uninstall', '-silent'], { windowsHide: true });
+        p.on('exit', resolve); p.on('error', resolve);
+        setTimeout(resolve, 60000);
+      } catch (e) { resolve(); }
+    });
+  }
+  try {
+    if (path.basename(PROBE_DIR) === 'neo-probe') {
+      spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/c', `ping -n 4 127.0.0.1 >nul & rmdir /s /q "${PROBE_DIR}"`],
+        { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    }
+  } catch (e) { /* a leftover temp folder is harmless */ }
+}
 
 // IPC Handler: return the app version. Renderer used to read this via
 // `require('electron').remote.app.getVersion()`, but `remote` was removed in

@@ -179,6 +179,9 @@ body.dark-mode #client-welcome-screen .bench-go {
   background: var(--glass-bg);
 }
 #client-welcome-screen .bench-empty.hidden { display: none; }
+/* 1.23.3 — Neo Forge under the build cards (app.js placeNeoForge) */
+#client-welcome-screen .bench-forge-slot { margin-top: 22px; }
+#client-welcome-screen .bench-forge-slot #neo-forge.nf { margin-top: 0; scroll-margin-top: 16px; }
 #client-welcome-screen .bench-empty-icon {
   display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 14px;
   border-radius: 18px; font-size: 1.9rem;
@@ -714,3 +717,6 @@ body.dark-mode #client-screen .portcert-mobo-row { background: rgba(255, 255, 25
   margin-top: 8px; padding: 6px 9px; border-radius: 8px; text-align: left;
   font-size: 0.74rem; line-height: 1.35; color: var(--nt-warning-text); background: var(--nt-warning-tint);
 }
+/* 1.24 — the My Bench "Neo Forge" button's line icon */
+#btn-bench-forge { display: inline-flex; align-items: center; gap: 8px; }
+#btn-bench-forge .btn-line-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }

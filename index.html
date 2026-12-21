@@ -43,6 +43,7 @@
   <link rel="stylesheet" href="bench.css">
   <!-- 1.21 Neo Forge on the bench; the build ticket's timeline and notes; the parts search. -->
   <link rel="stylesheet" href="neo-forge.css">
+  <link rel="stylesheet" href="probe-link.css">
   <link rel="stylesheet" href="build-journal.css">
   <link rel="stylesheet" href="spec-form.css">
   <link rel="stylesheet" href="overview.css">
@@ -208,6 +209,9 @@
             <svg class="bench-search-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
             <input type="text" id="bench-search" class="bench-search" placeholder="Search customer / #id / spec…" aria-label="Search builds" />
           </label>
+          <!-- 1.23.3 — Neo Forge without a build: it lived only inside a build's
+               console, so with no active builds it could not be reached. -->
+          <button type="button" id="btn-bench-forge" class="secondary-btn" title="Jump to Neo Forge below: test one part of this PC at a time"><svg class="btn-line-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>Neo Forge</button>
           <button type="button" id="btn-bench-refresh" class="secondary-btn">↻ Refresh</button>
         </div>
       </section>
@@ -217,8 +221,13 @@
       <div id="bench-empty" class="bench-empty hidden">
         <div class="bench-empty-icon">🧰</div>
         <h3>No builds on your bench</h3>
-        <p>When the Builds desk gives you a build, it appears here automatically.</p>
+        <p>When the Builds desk gives you a build, it appears here automatically. To test a part of this PC now, use <strong>Neo Forge</strong> below.</p>
       </div>
+
+      <!-- 1.23.3 — Neo Forge lives on My Bench, builds or not (app.js
+           placeNeoForge moves the one #neo-forge card here and back into a
+           build's console). On this screen it tests this PC, not a build. -->
+      <div id="bench-forge-slot" class="bench-forge-slot"></div>
 
       <!-- Legacy control kept (hidden): existing code reads the chosen ticket
            from here, and the board writes the selection into it. -->
@@ -583,6 +592,8 @@
            main) and the checks (specs, Windows, ports; side). The ports block is
            .bc-ports, not .port-checker-section, so app.js's v1.8.2 column
            rebalance finds nothing to move and leaves this layout alone. -->
+      <!-- 1.24 Neo Probe: "Testing on: This PC / Probe K7Q2PD" (probe-link.js renderStrip). -->
+      <div id="probe-strip" aria-live="polite"></div>
       <div class="client-card bc-wrap">
         <section class="bc-hero">
           <div class="bc-hero-text">
@@ -719,7 +730,8 @@
                      So we prove each port by having the technician plug a drive
                      into a NAMED port: the newly-arrived device reveals the
                      socket, then we push real data through it. -->
-                <div class="portcert-card" id="portcert-card">
+                <div class="portcert-card probe-not-yet" id="portcert-card">
+                  <p class="probe-not-yet-note">Case ports are tested by someone at the PC, so this part runs on this PC only, not over a probe.</p>
                   <div class="portcert-head">
                     <div>
                       <div class="portcert-title">🔌 Case Port Certification</div>
@@ -2125,6 +2137,14 @@
                 </div>
               </div>
             </div>
+            <!-- 1.24 Neo Probe: the portable Neo-Probe.exe for a USB stick (probe-link.js, help bench.probe). -->
+            <div class="settings-section">
+              <div class="settings-section-title">Neo Probe</div>
+              <p class="settings-section-desc">Test a customer's PC from your desk, without installing Neo Service there or signing in. Download Neo-Probe.exe, copy it to a USB stick, and run it on that PC. Then press Connect a probe in the build's testing console.</p>
+              <div class="settings-action-buttons">
+                <button type="button" class="secondary-btn" id="nt-btn-get-probe">Get Neo Probe</button>
+              </div>
+            </div>
             <div class="settings-section">
               <div class="settings-section-title">About this copy</div>
               <dl class="nt-about" id="nt-about"></dl>
@@ -2761,6 +2781,8 @@
   <script src="qc-bench.js"></script>
   <!-- 1.21 Neo Forge (one part at a time) and the build ticket's timeline and notes. -->
   <script src="neo-forge.js"></script>
+  <!-- 1.24 Neo Probe: test a customer's PC from the lead's desk (probe-link.js, server v2.28). -->
+  <script src="probe-link.js"></script>
   <script src="build-journal.js"></script>
   <script src="activity-log.js"></script>
   <script src="activity-view.js"></script>

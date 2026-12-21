@@ -2671,6 +2671,9 @@ let lastActivityScreen = null;
 const SCREEN_WORDS = { staff: 'QC (builds)', 'client-console': 'the QC bench', client: 'the testing client', overview: 'Overview', care: 'Customers',
   service: 'Service', rma: 'RMA', queue: 'Queue', neohr: 'NeoHR', selector: 'Home' };
 function switchScreen(mode, selectedId = null) {
+  // 1.24 — away from the testing console, stop following its probe here (the
+  // probe and any test on it carry on; opening the build picks it up again).
+  if (mode !== 'client-console' && window.NeoProbe && window.NeoProbe.active()) window.NeoProbe.detachLocal();
   // SECURITY (v1.10) — every office screen (Overview, Builds, Service, RMA) is
   // gated by the module registry (modules.js): NeoQcModules.canOpen() decides
   // from the signed-in profile's tier and their module roles (my_modules()).
@@ -2798,6 +2801,7 @@ function switchScreen(mode, selectedId = null) {
     document.getElementById('client-welcome-screen').classList.add('active');
     populateWelcomeTicketSelect();
     renderBenchBoard();
+    placeNeoForge('bench');   // 1.23.3 — Neo Forge under the build cards
 
     // v1.10 — a bench technician who also works service tickets gets a door to
     // the queue from the bench (the rail then shows "Bench" to come back).
@@ -2816,6 +2820,7 @@ function switchScreen(mode, selectedId = null) {
     renderBenchBackButton();
   } else if (mode === 'client-console') {
     document.getElementById('client-screen').classList.add('active');
+    placeNeoForge('console');   // 1.23.3 — back under "Stress & Benchmark" for this build
     populateClientTicketSelect(selectedId);
     handleClientTicketSelect();
     // v1.10 — #btn-client-exit was the owner-only "Switch Mode"; it is now
@@ -3504,6 +3509,27 @@ function benchTicketsFor(profile) {
   });
 }
 
+// 1.23.3 — Neo Forge on My Bench, builds or not (owner, 12 Dec 2026: "i want
+// the neo forge there even if there is no build"). There is one #neo-forge
+// card: on My Bench it sits under the build cards and tests this PC (results
+// shown, not saved); in a build's console it goes back to its place under
+// "Stress & Benchmark" and saves on that build. neo-forge.js tells the two
+// apart by where the card is.
+let neoForgeHome = null;
+function placeNeoForge(where) {
+  const f = document.getElementById('neo-forge');
+  if (!f) return;
+  if (!neoForgeHome) neoForgeHome = { parent: f.parentNode, next: f.nextSibling };
+  if (where === 'bench') {
+    const slot = document.getElementById('bench-forge-slot');
+    if (slot && f.parentNode !== slot) slot.appendChild(f);
+  } else if (neoForgeHome.parent && f.parentNode !== neoForgeHome.parent) {
+    const next = neoForgeHome.next && neoForgeHome.next.parentNode === neoForgeHome.parent ? neoForgeHome.next : null;
+    neoForgeHome.parent.insertBefore(f, next);
+  }
+  if (window.NeoForge) window.NeoForge.render();
+}
+
 function renderBenchBoard() {
   const grid = document.getElementById('bench-grid');
   const empty = document.getElementById('bench-empty');
@@ -3582,6 +3608,13 @@ function setupBenchBoard() {
     const sel = document.getElementById('welcome-ticket-select');
     if (sel) sel.value = id;
     switchScreen('client-console', id);
+  });
+  // 1.23.3 — the button jumps to Neo Forge, which sits under the build cards.
+  const forgeBtn = document.getElementById('btn-bench-forge');
+  if (forgeBtn) forgeBtn.addEventListener('click', () => {
+    placeNeoForge('bench');
+    const f = document.getElementById('neo-forge');
+    if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   const refresh = document.getElementById('btn-bench-refresh');
   if (refresh) refresh.addEventListener('click', async () => {
@@ -4839,6 +4872,9 @@ function openBuildTestBench(id) {
 // on the wrong PC never lands on a customer's build without a question.
 let benchHwCache = null;
 async function benchThisPcHardware() {
+  // 1.24 — over a probe, "this PC" is the probe's PC (the parts it sent).
+  const P = window.NeoProbe;
+  if (P && P.active()) { const d = P.info().device; return d && d.cpu ? d : null; }
   if (benchHwCache) return benchHwCache;
   try {
     const hw = await ipcRenderer.invoke('sys:detect-hw');
@@ -5137,6 +5173,10 @@ function handleClientTicketSelect() {
     }
   }
   const ticketId = selEl ? selEl.value : '';
+  // 1.24 — a probe I connected to this build is picked up again (after a
+  // reload, or coming back to it); another build lets go here only.
+  if (window.NeoProbe) { window.NeoProbe.attachFor(ticketId || null).then(renderProbeStrip, renderProbeStrip); }
+  renderProbeStrip();
   const submitBtn = document.getElementById('btn-client-submit');
   const detectHwBtn = document.getElementById('btn-client-detect-hw');
   const runDiagBtn = document.getElementById('btn-run-auto-diagnostics');
@@ -5508,7 +5548,7 @@ function setupPortsChecker() {
       setBadge('enum', 'unverified', 'Scanning…');
       if (resultsEl) resultsEl.innerHTML = '<div class="dr-muted" style="padding:6px 0;">Enumerating USB, video and audio…</div>';
       try {
-        const res = await ipcRenderer.invoke('sys:enumerate-ports');
+        const res = await benchInvoke('sys:enumerate-ports');   // 1.24 — the probe's ports when one is connected
         if (!res.ok) {
           setBadge('enum', 'unverified', 'Scan failed');
           if (resultsEl) resultsEl.innerHTML = `<div class="dr-list-item" style="color:var(--dr-status-fail);">Could not enumerate ports — ${esc(res.error || 'unknown error')}.</div>`;
@@ -6203,7 +6243,7 @@ async function setupClientMode() {
     btn.disabled = true;
 
     try {
-      detectedSpecs = await ipcRenderer.invoke('sys:detect-hw');
+      detectedSpecs = await benchInvoke('sys:detect-hw');   // 1.24 — over a probe when one is connected
       // 1.16.1 — detection can come back empty (no WMI answer): say so, never throw.
       if (!detectedSpecs || typeof detectedSpecs !== 'object') {
         detectedSpecs = { cpu: 'Failed to detect', gpu: 'None', igpu: 'None', dgpu: 'None', ram: 'Failed to detect', storage: 'Failed to detect', motherboard: 'Failed to detect' };
@@ -6214,7 +6254,7 @@ async function setupClientMode() {
       // (specs.__detected) straight to the admin ticket and the QC report.
       try {
         btn.textContent = '🔍 Reading full hardware inventory…';
-        const inv = await ipcRenderer.invoke('sys:hw-inventory');
+        const inv = await benchInvoke('sys:hw-inventory');
         if (inv && inv.ok && inv.data) {
           detectedSpecs.inventory = inv.data;
         } else if (inv && inv.error) {
@@ -6270,7 +6310,7 @@ async function setupClientMode() {
     winStatusBox.innerHTML = `Activation Status: <span class="badge">Running check...</span>`;
     if (winKeyContainer) winKeyContainer.classList.add('hidden');
 
-    const result = await ipcRenderer.invoke('sys:check-win');
+    const result = await benchInvoke('sys:check-win');   // 1.24 — the probe's Windows when one is connected
     if (result.activated) {
       winStatusBox.innerHTML = `Activation Status: <span class="badge green">🛡️ Activated</span>`;
       winStatusBox.dataset.activated = "true";
@@ -9754,7 +9794,9 @@ async function executeDiagnosticsWorkflow(isModal) {
   activity('bench', `Stress test started (${isModal ? 'admin' : clientStressMode}, ${Math.round(duration / 60)} min${runPrime95 ? ', Prime95 ' + Math.round(prime95Duration / 60) + ' min' : ''})`,
     { mode: isModal ? 'admin' : clientStressMode, duration, runPrime95 }, runTicketId);
   // Run diagnostics!
-  const res = await ipcRenderer.invoke('sys:run-diagnostics', {
+  // 1.24 — on the console a connected probe runs it (probe-link.js sends only
+  // the run's own settings, never these Settings); the admin modal stays local.
+  const res = await (isModal ? ipcRenderer.invoke.bind(ipcRenderer) : benchInvoke)('sys:run-diagnostics', {
     ...appState.settings,
     ticketId: runTicketId,
     // v1.9.8 — tell main.js WHICH mode is running so it can echo it back on the
@@ -9903,7 +9945,7 @@ async function finishDiagnosticsRun(res, isModal, ticketIdOverride, consoleLines
   appendConsoleLine(boxId, `[SYS] Querying SSD health via SMART data...`);
   let ssdHealth = null;
   try {
-    ssdHealth = await ipcRenderer.invoke('sys:check-ssd-health');
+    ssdHealth = await (isModal ? ipcRenderer.invoke.bind(ipcRenderer) : benchInvoke)('sys:check-ssd-health');
     if (ssdHealth && !ssdHealth.error) {
       renderSsdHealthCard(isModal ? 'modal' : 'c', ssdHealth);
       const lifeStr = ssdHealth.lifeRemaining != null ? `${ssdHealth.lifeRemaining}% life remaining` : 'life data N/A';
@@ -9919,7 +9961,7 @@ async function finishDiagnosticsRun(res, isModal, ticketIdOverride, consoleLines
   appendConsoleLine(boxId, `[SYS] Building component passport (CPU / GPU / RAM / storage identity)...`);
   let componentPassport = null;
   try {
-    const hwId = await ipcRenderer.invoke('sys:component-passport');
+    const hwId = await (isModal ? ipcRenderer.invoke.bind(ipcRenderer) : benchInvoke)('sys:component-passport');
     if (hwId && !hwId.error) {
       componentPassport = buildComponentPassport(hwId, res, ssdHealth);
       const gridId = (isModal ? 'modal' : 'c') + '-passport-grid';
@@ -9998,6 +10040,7 @@ async function finishDiagnosticsRun(res, isModal, ticketIdOverride, consoleLines
         by: (currentProfile && (currentProfile.full_name || currentProfile.email)) || null,
         email: (currentProfile && currentProfile.email) || null,
         pc: thisPcName(),
+        via: (!isModal && window.NeoProbe && window.NeoProbe.active()) ? 'probe' : null,   // 1.24
         app: appVersionCached || null,
         startedAt: res.runStartedAt || null,
         finishedAt: res.runFinishedAt || new Date().toISOString()
@@ -10091,6 +10134,7 @@ function onClientBenchFor(tid) {
 
 async function checkActiveBenchRun() {
   if (diagRunStartedHere) return;
+  if (window.NeoProbe && window.NeoProbe.active()) return;   // 1.24 — probe-link.js follows the probe's run
   let run = null;
   try { run = await ipcRenderer.invoke('diag:active-run'); } catch (e) { return; }
   if (!run || !run.id || run.acked) return;
@@ -10240,6 +10284,41 @@ function afterStartRecovery() {
 
 // 1.21 — what Neo Forge (neo-forge.js) and the build's timeline and notes
 // (build-journal.js) may use from the app: the builds on this PC and saving one.
+// 1.24 — Neo Probe (probe-link.js, server v2.28). The console's hardware calls
+// go to a connected probe on the customer's PC, otherwise to this PC as before.
+function benchInvoke(channel, ...args) {
+  const P = window.NeoProbe;
+  if (P && P.active() && P.handles(channel)) return P.invoke(channel, args[0]);
+  return ipcRenderer.invoke(channel, ...args);
+}
+window.NeoProbeHost = {
+  ticket: (id) => appState.tickets.find(x => x.id === id) || null,
+  activeTicketId: () => (typeof clientActiveTicketId === 'function' ? clientActiveTicketId() : null) || null,
+  toast: (m, t) => showToast(m, t),
+  confirm: (text, opts) => showConfirm(text, opts || {}),
+  compare: (hw, specs) => (window.NeoBenchMatch ? window.NeoBenchMatch.compare(hw, specs) : { match: null, mismatches: [] }),
+  // a stress run that ended on the probe while this window was reloading
+  onRunResult: (res, ticketId) => {
+    Promise.resolve(finishDiagnosticsRun(res || { success: false, error: 'The probe sent no result.' }, false, ticketId))
+      .catch(e => console.warn('applying the probe run failed:', e && e.message));
+  },
+  onChange: () => renderProbeStrip()
+};
+// The "Testing on" strip, and the parts that cannot go over a probe yet.
+function renderProbeStrip() {
+  const P = window.NeoProbe;
+  const on = !!(P && P.active());
+  const scr = document.getElementById('client-screen');
+  if (scr) scr.classList.toggle('probe-on', on);
+  const host = document.getElementById('probe-strip');
+  if (P && host) P.renderStrip(host);
+}
+// keeps "Online · 2 s ago" (or "No contact") current while the console shows
+setInterval(() => {
+  const scr = document.getElementById('client-screen');
+  if (window.NeoProbe && window.NeoProbe.active() && scr && scr.classList.contains('active')) renderProbeStrip();
+}, 5000);
+
 window.NeoBenchHost = {
   ticket: (id) => appState.tickets.find(x => x.id === id) || null,
   activeTicketId: () => (typeof clientActiveTicketId === 'function' ? clientActiveTicketId() : null),
@@ -10576,6 +10655,9 @@ function formatDateTimeLocal(isoString) {
 let appVersionCached = null;
 try { ipcRenderer.invoke('app:get-version').then(v => { appVersionCached = v || null; }).catch(() => {}); } catch (e) { /* tests */ }
 function thisPcName() {
+  // 1.24 — a run over a probe happened on the probe's PC.
+  const P = window.NeoProbe;
+  if (P && P.active && P.active()) { const n = P.pcName(); if (n) return n; }
   try { return require('os').hostname() || null; } catch (e) { return null; }
 }
 // 1.22 — one line in the activity log (activity-log.js); never throws.

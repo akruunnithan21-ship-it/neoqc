@@ -23,7 +23,8 @@
     "include": "build/installer.nsh"
   },
   "portable": {
-    "artifactName": "Neo-Service.exe"
+    "artifactName": "Neo-Probe-${version}.${ext}",
+    "requestExecutionLevel": "admin"
   },
   "publish": {
     "provider": "github",

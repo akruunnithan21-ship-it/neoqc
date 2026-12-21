@@ -39,7 +39,8 @@
         { look: { kind: 'chip', tone: 'muted', text: '🔒 3 checks to tick' }, name: 'Locked build', means: 'The card is grey and cannot be opened. The line under it, "Tick first: …", names the checks that are missing.', match: '#bench-grid .bench-card.is-locked, #bench-grid .bench-lock, #bench-grid .bench-lock-list' },
         { look: { kind: 'btn', tone: 'brand', text: 'Open bench →' }, name: 'Open bench', means: 'This build is ready to open. Click the card.', match: '#bench-grid .bench-go' },
         { look: { kind: 'icon', tone: 'muted', text: '🧰' }, name: 'Toolbox: No builds on your bench', means: 'Nothing is given to you right now. When the Builds desk gives you a build it appears here by itself.', match: '#bench-empty' },
-        { look: { kind: 'icon', tone: 'ink', text: '⚗' }, name: 'Bench icon (left supertab)', means: 'Opens this board.', match: '#app-rail .rail-item[data-section="bench"]' }
+        { look: { kind: 'icon', tone: 'ink', text: '⚗' }, name: 'Bench icon (left supertab)', means: 'Opens this board.', match: '#app-rail .rail-item[data-section="bench"]' },
+        { look: { kind: 'btn', tone: 'ink', text: 'Neo Forge' }, name: 'Neo Forge button', means: 'Jumps to Neo Forge under the build cards, to test one part of this PC. On My Bench the results are shown, not saved to a build.', match: '#btn-bench-forge' }
       ],
       tips: [
         'The board is the same list the Builds desk gives out from. If a build is missing, ask the desk whether it was given to you.',
@@ -53,21 +54,60 @@
     },
 
     {
+      id: 'bench.probe',
+      module: 'bench',
+      title: 'Neo Probe: test a PC from your desk',
+      summary: 'Run the bench tests on a customer\'s PC without installing Neo Service there or signing in. Neo-Probe.exe runs from a USB stick on that PC, and you run everything from your own testing console.',
+      who: 'The Builds team (desk, technician or lead). Only the person who connected a probe, or a Builds lead, can use it.',
+      screen: ['client-screen'],
+      region: ['#probe-strip'],
+      keywords: 'probe neo probe remote usb stick customer pc code connect disconnect testing on this pc faceless',
+      before: [
+        'You need the Neo Probe USB stick: Settings → Get Neo Probe downloads Neo-Probe.exe. Copy it to a USB stick.',
+        'The PC needs internet (it is needed for Windows activation and drivers anyway).'
+      ],
+      steps: [
+        { t: 'At the customer\'s PC: plug in the stick, open **Neo-Probe.exe** and press **Yes** when Windows asks. Nothing is installed and nobody signs in. A 6-character code appears on its screen.' },
+        { t: 'At your desk: open the build in the testing console and press **Connect a probe** in the "Testing on" strip at the top.' },
+        { t: 'Pick the probe whose code is on that PC\'s screen. Each one is checked against the build: green means its parts match, amber names the parts that differ.', tip: 'Connect only the PC that is this build. A probe on the wrong PC would put its results on the wrong build.' },
+        { t: 'Run the checks and the stability test as usual. The console, temperatures and results come from the probe\'s PC, and are saved on the build as always.' },
+        { t: 'When you are done, press **Disconnect**. Neo Probe closes itself on that PC and removes what it put there.' }
+      ],
+      signs: [
+        { look: { kind: 'chip', tone: 'muted', text: 'Testing on: This PC' }, name: 'Testing on: This PC', means: 'No probe is connected. The tests run on the PC this app is open on, as before.', match: '#probe-strip .pb-strip' },
+        { look: { kind: 'chip', tone: 'success', text: 'Online · 2 s ago' }, name: 'Online', means: 'The probe answered a moment ago. The tests run on its PC.', match: '#probe-strip .pb-pill.ok' },
+        { look: { kind: 'chip', tone: 'warning', text: 'No contact' }, name: 'No contact', means: 'The probe has not answered for over 30 seconds. Check that the PC is on and has internet. A test already running carries on there, and its results arrive when it is back.', match: '#probe-strip .pb-pill.warn' },
+        { look: { kind: 'btn', tone: 'danger', text: 'Stop the test' }, name: 'Stop the test', means: 'Stops the test running on the probe\'s PC.', match: '#probe-strip [data-probe-stop]' }
+      ],
+      tips: [
+        'Case port tests and Neo Forge still run on this PC only: they are dimmed while a probe is connected.',
+        'Moving to another build or screen does not stop a test on the probe. Open the build again to see it finish; its results are saved then.',
+        'Closing Neo Probe on that PC (Stop and close) ends the connection too.'
+      ],
+      problems: [
+        { q: 'No probes in the list', a: 'Check that Neo-Probe.exe is open on that PC and shows a code, and that the PC has internet. The list updates every few seconds.' },
+        { q: 'The probe\'s parts do not match the build', a: 'You may be on the wrong PC, or the build form has the wrong parts. Check both before connecting.' }
+      ],
+      related: ['bench.forge', 'testrun.start']
+    },
+
+    {
       id: 'bench.forge',
       module: 'bench',
       title: 'Neo Forge: test one part at a time',
-      summary: 'Use it when the full stress test leaves a doubt: a hot CPU, a GPU that glitches, RAM that crashes, an SSD that slows down. It runs one tool on one part, and saves the result on the build.',
-      who: 'Anyone who can open the testing console for the build. One test runs at a time on a PC.',
-      screen: 'client-screen',
+      summary: 'Use it when the full stress test leaves a doubt: a hot CPU, a GPU that glitches, RAM that crashes, an SSD that slows down. It runs one tool on one part, and saves the result on the build. With no build picked it tests this PC and only shows the result.',
+      who: 'Anyone who can open the Bench. One test runs at a time on a PC.',
+      screen: ['client-screen', 'client-welcome-screen'],
       anchors: [{ sel: '#neo-forge .nf-head', place: 'append' }],
       region: ['#neo-forge'],
       keywords: 'forge neo forge part cpu gpu ram ssd furmark prime95 cinebench inferno vram sustained write idle',
       before: [
-        'Choose a build first. The **Run** buttons stay grey until you do.',
+        'Where it is: **Bench** on the left supertab. Neo Forge is on My Bench under the build cards, whether there are builds or not (**Neo Forge** at the top jumps to it). It is also in every build\'s console, under "Stress & Benchmark".',
+        'On My Bench it tests this PC: the result is shown under "This PC, not saved to a build" and is not saved. In a build\'s console the result is saved on that build.',
         'Run it on the build\'s own PC. The same "Is this the right PC?" check as the stress test runs before a long test.'
       ],
       steps: [
-        { t: 'Pick a part tab: `⚙️ CPU`, `🎮 GPU`, `🧠 RAM`, `💾 SSD` or `🔥 Whole PC`. The small number on a tab is how many results that part already has on this build.' },
+        { t: 'Pick a part tab: `CPU`, `GPU`, `RAM`, `SSD` or `Whole PC`. The small number on a tab is how many results that part already has on this build.' },
         { t: 'Read what the test does, then set its options (time, size or drive) in the dropdowns on the right.' },
         { t: 'Press **Run**. The quick tests have **Check** instead and finish in seconds.' },
         { t: 'Watch the live panel: time so far and total, a progress bar, the CPU and GPU temperature, and a log. Press **Stop** to end it early.', tip: 'Do not use the PC while a test runs. It would change the result.' },
@@ -81,7 +121,8 @@
         { look: { kind: 'chip', tone: 'muted', text: 'Stopped' }, name: 'Stopped', means: 'Someone pressed **Stop**, or the app stopped while it ran.', match: '#neo-forge .nf-chip.is-muted' },
         { look: { kind: 'chip', tone: 'muted', text: 'quick' }, name: 'quick tag', means: 'A check that takes seconds: SSD Health check and Idle temperatures.', match: '#neo-forge .nf-quick' },
         { look: { kind: 'dot', tone: 'brand' }, name: 'Pulsing pink dot', means: 'A Neo Forge test is running now.', match: '#neo-forge .nf-live-dot' },
-        { look: { kind: 'bar', tone: 'brand', text: '0:42 / 5:00' }, name: 'Progress bar and time', means: 'Time so far out of the time you chose. A full, moving bar means the test has no set length.', match: '#nf-bar, #nf-live-time' }
+        { look: { kind: 'bar', tone: 'brand', text: '0:42 / 5:00' }, name: 'Progress bar and time', means: 'Time so far out of the time you chose. A full, moving bar means the test has no set length.', match: '#nf-bar, #nf-live-time' },
+        { look: { kind: 'chip', tone: 'brand', text: 'No build picked' }, name: 'No build picked', means: 'The tests run on this PC and the results are not saved to any build. Pick a build at the top of the console to save them.', match: '#neo-forge .nf-pick, #neo-forge .nf-count' }
       ],
       tips: [
         'The tests, in plain words: **Cinebench** draws a picture with every CPU core and gives a speed score. **Prime95** does heavy maths to find a CPU or RAM that makes mistakes. **FurMark** burns the graphics card to test heat and stability. **SSD speed** reads and writes a test file to time the drive.',

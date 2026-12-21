@@ -34,11 +34,11 @@
 
   var MIN = function (list, dflt) { return { key: 'minutes', label: 'Time', values: list.map(function (m) { return [m, m + ' min']; }), dflt: dflt }; };
   var PARTS = [
-    { id: 'cpu', name: 'CPU', icon: '⚙️' },
-    { id: 'gpu', name: 'GPU', icon: '🎮' },
-    { id: 'ram', name: 'RAM', icon: '🧠' },
-    { id: 'ssd', name: 'SSD', icon: '💾' },
-    { id: 'sys', name: 'Whole PC', icon: '🔥' }
+    { id: 'cpu', name: 'CPU', icon: '<svg class="nf-ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>' },
+    { id: 'gpu', name: 'GPU', icon: '<svg class="nf-ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>' },
+    { id: 'ram', name: 'RAM', icon: '<svg class="nf-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/><path d="M8 11V9"/><path d="M16 11V9"/><path d="M12 11V9"/><path d="M2 15h20"/><path d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z"/></svg>' },
+    { id: 'ssd', name: 'SSD', icon: '<svg class="nf-ic" viewBox="0 0 24 24" aria-hidden="true"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg>' },
+    { id: 'sys', name: 'Whole PC', icon: '<svg class="nf-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>' }   // 1.24: line icons, no emojis (owner, 17 Dec)
   ];
   var TESTS = [
     { id: 'cpu-cb-multi', part: 'cpu', name: 'Cinebench R23 · all cores', what: 'One full pass, about 10 minutes. The score shows whether the CPU performs as it should.', opts: [] },
@@ -71,9 +71,16 @@
   var liveTimer = null;
   var drives = null;
   var showAll = false;
+  // 1.23.3 — tests run with no build picked (Neo Forge from My Bench): their
+  // results are this PC's, kept on screen until the window closes and never
+  // saved to a build or the QC report.
+  var loose = [];
 
   function host() { return el('neo-forge'); }
-  function ticketId() { var h = H(); return h && h.activeTicketId ? h.activeTicketId() : null; }
+  // 1.23.3 — on My Bench (app.js placeNeoForge) the card tests this PC: the
+  // console's build picker may still hold the last build, so it is ignored.
+  function onBench() { var r = host(); return !!(r && r.closest && r.closest('#client-welcome-screen')); }
+  function ticketId() { if (onBench()) return null; var h = H(); return h && h.activeTicketId ? h.activeTicketId() : null; }
   function ticket() { var h = H(), id = ticketId(); return h && id ? h.ticket(id) : null; }
   function results(t) { return (t && t.diagnostics && Array.isArray(t.diagnostics.forgeTests)) ? t.diagnostics.forgeTests : []; }
   function testById(id) { for (var i = 0; i < TESTS.length; i++) if (TESTS[i].id === id) return TESTS[i]; return null; }
@@ -104,19 +111,19 @@
     var root = host();
     if (!root) return;
     var t = ticket();
-    var list = results(t);
+    var list = t ? results(t) : loose;
     var busy = !!live;
     var tests = TESTS.filter(function (x) { return x.part === tab; });
     var html = '' +
       '<div class="nf-head">' +
         '<div><span class="bc-eyebrow">Neo Forge</span><h4 class="nf-title">Test one part at a time</h4>' +
         '<p class="nf-sub">One tool, one mode, one part — for chasing a doubt the full stress run can’t pin down.</p></div>' +
-        '<span class="nf-count">' + (!t ? 'Pick a build first' : list.length ? list.length + ' result' + (list.length === 1 ? '' : 's') + ' on this build' : 'No results yet') + '</span>' +
+        '<span class="nf-count">' + (!t ? (list.length ? list.length + ' on this PC · not saved' : 'No build picked') : list.length ? list.length + ' result' + (list.length === 1 ? '' : 's') + ' on this build' : 'No results yet') + '</span>' +
       '</div>' +
-      // 1.23.2 — the card shows before a build is picked (it used to stay
-      // hidden until then, so Neo Forge looked gone): the tests are listed,
-      // Run waits for a build.
-      (!t ? '<p class="nf-pick">Pick the build at the top of the bench, then run any test below. Results are saved on that build.</p>' : '') +
+      // 1.23.3 — with no build picked the tests still run, on this PC only.
+      (!t ? '<p class="nf-pick">' + (onBench()
+        ? 'Tests this PC. The results show below and are not saved to a build. To save them on a build, open its card above and use Neo Forge there.'
+        : 'No build picked: the tests run on this PC and the results show below only. Pick a build at the top to save them on it.') + '</p>' : '') +
       '<div class="nf-tabs" role="tablist" aria-label="Part to test">' +
         PARTS.map(function (p) {
           var n = list.filter(function (r) { return r.part === p.id; }).length;
@@ -133,13 +140,13 @@
               (last ? '<div class="nf-test-last">' + chip(last.verdict) + ' <span>' + esc(last.summary || '') + '</span> <time>' + esc(when(last.finishedAt)) + '</time></div>' : '') +
             '</div>' +
             '<div class="nf-test-side">' + x.opts.map(function (o) { return optHtml(x, o); }).join('') +
-              '<button type="button" class="nf-run" data-nf-run="' + x.id + '"' + (busy || !t ? ' disabled' : '') + '>' + (x.quick ? 'Check' : 'Run') + '</button>' +
+              '<button type="button" class="nf-run" data-nf-run="' + x.id + '"' + (busy ? ' disabled' : '') + '>' + (x.quick ? 'Check' : 'Run') + '</button>' +
             '</div>' +
           '</div>';
         }).join('') +
       '</div>' +
       '<div class="nf-live' + (live ? '' : ' hidden') + '" id="nf-live" aria-live="polite">' + liveHtml() + '</div>' +
-      resultsHtml(list);
+      resultsHtml(list, t ? 'Results on this build' : 'This PC, not saved to a build');
     root.innerHTML = html;
     if (tab === 'ssd' && drives === null) loadDrives();
   }
@@ -157,11 +164,11 @@
       '<div class="nf-log" id="nf-log">' + (live.lines || []).map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') + '</div>';
   }
 
-  function resultsHtml(list) {
+  function resultsHtml(list, head) {
     if (!list.length) return '';
     var rows = list.slice().reverse();
     var shown = showAll ? rows : rows.slice(0, 6);
-    return '<div class="nf-results"><div class="nf-results-head">Results on this build</div>' +
+    return '<div class="nf-results"><div class="nf-results-head">' + esc(head || 'Results on this build') + '</div>' +
       shown.map(function (r) {
         var temps = [];
         if (r.temps && r.temps.cpu) temps.push('CPU max ' + r.temps.cpu.max + '°C');
@@ -210,6 +217,14 @@
   function endLive() { live = null; clearInterval(liveTimer); liveTimer = null; }
 
   async function saveResult(res) {
+    if (res && !res.ticketId) {   // no build: this PC's list only
+      if (!(res.runId && loose.some(function (r) { return r.runId === res.runId; }))) {
+        loose.push({ runId: res.runId || null, testId: res.testId, part: res.part, label: res.label, verdict: res.verdict,
+          summary: res.summary, temps: res.temps || null, startedAt: res.startedAt, finishedAt: res.finishedAt || new Date().toISOString() });
+        if (loose.length > 30) loose.splice(0, loose.length - 30);
+      }
+      return true;
+    }
     var h = H();
     var t = h && res && res.ticketId ? h.ticket(res.ticketId) : null;
     if (!t) return false;
@@ -232,10 +247,10 @@
   async function runTest(testId) {
     var x = testById(testId);
     var h = H();
-    var tid = ticketId();
-    if (!x || !h || !tid || live) return;
+    var tid = ticketId() || null;   // null = no build picked: this PC only (1.23.3)
+    if (!x || !h || live) return;
     if (x.quick) return runQuick(x, tid);
-    if (h.samePc) {
+    if (tid && h.samePc) {
       var go = await h.samePc(tid);
       if (!go) return;
     }
@@ -251,7 +266,7 @@
     if (!res || !res.success) { toast('Neo Forge could not run that test: ' + ((res && res.error) || 'unknown error'), 'error'); render(); return; }
     try { await saveResult(res); } catch (e) { toast('The result could not be saved: ' + e.message, 'error'); }
     if (res.runId) { try { ipc.send('diag:ack-run', res.runId); } catch (e) { /* ignore */ } }
-    toast((res.verdict === 'fail' ? '✗ ' : res.verdict === 'warn' ? '⚠ ' : '✓ ') + x.name + ': ' + res.summary, res.verdict === 'fail' ? 'error' : res.verdict === 'warn' ? 'warning' : 'success', 9000);
+    toast(x.name + ': ' + res.summary, res.verdict === 'fail' ? 'error' : res.verdict === 'warn' ? 'warning' : 'success', 9000);
     render();
   }
 
