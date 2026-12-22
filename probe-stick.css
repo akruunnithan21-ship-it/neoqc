@@ -1,0 +1,42 @@
+/* 1.26 — Settings → Updates & about → Neo Probe: making the USB stick
+   (probe-stick.js is the engine). Line icons only. */
+.ps-ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ps-ic.sm { width: 15px; height: 15px; }
+.ps-box { margin-top: 12px; border: 1px solid var(--nt-hairline); border-radius: 14px; background: var(--nt-sunken); overflow: hidden; }
+.ps-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 16px; }
+.ps-row + .ps-row { border-top: 1px solid var(--nt-hairline); }
+.ps-mark { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--nt-surface); border: 1px solid var(--nt-hairline); color: var(--text-muted); }
+.ps-mark.on { color: var(--nt-brand); background: var(--nt-brand-tint); border-color: transparent; }
+.ps-mark.ok { color: var(--nt-success-text); background: var(--nt-success-tint); border-color: transparent; }
+.ps-mark.warn { color: var(--nt-warning-text); background: var(--nt-warning-tint); border-color: transparent; }
+.ps-mark.bad { color: var(--nt-danger-text); background: var(--nt-danger-tint); border-color: transparent; }
+.ps-name { font-weight: 650; font-size: 0.92rem; color: var(--text-dark); }
+.ps-name small { font-weight: 500; font-size: 0.78rem; color: var(--text-muted); margin-left: 6px; }
+.ps-line { display: flex; align-items: flex-start; gap: 6px; margin-top: 3px; font-size: 0.82rem; line-height: 1.45; color: var(--text-muted); }
+.ps-line .ps-ic { margin-top: 2px; }
+.ps-line.ok { color: var(--nt-success-text); }
+.ps-line.warn { color: var(--nt-warning-text); }
+.ps-line.bad { color: var(--nt-danger-text); }
+.ps-row .primary-pink-btn, .ps-row .secondary-btn { padding: 9px 16px; font-size: 0.84rem; white-space: nowrap; }
+.ps-wide { grid-column: 2 / -1; }
+.ps-bar { height: 7px; border-radius: 99px; background: var(--nt-hairline); overflow: hidden; }
+.ps-bar i { display: block; height: 100%; border-radius: inherit; background: var(--nt-brand); transition: width 0.25s linear; }
+.ps-steps { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 9px; font-size: 0.79rem; color: var(--text-muted); }
+.ps-steps span { display: inline-flex; align-items: center; gap: 6px; }
+.ps-steps .done { color: var(--nt-success-text); }
+.ps-steps .now { color: var(--text-dark); font-weight: 600; }
+.ps-steps .dot { width: 7px; height: 7px; margin: 0 4px; border-radius: 50%; background: currentColor; opacity: 0.45; }
+.ps-steps .now .dot { background: var(--nt-brand); opacity: 1; }
+.ps-next { margin: 0; padding: 0; list-style: none; counter-reset: ps; display: grid; gap: 5px; font-size: 0.84rem; color: var(--text-dark); }
+.ps-next li { counter-increment: ps; display: flex; gap: 9px; }
+.ps-next li::before { content: counter(ps); flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 0.68rem; font-weight: 700; background: var(--nt-brand-tint); color: var(--nt-brand); margin-top: 1px; }
+.ps-note { margin: 10px 2px 0; font-size: 0.79rem; line-height: 1.5; color: var(--text-muted); }
+.ps-link { background: none; border: 0; padding: 0; font: inherit; color: var(--nt-brand); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .ps-bar i { transition: none; } }
+.ps-steps b { font-weight: inherit; }
+.ps-row button[disabled] { opacity: 0.5; cursor: default; }
+/* A notice that brings its own line icon (app.js showToast iconSvg). */
+.neo-toast-icon.is-line { display: inline-flex; color: var(--nt-brand); }
+.neo-toast-warning .neo-toast-icon.is-line { color: var(--nt-warning-text); }
+.neo-toast-success .neo-toast-icon.is-line { color: var(--nt-success-text); }
+.neo-toast-error .neo-toast-icon.is-line { color: var(--nt-danger-text); }

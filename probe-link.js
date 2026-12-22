@@ -372,8 +372,8 @@
     if (!list.length) {
       picker.body.innerHTML = '<div class="pc-empty">' +
         '<div class="pb-ico">' + ic('plug', 'ic-lg') + '</div>' +
-        '<h3>No probes waiting</h3><p>Run Neo-Probe.exe from the USB stick on the PC. Its code shows up here within a few seconds.</p>' +
-        '<div class="pc-steps"><div><b>Step 1</b>Plug the Neo Probe stick into the PC</div><div><b>Step 2</b>Open Neo-Probe.exe and press Yes</div><div><b>Step 3</b>Pick its code here and connect</div></div>' +
+        '<h3>No probes waiting</h3><p>Open Neo Probe from the USB stick on that PC. Its code shows up here within a few seconds.</p>' +
+        '<div class="pc-steps"><div><b>Step 1</b>Plug the Neo Probe stick into the PC</div><div><b>Step 2</b>Open Start Neo Probe and press Yes</div><div><b>Step 3</b>Pick its code here and connect</div></div>' +
       '</div>';
       return;
     }

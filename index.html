@@ -44,6 +44,7 @@
   <!-- 1.21 Neo Forge on the bench; the build ticket's timeline and notes; the parts search. -->
   <link rel="stylesheet" href="neo-forge.css">
   <link rel="stylesheet" href="probe-link.css">
+  <link rel="stylesheet" href="probe-stick.css">
   <link rel="stylesheet" href="build-journal.css">
   <link rel="stylesheet" href="spec-form.css">
   <link rel="stylesheet" href="overview.css">
@@ -2143,13 +2144,11 @@
                 </div>
               </div>
             </div>
-            <!-- 1.24 Neo Probe: the portable Neo-Probe.exe for a USB stick (probe-link.js, help bench.probe). -->
+            <!-- 1.26 Neo Probe: makes the USB stick (probe-stick-ui.js fills #ps-root, help bench.probe). -->
             <div class="settings-section">
               <div class="settings-section-title">Neo Probe</div>
-              <p class="settings-section-desc">Test a customer's PC from your desk, without installing Neo Service there or signing in. Download Neo-Probe.exe, copy it to a USB stick, and run it on that PC. Then press Connect a probe in the build's testing console.</p>
-              <div class="settings-action-buttons">
-                <button type="button" class="secondary-btn" id="nt-btn-get-probe">Get Neo Probe</button>
-              </div>
+              <p class="settings-section-desc">Test a customer's PC from your desk, without installing Neo Service there or signing in. Make a probe stick here, then open it on that PC.</p>
+              <div id="ps-root"></div>
             </div>
             <div class="settings-section">
               <div class="settings-section-title">About this copy</div>
@@ -2693,23 +2692,27 @@
     <div class="glass-slab modal-card" style="max-width: 650px; width: 100%; padding: 30px; border-radius: 20px;">
       <div class="modal-header" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 20px;">
         <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO SERVICE UPDATED</h2>
-        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.22.5</span>
+        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.26.0</span>
       </div>
       <div class="modal-body" style="font-size: 0.92rem; line-height: 1.6; color: var(--text-dark); max-height: 420px; overflow-y: auto; padding-right: 5px;">
-        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.22.5</strong>:</p>
+        <!-- Rewrite this list at every release: the version number above it changes by itself, the list does not. -->
+        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.26.0</strong>:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <li><strong>Bench lock:</strong> a build opens on the bench only after every QC check is ticked, the BIOS update included. Until then it is greyed out and says what is left to tick.</li>
-          <li><strong>Reading the invoice:</strong> all eight parts are found, fans and other extras are left out, serial numbers go to the serial list instead of the part name, and the invoice's terms never join the last part. Parts filled this way say "From the invoice".</li>
-          <li><strong>RAM:</strong> the number of sticks is read from the invoice and the part number, and a simple picker sets the sticks and the size of each.</li>
-          <li><strong>SSD:</strong> a drive is judged by its own generation (a Gen 3 drive is not failed for missing Gen 4 speeds). Drives the app does not know are looked up online.</li>
-          <li><strong>Summaries:</strong> the build, Service and RMA summaries show where the ticket stands at a glance, with only the checks still open.</li>
-          <li><strong>The customer's name comes first</strong> on RMA cards and windows, with the part right under it, as on Service tickets.</li>
-          <li><strong>Notes:</strong> tick "The customer can see this note" to show a Service or RMA note on the tracking page (build notes follow with the next server update).</li>
-          <li><strong>About 30 fixes:</strong> the RAM result after a stopped run, the build timer's cancel, FurMark hanging the bench, Stop in Neo Forge, a crash record losing events, only one copy of the app open at a time, and colours in light and dark mode.</li>
+          <li><strong>Make a Neo Probe stick:</strong> in Settings, under Updates &amp; about, plug in a USB stick and press Make probe stick. The app downloads Neo Probe, copies it and checks the copy. Your own files on the stick are kept.</li>
+          <li><strong>Old probe sticks:</strong> plug one into your PC, and a notice offers to update it.</li>
+          <li><strong>On the customer's PC:</strong> open the stick and double-click Start Neo Probe.</li>
+        </ul>
+        <p>From the last few updates:</p>
+        <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
+          <li><strong>Neo Probe:</strong> test a customer's PC from your own desk. Nothing is installed there and nobody signs in there.</li>
+          <li><strong>Case ports over a probe:</strong> the person at that PC follows the steps on its screen, and you see each one on yours.</li>
+          <li><strong>Neo Forge on My Bench:</strong> test one part at a time, with or without a build.</li>
+          <li><strong>Test a build again:</strong> after a failed or finished test, with the owner's approval.</li>
+          <li><strong>Help:</strong> press F1 or a ? button for a guide to the screen you are on.</li>
         </ul>
       </div>
       <div class="modal-footer" style="border-top: 1px solid var(--glass-border); padding-top: 15px; display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.22.5</button>
+        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.26.0</button>
       </div>
     </div>
   </div>
@@ -2790,6 +2793,8 @@
   <script src="neo-forge.js"></script>
   <!-- 1.24 Neo Probe: test a customer's PC from the lead's desk (probe-link.js, server v2.28). -->
   <script src="probe-link.js"></script>
+  <!-- 1.26: making the Neo Probe USB stick (probe-stick-ui.js; probe-stick.js in the main process). -->
+  <script src="probe-stick-ui.js"></script>
   <script src="build-journal.js"></script>
   <script src="activity-log.js"></script>
   <script src="activity-view.js"></script>

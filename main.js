@@ -136,6 +136,49 @@ require('./service-qc-bench').register(ipcMain, {
   logger: log
 });
 
+// 1.26 — the ready-made Neo Probe USB stick (probe-stick.js; Settings → Updates
+// & about → Neo Probe, probe-stick-ui.js). Not in a probe itself.
+let probeStick = null;
+if (!PROBE_MODE) {
+  const { execFile } = require('child_process');
+  let sentAt = 0, sentStep = '';
+  probeStick = require('./probe-stick').createStick({
+    psJson: require('./service-qc-bench').psJson,
+    // The letters only: about 50 ms, and it wakes no drive up.
+    letters: () => new Promise((resolve, reject) => execFile('fsutil.exe', ['fsinfo', 'drives'], { windowsHide: true, timeout: 5000 },
+      (e, out) => { const l = String(out || '').match(/[A-Z](?=:\\)/g); if (e || !l) reject(e || new Error('no drive letters')); else resolve(l.sort()); })),
+    fetch: (url, opts) => require('electron').net.fetch(url, opts),
+    cacheDir: path.join(app.getPath('userData'), 'probe-stick'),
+    // Every megabyte reports; the screen needs a few a second.
+    progress: (p) => {
+      const t = Date.now();
+      if (p.step === sentStep && t - sentAt < 200 && p.done !== p.total) return;
+      sentStep = p.step; sentAt = t;
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('stick:progress', p);
+    },
+    log
+  });
+  ipcMain.handle('stick:status', (e, force) => probeStick.status(force === true));
+  ipcMain.handle('stick:make', (e, letter) => probeStick.make(letter));
+  ipcMain.handle('stick:cancel', () => probeStick.cancel());
+}
+// Windows tells every window when a drive arrives (WM_DEVICECHANGE,
+// DBT_DEVICEARRIVAL), so nothing has to keep looking. The page decides whether
+// it matters; one message per stick, however many partitions it has.
+function watchPluggedDrives(win) {
+  if (process.platform !== 'win32') return;
+  let timer = null;
+  try {
+    win.hookWindowMessage(0x0219, (wParam) => {
+      let what = 0;
+      try { what = wParam.readUInt32LE(0); } catch (e) { return; }
+      if (what !== 0x8000) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (!win.isDestroyed()) win.webContents.send('stick:plugged'); }, 1500);
+    });
+  } catch (e) { log.warn('[stick] cannot hear drives being plugged in: ' + e.message); }
+}
+
 // Configure auto updater logging
 autoUpdater.logger = log;
 autoUpdater.logger.transports.file.level = 'info';
@@ -387,6 +430,7 @@ function createWindow() {
     console.log(`RENDERER LOG [${d.level}]: ${d.message} (from ${path.basename(String(d.sourceId || ''))}:${d.lineNumber})`);
   });
   crashWatch.watchWindow(mainWindow);
+  watchPluggedDrives(mainWindow);   // 1.26: an old probe stick is offered an update
 
   // White-screen recovery. This is a frameless window (frame:false), so the
   // close/minimize buttons are HTML drawn by the renderer — if the renderer

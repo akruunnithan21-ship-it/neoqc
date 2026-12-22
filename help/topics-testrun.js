@@ -57,17 +57,17 @@
       id: 'bench.probe',
       module: 'bench',
       title: 'Neo Probe: test a PC from your desk',
-      summary: 'Run the bench tests on a customer\'s PC without installing Neo Service there or signing in. Neo-Probe.exe runs from a USB stick on that PC, and you run everything from your own testing console.',
+      summary: 'Run the bench tests on a customer\'s PC without installing Neo Service there or signing in. Neo Probe runs from a USB stick on that PC, and you run everything from your own testing console.',
       who: 'The Builds team (desk, technician or lead). Only the person who connected a probe, or a Builds lead, can use it.',
       screen: ['client-screen'],
       region: ['#probe-strip'],
       keywords: 'probe neo probe remote usb stick customer pc code connect disconnect testing on this pc faceless case port continue for them',
       before: [
-        'You need the Neo Probe USB stick: Settings → Get Neo Probe downloads Neo-Probe.exe. Copy it to a USB stick.',
+        'You need a probe stick. Make one in **Settings** → **Updates & about** → **Neo Probe**.',
         'The PC needs internet (it is needed for Windows activation and drivers anyway).'
       ],
       steps: [
-        { t: 'At the customer\'s PC: plug in the stick, open **Neo-Probe.exe** and press **Yes** when Windows asks. Nothing is installed and nobody signs in. A 6-character code appears on its screen.' },
+        { t: 'At the customer\'s PC: plug in the stick, open it, double-click **Start Neo Probe** and press **Yes** when Windows asks. Nothing is installed and nobody signs in. A 6-character code appears on its screen.' },
         { t: 'At your desk: open the build in the testing console and press **Connect a probe** in the "Testing on" strip at the top.' },
         { t: 'Pick the probe whose code is on that PC\'s screen. Each one is checked against the build: green means its parts match, amber names the parts that differ.', tip: 'Connect only the PC that is this build. A probe on the wrong PC would put its results on the wrong build.' },
         { t: 'Run the checks and the stability test as usual. The console, temperatures and results come from the probe\'s PC, and are saved on the build as always.' },
@@ -89,12 +89,13 @@
         'Closing Neo Probe on that PC (Stop and close) ends the connection too.'
       ],
       problems: [
-        { q: 'No probes in the list', a: 'Check that Neo-Probe.exe is open on that PC and shows a code, and that the PC has internet. The list updates every few seconds.' },
+        { q: 'No probes in the list', a: 'Check that Neo Probe is open on that PC and shows a code, and that the PC has internet. The list updates every few seconds.' },
         { q: 'A port "was not tested"', a: 'Nobody pressed Continue for 5 minutes, the test was cancelled, or another test was started. The port keeps the result it had. Press **Test** again.' },
-        { q: '"Neo Probe on that PC is an older version"', a: 'Press **Get Neo Probe** in Settings, copy the new Neo-Probe.exe over the one on the stick, open it on that PC and connect again.' },
+        { q: '"Neo Probe on that PC is an older version"', a: 'Plug the stick into your own PC and press **Update stick** in **Settings** → **Updates & about** → **Neo Probe**. Then open it on that PC and connect again.' },
+        { q: 'Windows shows a blue warning', a: 'Press **More info**, then **Run anyway**. Windows shows it for programs it does not know yet.' },
         { q: 'The probe\'s parts do not match the build', a: 'You may be on the wrong PC, or the build form has the wrong parts. Check both before connecting.' }
       ],
-      related: ['bench.forge', 'testrun.start']
+      related: ['bench.forge', 'testrun.start', 'acct.settings.probe']
     },
 
     {

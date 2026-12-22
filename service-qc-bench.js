@@ -342,4 +342,4 @@ function register(ipcMain, { diagnosticsPath, logger } = {}) {
   wrap('sys:qc-app-crashes', (a) => appCrashes({ sinceIso: a.since, exeName: a.exe }));
 }
 
-module.exports = { register, parsePresentMonCsv, judgeDisk, median, disks, whea, processes, appCrashes };
+module.exports = { register, psJson, parsePresentMonCsv, judgeDisk, median, disks, whea, processes, appCrashes };

@@ -1207,7 +1207,9 @@ function showToast(message, type = 'info', duration = 5000, opts = {}) {
   const icons = { info: 'ℹ️', success: '✅', warning: '⚠️', error: '⛔' };
   const icon = document.createElement('span');
   icon.className = 'neo-toast-icon';
-  icon.textContent = icons[type] || icons.info;
+  // 1.26: a caller can bring its own line icon (a fixed SVG from our own code, never data).
+  if (opts && opts.iconSvg) { icon.innerHTML = opts.iconSvg; icon.classList.add('is-line'); }
+  else icon.textContent = icons[type] || icons.info;
   const msg = document.createElement('span');
   msg.className = 'neo-toast-msg';
   msg.textContent = String(message);
@@ -11761,7 +11763,7 @@ async function startPortTest(portId) {
 // A probe or server from before case ports (1.25 / v2.30) says so in its own words.
 function portErrorText(e) {
   const m = String((e && e.message) || e || '').replace(/^NEO_[A-Z]+:\s*/, '');
-  if (/not something a probe runs/i.test(m)) return 'Neo Probe on that PC is an older version. Put the newest Neo-Probe.exe on the stick, open it there, and connect again.';
+  if (/not something a probe runs/i.test(m)) return 'Neo Probe on that PC is an older version. Update the stick in Settings, Updates & about, then open it there and connect again.';
   if (/A probe does not run that/i.test(m)) return 'The server does not take port tests over a probe yet.';
   return m || 'The test could not run.';
 }

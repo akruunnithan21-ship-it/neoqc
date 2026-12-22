@@ -39,6 +39,7 @@ const INVOKE = new Set([
   'diag:active-run',
   'invoice:ocr-images', 'invoice:parse-pdf', 'invoice:pick',
   'serial:ocr',
+  'stick:cancel', 'stick:make', 'stick:status',
   'sys:check-ssd-health', 'sys:check-win', 'sys:clipboard-write', 'sys:component-passport',
   'sys:detect-hw', 'sys:enumerate-ports', 'sys:hw-inventory',
   'sys:forge-drives', 'sys:forge-run', 'sys:forge-stop',
@@ -66,7 +67,8 @@ const EVENTS = new Set([
   'sys:diag-log', 'sys:diag-finished', 'sys:sensor-update', 'sys:ram-update', 'sys:prime95-update',
   'invoice:ocr-progress',
   'sys:diag-phase',          // 1.23: the Testing console's countdown waits for the stress phase
-  'forge:log'
+  'forge:log',
+  'stick:plugged', 'stick:progress'   // 1.26: making a Neo Probe stick
 ]);
 
 function allowed(list, channel, what) {

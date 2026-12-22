@@ -110,7 +110,7 @@
         { t: '**People & access.** The practice-data switch is here: `Show demo service and RMA data` fills Service and RMA with practice tickets. Real tickets come back when you turn it off. Rank 4 and above also see the People list and the designation presets.' },
         { t: '**QC & Testing.** The game FPS settings (`Recording length`, `Time to switch to the game`) apply at once. Temperature limits, benchmark pass marks, the default stress-test length and `Auto-Generate PDF on Completion` save with **Save Settings**.' },
         { t: '**Tracker portal.** The customer tracking site, and how soon before a deadline a build is flagged as urgent.' },
-        { t: '**Updates & about.** **Check for updates**, **What\'s new**, which version this is, **Open the log folder** and **Restart Neo Service**. Restarting closes what is open.' },
+        { t: '**Updates & about.** **Check for updates**, **What\'s new**, which version this is, **Open the log folder** and **Restart Neo Service**. Restarting closes what is open. **Neo Probe** makes the USB stick for testing a customer\'s PC from your desk.' },
         { t: '**System.** Tool paths for the test programs, and Data Management (see the warning below). The database box is locked.' },
         { t: 'Press **Save Settings** for anything that is not instant. × closes without saving the fields you typed.' }
       ],
@@ -136,6 +136,44 @@
         { q: '"Settings were not saved."', a: 'Read the reason shown with it. Fix it and press **Save Settings** again.' }
       ],
       related: ['acct.menu', 'start.roles', 'start.colours']
+    },
+
+    {
+      id: 'acct.settings.probe',
+      module: 'account',
+      title: 'Make or update a Neo Probe stick',
+      summary: 'A probe stick is a USB stick with Neo Probe on it. Open it on a customer\'s PC, and you can test that PC from your desk.',
+      who: 'Everyone can make one. The Builds team uses it.',
+      region: ['#ps-root'],
+      keywords: 'neo probe stick usb pendrive make update copy download old version start neo probe settings',
+      before: [
+        'A USB stick with about 380 MB free. It gets the name NEO PROBE. Your own files on it are kept.',
+        'Internet on this PC.'
+      ],
+      steps: [
+        { t: 'Open **Settings** → **Updates & about** and go to **Neo Probe**.' },
+        { t: 'Plug in the stick. It appears in the list by itself.' },
+        { t: 'Press **Make probe stick** and leave the stick in. The app downloads Neo Probe, copies it and checks the copy. The next stick skips the download.' },
+        { t: 'When it says **Ready**, take the stick out.' },
+        { t: 'At the customer\'s PC: open the stick, double-click **Start Neo Probe** and press **Yes**.' }
+      ],
+      signs: [
+        { look: { kind: 'btn', tone: 'brand', text: 'Update stick' }, name: 'Update stick', means: 'The stick has an older Neo Probe. Older ones cannot run every test. Press it to put the newest one on.', match: '#ps-root .ps-row [data-ps="make"].primary-pink-btn' },
+        { look: { kind: 'chip', tone: 'success', text: 'Up to date' }, name: 'Up to date, or Ready', means: 'The stick has the newest Neo Probe. You can take it out and use it.', match: '#ps-root .ps-line.ok' },
+        { look: { kind: 'chip', tone: 'warning', text: 'The newest is …' }, name: 'Amber line', means: 'The stick works, but a newer Neo Probe is out.', match: '#ps-root .ps-line.warn' },
+        { look: { kind: 'chip', tone: 'danger', text: 'The copy does not match' }, name: 'Red line', means: 'The stick was not made. The line says why.', match: '#ps-root .ps-line.bad' }
+      ],
+      tips: [
+        'Plug an old probe stick into your PC while the app is open, and a notice offers to update it.',
+        'Windows does not start programs from a USB stick by itself, so someone always has to double-click it.'
+      ],
+      problems: [
+        { q: 'My stick is not in the list', a: 'Try another USB port or another stick. External hard drives, and a few sticks that Windows treats as one, are not listed. For those, press **Download the file instead** and copy the file that starts with Neo-Probe yourself.' },
+        { q: '"Not enough room on the stick"', a: 'Delete something from the stick, or use another one. The app never deletes your files.' },
+        { q: '"The copy on the stick does not match"', a: 'The stick may be failing. Use another one.' },
+        { q: '"Windows would not let the app write to the stick"', a: 'Close Neo Probe if it is open from this stick. If the stick has a lock switch, turn it off.' }
+      ],
+      related: ['bench.probe', 'acct.settings']
     },
 
     {

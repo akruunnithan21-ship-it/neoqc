@@ -150,6 +150,7 @@
     fillAbout();
     var ops = document.getElementById('settings-ops'), none = document.getElementById('settings-ops-none');
     if (ops && none) none.classList.toggle('hidden', !ops.classList.contains('hidden'));
+    if (window.NeoProbeStick) window.NeoProbeStick.open();   // 1.26: the Neo Probe stick (probe-stick-ui.js)
   }
 
   function bind() {
@@ -176,10 +177,6 @@
         else toast('Not available here.', 'info');
       } else if (id === 'nt-btn-relaunch') {
         if (i) i.invoke('app:relaunch'); else location.reload();
-      } else if (id === 'nt-btn-get-probe') {
-        // 1.24 — Neo-Probe.exe is published with each release (the portable build).
-        try { require('electron').shell.openExternal('https://github.com/akruunnithan21-ship-it/neoqc/releases/latest'); }
-        catch (x) { toast('Open the Neo Service releases page in your browser to get Neo-Probe.exe.', 'info'); }
       }
     });
     modal.addEventListener('change', function (e) {
