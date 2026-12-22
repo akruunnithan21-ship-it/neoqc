@@ -196,6 +196,7 @@
   width: 34px; height: 30px; margin: 0 10px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
   background: var(--nh-bg); color: var(--nh-fg); font-size: 16px; font-weight: 700;
 }
+.nh-sw-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .nh-sw-btn {
   min-width: 54px; max-width: 120px; padding: 4px 9px; border-radius: 9px; text-align: center;
   border: 1px solid var(--nh-fg); color: var(--nh-fg); background: var(--nh-bg);

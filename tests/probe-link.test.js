@@ -23,13 +23,14 @@ window.NeoQcData = {
   probeClose: async function () { server.closes++; return { ok: true }; },
   probeWaiting: async function () { return []; }
 };
-var host = { emitted: [], toasts: [], runResults: [], forgeResults: [], active: 't_build1',
+var host = { portSteps: [], emitted: [], toasts: [], runResults: [], forgeResults: [], active: 't_build1',
   onForgeResult: function (res, id) { host.forgeResults.push([res, id]); },
   ticket: function () { return { id: 't_build1', specs: {} }; },
   activeTicketId: function () { return host.active; },
   toast: function (m, t) { host.toasts.push([t, m]); },
   confirm: async function () { return true; },
   compare: function () { return { match: null, mismatches: [] }; },
+  onPortStep: function (s) { host.portSteps.push(s); },
   onRunResult: function (res, id) { host.runResults.push([res, id]); },
   emit: function (ch, p) { host.emitted.push([ch, p]); },
   onChange: function () {}
@@ -42,7 +43,7 @@ var failures = 0, passed = 0, queue = Promise.resolve();
 function test(name, fn) {
   queue = queue.then(function () { return fn(); }).then(function () { passed++; }, function (e) {
     failures++; console.error('FAIL ' + name + '\n  ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join('\n  ') : e));
-  }).then(function () { NP._test.end(null, true); store.clear(); host.emitted = []; host.toasts = []; host.runResults = []; host.forgeResults = []; host.active = 't_build1'; server.sent = []; server.feeds = []; server.feedReply = function () { return { status: 'paired', events: [], commands: [] }; }; });
+  }).then(function () { NP._test.end(null, true); store.clear(); host.portSteps = []; host.emitted = []; host.toasts = []; host.runResults = []; host.forgeResults = []; host.active = 't_build1'; server.sent = []; server.feeds = []; server.feedReply = function () { return { status: 'paired', events: [], commands: [] }; }; });
 }
 var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 async function until(fn, ms) { var end = Date.now() + (ms || 3000); while (Date.now() < end) { if (fn()) return; await wait(10); } throw new Error('timed out'); }
@@ -180,6 +181,87 @@ test('leaving during a Neo Forge run: it keeps running on the probe', async func
   var r = await p;
   assert.strictEqual(r.keepsRunning, true);
   assert.ok(store.has('neoProbeRun:t_build1'));
+});
+
+// ── phase 3 (1.25): case ports over a probe ─────────────────────────────────
+var PORT = { portId: 'r1', label: 'Front USB-A #1', type: 'usb-a', passed: [{ label: 'Front USB-C', socketKey: 'k9' }], detail: 'not for the probe', id: 'p1' };
+var sentChannels = function () { return server.sent.map(function (x) { return x.ch; }); };
+
+test('phase 3: a port test goes with its own fields; its steps reach the console, its verdict comes back', async function () {
+  NP._test.attach(Object.assign({}, SESSION), 't_build1', { resume: false });
+  var p = NP.invoke('probe:port-test', PORT);
+  await until(function () { return server.sent.length === 1; });
+  assert.deepStrictEqual(Object.keys(server.sent[0].args).sort(), ['label', 'passed', 'portId', 'type']);
+  assert.strictEqual(store.get('neoProbePort:t_build1'), 's-1', 'marked, in case this window reloads');
+  var id = server.nextId;
+  server.feedReply = function () { return { status: 'paired', events: [{ id: 3, items: [{ ch: 'probe:port-step', payload: { portId: 'r1', kind: 'unplug', n: 1 } }, { ch: 'sys:diag-log', payload: 'a line' }] }],
+    commands: [{ id: id, status: 'done', result: { portId: 'r1', passed: true, detail: 'ok' } }] }; };
+  assert.strictEqual((await p).passed, true);
+  assert.deepStrictEqual(host.portSteps.map(function (s) { return s.kind; }), ['unplug']);
+  assert.deepStrictEqual(host.emitted.map(function (e) { return e[0]; }), ['sys:diag-log'], 'a step is not a console line');
+  assert.strictEqual(store.has('neoProbePort:t_build1'), false, 'the mark goes with the verdict');
+  NP.cancelPort();
+  assert.deepStrictEqual(sentChannels(), ['probe:port-test'], 'nothing left to cancel');
+});
+
+test('phase 3: Cancel answers at once, and a new test never overtakes it', async function () {
+  NP._test.attach(Object.assign({}, SESSION), 't_build1', { resume: false });
+  var p = NP.invoke('probe:port-test', PORT);
+  await until(function () { return server.feeds.length >= 1; });
+  var real = window.NeoQcData.probeSend, release;
+  window.NeoQcData.probeSend = async function (sid, ch, args) {   // a slow network for the cancel
+    if (ch === 'probe:port-cancel') await new Promise(function (r) { release = r; });
+    return real(sid, ch, args);
+  };
+  try {
+    NP.cancelPort();
+    assert.deepStrictEqual(await p, { cancelled: true });
+    NP.invoke('probe:port-test', PORT).catch(function () {});
+    await wait(30);
+    assert.deepStrictEqual(sentChannels(), ['probe:port-test'], 'the new test waits for the cancel');
+    release();
+    await until(function () { return server.sent.length === 3; });
+    assert.deepStrictEqual(sentChannels(), ['probe:port-test', 'probe:port-cancel', 'probe:port-test']);
+  } finally { window.NeoQcData.probeSend = real; }
+});
+
+test('phase 3: cancelled while it was still being sent: taken off that screen too', async function () {
+  NP._test.attach(Object.assign({}, SESSION), 't_build1', { resume: false });
+  var p = NP.invoke('probe:port-test', PORT);
+  NP.cancelPort();
+  assert.deepStrictEqual(await p, { cancelled: true });
+  await until(function () { return sentChannels().pop() === 'probe:port-cancel'; });
+  assert.strictEqual(store.has('neoProbePort:t_build1'), false);
+});
+
+test('phase 3: leaving the build cancels a port test; coming back after a reload does too', async function () {
+  NP._test.attach(Object.assign({}, SESSION), 't_build1', { resume: false });
+  var p = NP.invoke('probe:port-test', PORT);
+  await until(function () { return server.sent.length === 1 && server.feeds.length >= 1; });
+  NP.detachLocal();
+  assert.deepStrictEqual(await p, { cancelled: true });
+  await until(function () { return server.sent.length === 2; });
+  assert.strictEqual(server.sent[1].ch, 'probe:port-cancel');
+  server.sent = [];
+  store.set('neoProbePort:t_build1', 's-1');
+  NP._test.attach(Object.assign({}, SESSION), 't_build1', { resume: true });
+  await until(function () { return server.sent.length === 1; });
+  assert.strictEqual(server.sent[0].ch, 'probe:port-cancel');
+  NP._test.end(null, true);
+  server.sent = [];
+  NP._test.attach(Object.assign({}, SESSION), 't_build1', { resume: true });
+  await wait(40);
+  assert.deepStrictEqual(server.sent, [], 'no mark, nothing sent');
+});
+
+test('phase 3: a refusal leaves nothing marked, and a stress run\'s record is untouched', async function () {
+  NP._test.attach(Object.assign({}, SESSION), 't_build1', { resume: false });
+  store.set('neoProbeRun:t_build1', 'the stress run');
+  var real = window.NeoQcData.probeSend;
+  window.NeoQcData.probeSend = async function () { throw new Error('NEO_GATE: A probe does not run that.'); };
+  try { await assert.rejects(NP.invoke('probe:port-test', PORT), /does not run that/); } finally { window.NeoQcData.probeSend = real; }
+  assert.strictEqual(store.has('neoProbePort:t_build1'), false);
+  assert.strictEqual(store.get('neoProbeRun:t_build1'), 'the stress run');
 });
 
 test('each strip shows its own probe: My Bench the one with no build, the console the build\'s', function () {

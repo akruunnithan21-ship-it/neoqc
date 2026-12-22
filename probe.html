@@ -23,6 +23,25 @@
       <div><b>Testing in progress. Please don't use this PC.</b><span>Moving the mouse or opening programs changes the results.</span></div>
     </div>
 
+    <!-- a case-port test: this one needs the person at the PC (1.25) -->
+    <div class="pv-banner info hidden" id="pv-port-banner" role="status">
+      <svg class="ic ic-lg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      <div><b>Port test. Please follow the steps below.</b><span>The QC lead sees every step at their desk.</span></div>
+    </div>
+    <section class="pt-card hidden" id="pt-card" aria-live="polite">
+      <div class="pt-eyebrow" id="pt-eyebrow"></div>
+      <div class="pt-verdict">
+        <div class="pt-big hidden" id="pt-ok"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></div>
+        <div class="pt-big bad hidden" id="pt-bad"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg></div>
+        <div><h2 class="pt-title" id="pt-title"></h2><p class="pt-text" id="pt-text"></p></div>
+      </div>
+      <div class="pt-stats hidden" id="pt-stats"><div><b id="pt-write"></b>write</div><div><b id="pt-read"></b>read</div><div><b id="pt-socket"></b>socket</div></div>
+      <div class="pt-steps" id="pt-steps" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="pt-look hidden" id="pt-look"><span class="pv-dot" aria-hidden="true"></span><span id="pt-look-t"></span><small id="pt-left"></small></div>
+      <button type="button" class="pv-btn brand pt-go hidden" id="pt-go">Continue</button>
+      <p class="pt-hint" id="pt-hint"></p>
+    </section>
+
     <!-- waiting: the code -->
     <section class="pv-card" id="pv-code-card">
       <div class="pv-label">Code for the QC lead</div>

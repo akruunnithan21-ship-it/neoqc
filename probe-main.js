@@ -40,11 +40,18 @@ const ALLOWED = [
   'sys:run-diagnostics', 'sys:check-ssd-health', 'sys:component-passport',
   'diag:active-run', 'probe:stop',
   // phase 2 (1.24.1, server v2.29): Neo Forge over a probe, and its quick checks
-  'sys:forge-run', 'sys:forge-stop', 'sys:forge-drives', 'sys:qc-disks', 'sys:qc-idle-temps'
+  'sys:forge-run', 'sys:forge-stop', 'sys:forge-drives', 'sys:qc-disks', 'sys:qc-idle-temps',
+  // phase 3 (1.25, server v2.30): a case port tested by the person at this PC,
+  // with the steps on this screen (shared/port-cert.js)
+  'probe:port-test', 'probe:port-continue', 'probe:port-cancel'
 ];
 // What the handlers send while they run, forwarded to the lead. Not
 // sys:diag-finished: the command's own answer is what the lead's app applies.
-const EVENT_CHANNELS = ['sys:diag-log', 'sys:diag-phase', 'sys:ram-update', 'sys:sensor-update', 'forge:log'];
+const EVENT_CHANNELS = ['sys:diag-log', 'sys:diag-phase', 'sys:ram-update', 'sys:sensor-update', 'forge:log', 'probe:port-step'];
+
+const portCert = require('./shared/port-cert.js');
+// Tests that plugging things in (or testing a port) would disturb.
+const LONG = ['sys:run-diagnostics', 'sys:forge-run'];
 
 const STRESS_MODES = ['throttle', 'stability', 'extreme', 'admin', 'quick'];
 const clampInt = (v, lo, hi, dflt) => {
@@ -67,6 +74,17 @@ function scrubArgs(channel, args) {
     return out;
   }
   if (channel === 'sys:qc-idle-temps') return { seconds: clampInt(a.seconds, 5, 120, 20) };
+  // A case port: its name and kind, and the sockets that already passed (one
+  // socket must not pass as two ports). Plain short text; it is shown here.
+  if (channel === 'probe:port-test') {
+    const text = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+    return {
+      portId: /^[A-Za-z0-9_-]{1,40}$/.test(String(a.portId || '')) ? String(a.portId) : '',
+      label: text(a.label, 60) || 'the port',
+      type: Object.prototype.hasOwnProperty.call(portCert.TYPES, String(a.type)) ? String(a.type) : '',
+      passed: (Array.isArray(a.passed) ? a.passed : []).slice(0, 20).map(x => ({ label: text(x && x.label, 60), socketKey: text(x && x.socketKey, 200) })).filter(x => x.socketKey)
+    };
+  }
   if (channel !== 'sys:run-diagnostics') return undefined;   // the others take no arguments
   const mode = STRESS_MODES.indexOf(String(a.mode || '')) !== -1 ? String(a.mode) : 'stability';
   const ticketId = ticket;
@@ -140,14 +158,17 @@ function makeRpc(opts) {
     ackRun(runId)      tell the bench journal a finished run was handed over
     onState(state)     the probe window shows this (code, status, build, lead)
     onLine(text)       a console line for the probe window
+    snapshot(parts)    port_test.ps1 -Mode snapshot → its data, or null
+    iotest(letter, mb) port_test.ps1 -Mode iotest → { ok, data, error }
+    onAttention()      a person is needed at this PC: bring the window forward
     onClosed(reason)   main.js cleans up and quits
     log                electron-log or console
     timing             { waitingMs, pairedMs, flushMs, maxBackoffMs } (tests use small ones)
 */
 function createProbe(deps) {
-  const t = Object.assign({ waitingMs: 3000, pairedMs: 1500, flushMs: 1500, maxBackoffMs: 15000, doneRetries: 8 }, deps.timing || {});
+  const t = Object.assign({ waitingMs: 3000, pairedMs: 1500, flushMs: 1500, maxBackoffMs: 15000, doneRetries: 8, continueMs: 5 * 60000 }, deps.timing || {});
   const log = deps.log || console;
-  const st = { status: 'starting', code: null, sessionId: null, ticketId: null, pairedBy: null, error: null, running: [] };
+  const st = { status: 'starting', code: null, sessionId: null, ticketId: null, pairedBy: null, error: null, running: [], port: null };
   let token = null;
   let pollTimer = null, flushTimer = null;
   let failures = 0, closed = false, flushing = false;
@@ -199,6 +220,69 @@ function createProbe(deps) {
     }
   }
 
+  // ── a case port, tested by the person at this PC (phase 3) ───────────────
+  let port = null;      // the test on this screen: { args, go(bool), cancelled }
+  function endPort(why) {
+    const p = port;
+    if (!p) return false;
+    p.cancelled = true;
+    p.why = why || null;
+    port = null;
+    p.go(false);
+    show({ port: null });
+    return true;
+  }
+  // Continue, pressed here or at the lead's desk. Only while it is asked for.
+  function portContinue() {
+    if (!port || !port.waiting) return false;
+    port.waiting = false;
+    port.go(true);
+    return true;
+  }
+  async function portTest(args) {
+    if (!args.type) throw new Error('That is not a kind of port this probe can test.');
+    if (Array.from(running.values()).some(ch => LONG.indexOf(ch) !== -1)) {
+      throw new Error('A test is running on that PC. Test the ports when it has finished.');
+    }
+    endPort('Another port test was started.');
+    const p = { args, cancelled: false, waiting: false, why: null, go: () => {} };
+    port = p;
+    const live = () => port === p && !p.cancelled && !closed;
+    let timer = null;
+    let res;
+    try { res = await portCert.run({
+      port: args, passed: args.passed, live,
+      snapshot: deps.snapshot, iotest: deps.iotest,
+      sleep: deps.sleep, now: deps.now, plugMs: t.plugMs, letterMs: t.letterMs, pollMs: t.portPollMs,
+      waitContinue: () => new Promise((resolve) => {
+        p.waiting = true;
+        p.go = (ok) => { clearTimeout(timer); p.waiting = false; p.go = () => {}; resolve(ok); };
+        timer = setTimeout(() => { p.why = 'Nobody pressed Continue for ' + Math.round(t.continueMs / 60000) + ' minutes.'; p.go(false); }, t.continueMs);
+      }),
+      step: (s) => {
+        const d = portCert.describe(s);
+        line('Port test · ' + args.label + ': ' + d.title);
+        emit('probe:port-step', Object.assign({ portId: args.portId }, s));
+        show({ port: Object.assign({ until: s.leftMs ? Date.now() + s.leftMs : null }, s, d) });
+        if (s.needsContinue || s.kind === 'plug') { try { if (deps.onAttention) deps.onAttention(); } catch (e) { /* no window */ } }
+      }
+    }); } catch (e) {   // a script broke: no verdict, and nothing left on screen
+      if (port === p) { port = null; show({ port: null }); }
+      throw e;
+    } finally { clearTimeout(timer); }
+    if (res.cancelled) {
+      if (port === p) { port = null; show({ port: null }); }
+      line('Port test · ' + args.label + ': ' + (p.why || 'cancelled') );
+      return { portId: args.portId, cancelled: true, error: p.why || 'The port test was cancelled.' };
+    }
+    port = null;
+    line('Port test · ' + args.label + ': ' + (res.passed ? 'works. ' : 'failed. ') + res.detail);
+    // The verdict stays on screen until the next thing is asked of this PC.
+    show({ port: { kind: 'done', of: portCert.isData(args.type) ? 3 : 2, label: args.label, passed: res.passed, detail: res.detail, writeMBps: res.writeMBps || null,
+      readMBps: res.readMBps || null, socket: res.location ? portCert.socketName(res.location) : null } });
+    return Object.assign({ portId: args.portId }, res);
+  }
+
   // ── commands from the lead ───────────────────────────────────────────────
   const fakeEvent = { sender: { send: (ch, p) => emit(ch, p), isDestroyed: () => false, id: -1 }, senderFrame: null, probe: true };
 
@@ -221,11 +305,16 @@ function createProbe(deps) {
     if (ALLOWED.indexOf(channel) === -1) { await sendDone(id, null, 'That is not something a probe runs.'); return; }
     if (channel === 'probe:stop') {
       line('Stopping every test on this PC (asked by the QC lead).');
+      endPort('The QC lead stopped every test on this PC.');
       try { deps.stopAll && deps.stopAll(); } catch (e) { /* already stopped */ }
       await sendDone(id, { ok: true }, null);
       return;
     }
-    const fn = deps.handlers && deps.handlers.get(channel);
+    if (channel === 'probe:port-continue') { await sendDone(id, { ok: portContinue() }, null); return; }
+    if (channel === 'probe:port-cancel') { await sendDone(id, { ok: endPort('Cancelled by the QC lead.') }, null); return; }
+    // A stress or Neo Forge test needs this PC left alone: a port test ends.
+    if (LONG.indexOf(channel) !== -1) { endPort('Another test was started on this PC.'); show({ port: null }); }
+    const fn = channel === 'probe:port-test' ? (ev, a) => portTest(a) : deps.handlers && deps.handlers.get(channel);
     if (typeof fn !== 'function') { await sendDone(id, null, 'This probe cannot run ' + channel + '.'); return; }
     running.set(id, channel);
     show();
@@ -296,6 +385,7 @@ function createProbe(deps) {
 
   async function close(reason, opts) {
     if (closed) return;
+    endPort('Neo Probe closed.');
     closed = true;
     clearTimeout(pollTimer);
     clearTimeout(flushTimer);
@@ -311,6 +401,7 @@ function createProbe(deps) {
   return {
     start() { if (!closed && !pollTimer) next(0); },
     emit,
+    portContinue,
     close: (reason) => close(reason || 'Closed on this PC.', { bye: true }),
     state
   };

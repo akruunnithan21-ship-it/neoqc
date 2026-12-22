@@ -17,10 +17,14 @@
   (host.onRunResult). Text from the probe is only ever set as text.
 
   window.NeoProbe = { active, info, handles, invoke, attachFor, detachLocal,
-                      openPicker, disconnect, stopTests, pcName, renderStrip, onChange }
+                      openPicker, disconnect, stopTests, cancelPort, pcName, renderStrip, onChange }
   window.NeoProbeHost (app.js) = { ticket(id), activeTicketId(), toast(m, t),
                       confirm(text, opts) → Promise<bool>, compare(hw, specs),
-                      onRunResult(res, ticketId), onChange() }
+                      onRunResult(res, ticketId), onPortStep(step), onChange() }
+
+  A case-port test (1.25, server v2.30) is followed step by step at both PCs,
+  so unlike a stress run it does not carry on without the lead: leaving the
+  build, or a reload, cancels it on the probe.
 */
 (function () {
   'use strict';
@@ -28,9 +32,12 @@
   var HANDLED = ['sys:detect-hw', 'sys:hw-inventory', 'sys:check-win', 'sys:enumerate-ports', 'sys:run-diagnostics',
     'sys:check-ssd-health', 'sys:component-passport', 'diag:active-run', 'probe:stop',
     // phase 2 (1.24.1, server v2.29): Neo Forge over a probe
-    'sys:forge-run', 'sys:forge-stop', 'sys:forge-drives', 'sys:qc-disks', 'sys:qc-idle-temps'];
+    'sys:forge-run', 'sys:forge-stop', 'sys:forge-drives', 'sys:qc-disks', 'sys:qc-idle-temps',
+    // phase 3 (1.25, server v2.30): case ports, tested by the person at that PC
+    'probe:port-test', 'probe:port-continue', 'probe:port-cancel'];
   var RUN_KEYS = ['mode', 'useCase', 'duration', 'runPrime95', 'prime95Duration', 'ticketId'];
   var FORGE_KEYS = ['testId', 'minutes', 'percent', 'vramGb', 'drive', 'ticketId'];
+  var PORT_KEYS = ['portId', 'label', 'type', 'passed'];
   // the long runs: remembered across a reload and applied when they end
   var LONG = ['sys:run-diagnostics', 'sys:forge-run'];
   var POLL_MS = 1500, LOST_MS = 30000, PICK_MS = 3000;
@@ -52,6 +59,7 @@
   function code6(id) { return '#' + String(id || '').slice(-6).toUpperCase(); }
   function pick(o, keys) { var out = {}; o = o || {}; keys.forEach(function (k) { if (o[k] !== undefined) out[k] = o[k]; }); return out; }
   function emit(ch, payload) {
+    if (ch === 'probe:port-step') { try { if (H().onPortStep) H().onPortStep(payload || {}); } catch (e) { /* ignore */ } return; }
     try { if (ipc && typeof ipc.emitLocal === 'function') ipc.emitLocal(ch, payload); else if (H().emit) H().emit(ch, payload); } catch (e) { /* a listener's own error */ }
   }
   function changed() {
@@ -79,6 +87,29 @@
   function remembered(ticketId) { try { return JSON.parse(localStorage.getItem(KEY + place(ticketId)) || 'null'); } catch (e) { return null; } }
   function forget(ticketId) { try { localStorage.removeItem(KEY + place(ticketId)); } catch (e) { /* ignore */ } }
 
+  // ── a case-port test ─────────────────────────────────────────────────────
+  // c.port: the test being followed here. The mark in localStorage says "a test
+  // may still be on that screen" to the window that opens after a reload.
+  var PORT_KEY = 'neoProbePort:';
+  function markPort(c, on) {
+    try { if (on) localStorage.setItem(PORT_KEY + place(c.ticketId), c.session.id); else localStorage.removeItem(PORT_KEY + place(c.ticketId)); } catch (e) { /* private mode */ }
+  }
+  // Tells the probe to stop asking. c.portGate: a new test waits for this to
+  // arrive first, or the cancel could overtake it and end the new one.
+  function sendPortCancel(c) {
+    markPort(c, false);
+    c.portGate = Promise.resolve().then(function () { return D().probeSend(c.session.id, 'probe:port-cancel', {}); })
+      .catch(function () { /* the probe gives up by itself after a few minutes */ });
+  }
+  function cancelPort(c) {
+    c = c && c.session ? c : cur;
+    if (!c || !c.port) return;
+    c.port.cancelled = true;
+    c.port = null;
+    c.pending.forEach(function (p, id) { if (p.channel === 'probe:port-test') { c.pending.delete(id); p.resolve({ cancelled: true }); } });
+    sendPortCancel(c);
+  }
+
   // ── commands ─────────────────────────────────────────────────────────────
   function failAs(channel, error, keepsRunning) {
     if (LONG.indexOf(channel) === -1) return null;
@@ -92,11 +123,23 @@
     var c = cur;
     var args = channel === 'sys:run-diagnostics' ? pick(arg, RUN_KEYS)
       : channel === 'sys:forge-run' ? pick(arg, FORGE_KEYS)
+      : channel === 'probe:port-test' ? pick(arg, PORT_KEYS)
       : channel === 'sys:qc-idle-temps' ? pick(arg, ['seconds']) : {};
-    var id = await D().probeSend(c.session.id, channel, args);
+    var port = null;
+    if (channel === 'probe:port-test') {
+      port = c.port = { cancelled: false };
+      if (c.portGate) await c.portGate;
+      if (port.cancelled || cur !== c) return { cancelled: true };
+      markPort(c, true);
+    }
+    var id;
+    try { id = await D().probeSend(c.session.id, channel, args); }
+    catch (e) { if (port && c.port === port) { c.port = null; markPort(c, false); } throw e; }
+    // cancelled (or left) while it was on its way: it may be on that screen now
+    if (port && (port.cancelled || cur !== c)) { sendPortCancel(c); return { cancelled: true }; }
     if (LONG.indexOf(channel) !== -1) { remember(c.ticketId, c.session.id, id, channel); c.runStarted = Date.now(); }
     return new Promise(function (resolve, reject) {
-      c.pending.set(id, { resolve: resolve, reject: reject, channel: channel });
+      c.pending.set(id, { resolve: resolve, reject: reject, channel: channel, port: port });
       changed();
       kick();
     });
@@ -109,6 +152,7 @@
     if (p) {
       c.pending.delete(id);
       if (LONG.indexOf(p.channel) !== -1) forget(c.ticketId);
+      if (p.port && c.port === p.port) { c.port = null; markPort(c, false); }
       if (ok) p.resolve(cm.result);
       else if (LONG.indexOf(p.channel) !== -1) p.resolve(failAs(p.channel, cm.error));
       else p.reject(new Error(cm.error || 'The probe could not do that.'));
@@ -135,6 +179,7 @@
     if (!c) return;
     clearTimeout(c.timer);
     cur = null;
+    if (reason === LEFT) cancelPort(c); else if (c.port) { c.port.cancelled = true; markPort(c, false); }
     var why = reason === LEFT ? LEFT_MSG : reason;
     c.pending.forEach(function (p) {
       if (LONG.indexOf(p.channel) !== -1) p.resolve(failAs(p.channel, why || 'The probe was disconnected before the test finished.', reason === LEFT));
@@ -188,6 +233,8 @@
       timer: null, lastSeen: session.last_seen_at ? Date.parse(session.last_seen_at) : Date.now(), failures: 0 };
     var r = remembered(ticketId);
     if (r && r.sessionId === session.id && r.cmdId) { cur.watchRun = Number(r.cmdId); cur.watchChannel = r.channel || 'sys:run-diagnostics'; cur.runStarted = Date.now(); }
+    // a port test this window was following before a reload: take it off that screen
+    try { if (localStorage.getItem(PORT_KEY + place(ticketId)) === session.id) sendPortCancel(cur); } catch (e) { /* private mode */ }
     changed();
     kick();
   }
@@ -411,6 +458,7 @@
     openPicker: openPicker,
     disconnect: disconnect,
     stopTests: stopTests,
+    cancelPort: function () { cancelPort(cur); },
     pcName: function () { return cur && cur.session.device && cur.session.device.pc ? String(cur.session.device.pc) : null; },
     renderStrip: renderStrip,
     onChange: function (f) { if (typeof f === 'function') subs.push(f); },

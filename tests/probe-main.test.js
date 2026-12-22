@@ -176,8 +176,128 @@ test('fitResult: a long run is thinned to fit, keeping the first and last sample
   assert.strictEqual(P.fitResult(small), small, 'a small result is sent as it is');
 });
 
+// ── phase 3 (1.25): a case port, tested by the person at this PC ────────────
+var STICK = { instanceId: 'STICK', socketKey: 'k2', location: 'Port_#0002.Hub_#0001', busDesc: 'Test stick', status: 'OK' };
+function portProbe(server, over) {
+  var plugged = false, io = [], attention = 0;
+  var p = makeProbe(server, Object.assign({
+    snapshot: async function (parts) {
+      if (parts === 'devices,disks') return { usbDevices: [], usbDisks: [] };
+      if (parts === 'devices') { var had = plugged; plugged = true; return { usbDevices: had ? [STICK] : [] }; }
+      return { usbDisks: [{ driveLetters: ['E'] }] };
+    },
+    iotest: async function (letter, mb) { io.push([letter, mb]); return { ok: true, data: { ok: true, testedMB: mb, writeMBps: 38, readMBps: 41 } }; },
+    onAttention: function () { attention++; },
+    timing: { waitingMs: 10, pairedMs: 10, flushMs: 15, maxBackoffMs: 20, doneRetries: 2, plugMs: 2000, letterMs: 500, portPollMs: 5, continueMs: 3000 }
+  }, over || {}));
+  p.io = io; p.attention = function () { return attention; };
+  return p;
+}
+function command(server, id, channel, args) { server.pollReply = { status: 'paired', ticket_id: 't_abc', paired_by: 'Lead', commands: [{ id: id, channel: channel, args: args }] }; }
+var PORT = { portId: 'p1', label: 'Front USB-A #1', type: 'usb-a', passed: [] };
+var kind = function (p) { var s = p.probe.state().port; return s && s.kind; };
+
+test('phase 3: a port test runs here, step by step, and the verdict goes to the lead', async function () {
+  var s = fakeServer(), p = portProbe(s);
+  command(s, 31, 'probe:port-test', PORT);
+  p.probe.start();
+  await until(function () { return kind(p) === 'unplug'; });
+  assert.strictEqual(p.probe.state().port.needsContinue, true);
+  assert.strictEqual(p.attention(), 1, 'the window comes forward: someone is needed');
+  await wait(40);
+  assert.strictEqual(kind(p), 'unplug', 'it waits for Continue');
+  assert.strictEqual(p.probe.portContinue(), true, 'pressed on this PC');
+  assert.strictEqual(p.probe.portContinue(), false, 'a second press does nothing');
+  await until(function () { return s.done.length === 1; });
+  var r = s.done[0].result;
+  assert.strictEqual(r.portId, 'p1');
+  assert.strictEqual(r.passed, true, r.detail);
+  assert.strictEqual(r.socketKey, 'k2');
+  assert.deepStrictEqual(p.io, [['E', 48]]);
+  var shown = p.probe.state().port;
+  assert.deepStrictEqual([shown.kind, shown.passed, shown.socket], ['done', true, 'port 2, hub 1'], 'the verdict stays on the screen');
+  await until(function () { return s.posts.length >= 1; });
+  await wait(40);
+  var steps = [].concat.apply([], s.posts).filter(function (i) { return i.ch === 'probe:port-step'; }).map(function (i) { return i.payload.kind; });
+  assert.deepStrictEqual(steps, ['unplug', 'baseline', 'plug', 'letter', 'iotest'], 'the lead sees every step');
+  await p.probe.close('test over');
+});
+
+test('phase 3: the lead presses Continue from their desk; Cancel gives no verdict', async function () {
+  var s = fakeServer(), p = portProbe(s);
+  command(s, 1, 'probe:port-test', PORT);
+  p.probe.start();
+  await until(function () { return kind(p) === 'unplug'; });
+  command(s, 2, 'probe:port-continue');
+  await until(function () { return s.done.length === 2; });
+  assert.deepStrictEqual(s.done.find(function (d) { return d.id === 2; }).result, { ok: true });
+  assert.strictEqual(s.done.find(function (d) { return d.id === 1; }).result.passed, true);
+  command(s, 3, 'probe:port-test', PORT);
+  await until(function () { return kind(p) === 'unplug'; });
+  command(s, 4, 'probe:port-cancel');
+  await until(function () { return s.done.length === 4; });
+  var r = s.done.find(function (d) { return d.id === 3; }).result;
+  assert.strictEqual(r.cancelled, true);
+  assert.strictEqual(r.passed, undefined, 'never a pass or a fail');
+  assert.ok(/Cancelled by the QC lead/.test(r.error), r.error);
+  assert.strictEqual(p.probe.state().port, null);
+  await p.probe.close('test over');
+});
+
+test('phase 3: nobody presses Continue: it gives up without a verdict', async function () {
+  var s = fakeServer(), p = portProbe(s, { timing: { waitingMs: 10, pairedMs: 10, flushMs: 15, maxBackoffMs: 20, doneRetries: 2, continueMs: 60 } });
+  command(s, 1, 'probe:port-test', PORT);
+  p.probe.start();
+  await until(function () { return s.done.length === 1; });
+  assert.strictEqual(s.done[0].result.cancelled, true);
+  assert.ok(/Nobody pressed Continue/.test(s.done[0].result.error), s.done[0].result.error);
+  assert.strictEqual(p.probe.state().port, null);
+  await p.probe.close('test over');
+});
+
+test('phase 3: not during a stress run; a stress run ends a port test; a broken script leaves nothing on screen', async function () {
+  var s = fakeServer(), p = portProbe(s), finish;
+  p.handlers.set('sys:run-diagnostics', function () { return new Promise(function (r) { finish = r; }); });
+  command(s, 1, 'sys:run-diagnostics', {});
+  p.probe.start();
+  await until(function () { return !!finish; });
+  command(s, 2, 'probe:port-test', PORT);
+  await until(function () { return s.done.length === 1; });
+  assert.ok(/A test is running on that PC/.test(s.done[0].error), s.done[0].error);
+  finish({ success: true, runId: 'r' });
+  await until(function () { return s.done.length === 2; });
+  command(s, 3, 'probe:port-test', PORT);
+  await until(function () { return kind(p) === 'unplug'; });
+  finish = null;
+  command(s, 4, 'sys:run-diagnostics', {});
+  await until(function () { return s.done.length === 3 && !!finish; });
+  assert.strictEqual(s.done[2].id, 3);
+  assert.strictEqual(s.done[2].result.cancelled, true);
+  finish({ success: true });
+  await p.probe.close('test over');
+
+  var s2 = fakeServer(), p2 = portProbe(s2, { snapshot: async function () { throw new Error('script gone'); } });
+  command(s2, 9, 'probe:port-test', PORT);
+  p2.probe.start();
+  await until(function () { return kind(p2) === 'unplug'; });
+  p2.probe.portContinue();
+  await until(function () { return s2.done.length === 1; });
+  assert.strictEqual(s2.done[0].error, 'script gone');
+  assert.strictEqual(p2.probe.state().port, null);
+  await p2.probe.close('test over');
+});
+
+test('phase 3: only short plain text and known kinds of port come in', function () {
+  var a = P.scrubArgs('probe:port-test', { portId: 'p1; rm', label: '  Front\nUSB ' + 'x'.repeat(200), type: 'constructor', passed: [{ label: 'A', socketKey: 'k1', extra: 1 }, { label: 'no key' }, null], drive: 'C' });
+  assert.deepStrictEqual(Object.keys(a).sort(), ['label', 'passed', 'portId', 'type']);
+  assert.strictEqual(a.portId, '');
+  assert.strictEqual(a.type, '');
+  assert.ok(a.label.length === 60 && a.label.indexOf('\n') === -1);
+  assert.deepStrictEqual(a.passed, [{ label: 'A', socketKey: 'k1' }]);
+});
+
 test('the allowlist matches the plan (and the server keeps the same list)', function () {
-  assert.deepStrictEqual(P.ALLOWED.slice().sort(), ['diag:active-run', 'probe:stop', 'sys:check-ssd-health', 'sys:check-win', 'sys:component-passport',
+  assert.deepStrictEqual(P.ALLOWED.slice().sort(), ['diag:active-run', 'probe:port-cancel', 'probe:port-continue', 'probe:port-test', 'probe:stop', 'sys:check-ssd-health', 'sys:check-win', 'sys:component-passport',
     'sys:detect-hw', 'sys:enumerate-ports', 'sys:forge-drives', 'sys:forge-run', 'sys:forge-stop', 'sys:hw-inventory', 'sys:qc-disks',
     'sys:qc-idle-temps', 'sys:run-diagnostics']);
 });

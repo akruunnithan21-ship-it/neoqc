@@ -70,12 +70,25 @@ body.dark-mode .pc-overlay { background: rgba(5, 5, 8, 0.55); }
 .pc-steps div { flex: 1; max-width: 180px; text-align: left; padding: 12px; border-radius: 12px; background: var(--nt-sunken); font-size: 0.78rem; color: var(--text-muted); line-height: 1.4; }
 .pc-steps b { display: block; font-size: 0.7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--nt-brand); margin-bottom: 4px; }
 
-/* while a probe is connected: what cannot go over a probe yet (phase 2/3) */
-.probe-not-yet { position: relative; }
-#client-screen.probe-on .probe-not-yet > *:not(.probe-not-yet-note) { opacity: .45; pointer-events: none; }
-.probe-not-yet-note { display: none; margin: 0 0 10px; padding: 9px 12px; border-radius: 12px; font-size: 0.8rem; font-weight: 600;
-  background: var(--nt-sunken); color: var(--text-muted); border: 1px dashed var(--glass-border); }
-#client-screen.probe-on .probe-not-yet-note { display: block; }
+/* case ports over a probe (1.25; approved preview, 22 Dec 2026) */
+.portcert-card .ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.portcert-card .portcert-icon { display: grid; place-items: center; color: var(--text-muted); }
+.portcert-card .portcert-row.pass .portcert-icon { color: var(--nt-success-text); }
+.portcert-card .portcert-row.fail .portcert-icon { color: var(--nt-danger-text); }
+.portcert-card .portcert-chip.pass { color: var(--nt-success-text); }
+.portcert-card .portcert-chip.fail { color: var(--nt-danger-text); }
+.portcert-card .portcert-del { display: grid; place-items: center; }
+.portcert-card .portcert-del .ic { width: 15px; height: 15px; }
+.portcert-card .portcert-test-btn:disabled { opacity: .5; cursor: default; }
+.pt-note { display: none; gap: 10px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px;
+  background: var(--nt-brand-tint); color: var(--nt-brand); font-size: 0.82rem; font-weight: 600; line-height: 1.45; }
+#client-screen.probe-on .pt-note { display: flex; }
+.pt-note .ic { width: 16px; height: 16px; margin-top: 2px; }
+.pt-on-probe { display: block; margin-bottom: 4px; font-size: 0.7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--nt-brand); }
+.pt-end { display: flex; gap: 10px; align-items: flex-start; overflow-wrap: anywhere; }
+.pt-end > .ic { margin-top: 2px; color: var(--text-muted); }
+.pt-end.ok > .ic { color: var(--nt-success-text); }
+.pt-end.bad > .ic { color: var(--nt-danger-text); }
 
 /* My Bench: the strip for a probe with no build, above Neo Forge (1.24.1) */
 #client-welcome-screen .bench-probe-strip { margin-top: 22px; }

@@ -5176,6 +5176,9 @@ function handleClientTicketSelect() {
     }
   }
   const ticketId = selEl ? selEl.value : '';
+  // 1.25 — a port test belongs to the build it was started on (before the probe
+  // is let go below, so its screen is told too).
+  if (portCertRunner && portCertRunner.ticketId !== ticketId) cancelPortTest();
   // 1.24 — a probe I connected to this build is picked up again (after a
   // reload, or coming back to it); another build lets go here only.
   if (window.NeoProbe) { window.NeoProbe.attachFor(ticketId || null).then(renderProbeStrip, renderProbeStrip); }
@@ -10307,6 +10310,8 @@ window.NeoProbeHost = {
     Promise.resolve(finishDiagnosticsRun(res || { success: false, error: 'The probe sent no result.' }, false, ticketId))
       .catch(e => console.warn('applying the probe run failed:', e && e.message));
   },
+  // 1.25 — the step a case-port test is at, on the probe's screen
+  onPortStep: (step) => onProbePortStep(step),
   onChange: () => renderProbeStrip()
 };
 // The "Testing on" strips (the console's, and My Bench's for a probe with no
@@ -10317,6 +10322,8 @@ function renderProbeStrip() {
   const on = !!(P && P.active());
   const scr = document.getElementById('client-screen');
   if (scr) scr.classList.toggle('probe-on', on && !!P.info().ticketId);
+  const portPc = document.getElementById('portcert-probe-pc');
+  if (portPc) portPc.textContent = (on && P.pcName()) || 'the probe’s PC';
   const host = document.getElementById('probe-strip');
   if (P && host) P.renderStrip(host);
   const benchHost = document.getElementById('bench-probe-strip');
@@ -10324,7 +10331,12 @@ function renderProbeStrip() {
   // Neo Forge redraws when the PC it tests changes (not on every feed tick:
   // that would reset its menus while someone picks an option)
   const key = on ? String(P.info().sessionId) : 'none';
-  if (key !== probeShownKey) { probeShownKey = key; if (window.NeoForge) window.NeoForge.render(); }
+  if (key !== probeShownKey) {
+    probeShownKey = key;
+    // a port test on this PC does not carry on as the probe's
+    if (portCertRunner && !portCertRunner.done && !portCertRunner.remote && portProbe()) cancelPortTest();
+    if (window.NeoForge) window.NeoForge.render();
+  }
 }
 // keeps "Online · 2 s ago" (or "No contact") current while the console shows
 setInterval(() => {
@@ -11509,13 +11521,24 @@ document.addEventListener('keydown', async (e) => {
 //  No new device => the port is dead. Data corruption => the port is faulty.
 //  Nothing is ever assumed to pass.
 // ═══════════════════════════════════════════════════════════
-const PORTCERT_TYPES = {
-  'usb-a':      { icon: '🔌', name: 'USB-A',          dataCapable: true },
-  'usb-c':      { icon: '⚡', name: 'USB-C',          dataCapable: true },
-  'headphone':  { icon: '🎧', name: 'Headphone jack', dataCapable: false },
-  'mic':        { icon: '🎙️', name: 'Microphone jack', dataCapable: false },
-  'cardreader': { icon: '💾', name: 'Card reader',    dataCapable: true }
+// Names and kinds: shared/port-cert.js (Neo Probe runs the same test). Icons:
+// line icons, as everywhere (1.25: no emojis on this card).
+const PORTCERT_TYPES = window.NeoPortCert.TYPES;
+const PORTCERT_ICONS = {
+  'usb-a': '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+  'usb-c': '<rect width="16" height="8" x="4" y="8" rx="4"/><path d="M8 12h8"/>',
+  'headphone': '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  'mic': '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
+  'cardreader': '<path d="M6 22h12a2 2 0 0 0 2-2V8l-6-6H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2Z"/><path d="M8 8v3"/><path d="M12 6v5"/><path d="M16 9v2"/>',
+  'board': '<rect width="18" height="18" x="3" y="3" rx="2"/><rect width="6" height="6" x="7" y="7" rx="1"/><path d="M17 7v6"/><path d="M7 17h10"/>',
+  'remove': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  'works': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  'failed': '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+  'note': '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'
 };
+function portIcon(name) {
+  return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${PORTCERT_ICONS[name] || PORTCERT_ICONS['usb-a']}</svg>`;
+}
 
 let casePorts = [];        // [{ id, type, label, status, detail, socketKey, speed... }]
 let portCertRunner = null; // active guided test state
@@ -11571,18 +11594,20 @@ function renderCasePorts() {
     list.innerHTML = '<div class="portcert-empty">No case ports added yet. Add each port on the case you want certified.</div>';
   } else {
     list.innerHTML = casePorts.map(p => {
-      const meta = PORTCERT_TYPES[p.type] || { icon: '🔌', name: p.type };
-      const cls = p.status === 'pass' ? 'pass' : p.status === 'fail' ? 'fail' : 'untested';
-      const chip = p.status === 'pass' ? '✓ WORKING' : p.status === 'fail' ? '✗ FAILED' : 'NOT TESTED';
+      const meta = PORTCERT_TYPES[p.type] || { name: p.type };
+      const testing = portUnderTest() === p;
+      const cls = testing ? 'untested' : p.status === 'pass' ? 'pass' : p.status === 'fail' ? 'fail' : 'untested';
+      const chip = testing ? 'Testing' : p.status === 'pass' ? 'Working' : p.status === 'fail' ? 'Failed' : 'Not tested';
+      const detail = testing ? 'Testing now' + (portCertRunner.remote ? ', on the probe' : '') : (p.detail || meta.name + ' — awaiting physical test');
       return `<div class="portcert-row ${cls}">
-        <span class="portcert-icon">${meta.icon}</span>
+        <span class="portcert-icon">${portIcon(p.type)}</span>
         <div class="portcert-info">
           <div class="portcert-label">${escapeHtmlLite(p.label)}</div>
-          <div class="portcert-detail">${escapeHtmlLite(p.detail || meta.name + ' — awaiting physical test')}</div>
+          <div class="portcert-detail">${escapeHtmlLite(detail)}</div>
         </div>
         <span class="portcert-chip ${cls}">${chip}</span>
-        <button type="button" class="portcert-test-btn" data-test-port="${escapeHtmlLite(p.id)}">Test</button>
-        <button type="button" class="portcert-del" data-del-port="${escapeHtmlLite(p.id)}" title="Remove">✕</button>
+        <button type="button" class="portcert-test-btn" data-test-port="${escapeHtmlLite(p.id)}"${testing ? ' disabled' : ''}>Test</button>
+        <button type="button" class="portcert-del" data-del-port="${escapeHtmlLite(p.id)}" title="Remove" aria-label="Remove ${escapeHtmlLite(p.label)}">${portIcon('remove')}</button>
       </div>`;
     }).join('');
   }
@@ -11605,195 +11630,184 @@ function renderMoboPorts(portScan) {
   const ctrls = (portScan && portScan.usbControllers) || [];
   if (!ctrls.length) { el.innerHTML = '<div class="portcert-empty">Run “Scan Ports” above to list motherboard controllers.</div>'; return; }
   el.innerHTML = ctrls.map(c =>
-    `<div class="portcert-mobo-row"><span class="portcert-icon">🖥️</span><div class="portcert-info">
+    `<div class="portcert-mobo-row"><span class="portcert-icon">${portIcon('board')}</span><div class="portcert-info">
       <div class="portcert-label">${escapeHtmlLite(c.name || 'USB controller')}</div>
       <div class="portcert-detail">${escapeHtmlLite(c.generation || 'USB')} · ${escapeHtmlLite(c.status || 'OK')}</div>
     </div></div>`).join('');
 }
 
-// ── Guided test engine ─────────────────────────────────────
-function portStep(msg, pct) {
+// ── Guided test ────────────────────────────────────────────
+// 1.25 — the test itself (what counts as a pass, the waits, the words) is
+// shared/port-cert.js. It runs on this PC, or, with a probe connected to this
+// build, on the probe's PC: the person there follows the steps on its screen,
+// they show here too, and the lead can press Continue for them.
+function portStep(html, pct) {
   const s = document.getElementById('portcert-step');
   const f = document.getElementById('portcert-runner-fill');
-  if (s) s.innerHTML = msg;
+  if (s) s.innerHTML = html;
   if (f) f.style.width = (pct || 0) + '%';
 }
-
-function snapshotKeys(snap) {
-  const set = new Set();
-  ((snap && snap.usbDevices) || []).forEach(d => set.add(d.instanceId));
-  return set;
-}
-
-// parts: 'devices' | 'disks' | 'audio' (comma-separated); omitted = all three.
-// 1.12.5 — the poll asks for 'devices' only, which takes seconds, not tens of seconds.
-async function portTakeSnapshot(parts) {
-  const r = await ipcRenderer.invoke('sys:port-snapshot2', parts || undefined);
-  return (r && r.ok) ? r.data : null;
-}
-
-function portRunnerHide() {
+function portRunnerShow(on) {
   const r = document.getElementById('portcert-runner');
-  if (r) r.classList.add('hidden');
+  if (r) r.classList.toggle('hidden', !on);
+}
+function portNextButton(label, enabled) {
+  const b = document.getElementById('btn-portcert-next');
+  if (b) { b.textContent = label; b.disabled = !enabled; }
 }
 
+// The probe that tests this build's ports, if one is connected to it.
+function portProbe() {
+  const P = window.NeoProbe;
+  if (!P || !P.active()) return null;
+  const i = P.info();
+  return i.ticketId && i.ticketId === editingClientTicketId() ? i : null;
+}
+function portProbePc() { return (window.NeoProbe && window.NeoProbe.pcName()) || 'the probe’s PC'; }
+
+// The port a run is about, in the list as it is NOW: a live update of the open
+// build swaps the list mid-test, and a result written to the old copy was lost.
+// (A build that never saved its ports gets new ids each time it is opened.)
+function portOfRun(run) {
+  if (!run || run.ticketId !== editingClientTicketId()) return null;
+  return casePorts.find(p => p.id === run.portId) || casePorts.find(p => p.label === run.label && p.type === run.type) || null;
+}
+function portUnderTest() { return portCertRunner && !portCertRunner.done ? portOfRun(portCertRunner) : null; }
+function portRunLive(run) { return !!run && portCertRunner === run && !run.cancelled; }
+
+// Lets go of the running test, with no verdict. tellProbe: false when the
+// probe drops it by itself (a new test there replaces the old one).
+function portRunEnd(tellProbe) {
+  const run = portCertRunner;
+  portCertRunner = null;
+  if (!run || run.done) return;
+  run.cancelled = true;
+  clearInterval(run.tick);
+  if (run.go) run.go(false);
+  if (run.remote && tellProbe !== false && window.NeoProbe) window.NeoProbe.cancelPort();
+}
+function cancelPortTest() {
+  portRunEnd();
+  portRunnerShow(false);
+  portNextButton('Continue', true);
+  renderCasePorts();
+}
+
+function portShowStep(run, step) {
+  const d = window.NeoPortCert.describe(step);
+  const pc = run.remote ? ' on ' + portProbePc() : '';
+  const until = step.leftMs ? Date.now() + Number(step.leftMs) : null;
+  clearInterval(run.tick);
+  const draw = () => {
+    const left = until ? Math.max(0, Math.round((until - Date.now()) / 1000)) : 0;
+    portStep((run.remote ? '<span class="pt-on-probe">On Neo Probe’s screen now</span>' : '') +
+      `<strong>Step ${Number(d.n) || 1} of ${Number(d.of) || 3}: ${escapeHtmlLite(d.title)}.</strong><br>${escapeHtmlLite(d.text)}` +
+      (until ? ` Looking for it${escapeHtmlLite(pc)}…${left ? ' ' + left + ' s left.' : ''}` : ''), d.pct);
+  };
+  draw();
+  if (until) run.tick = setInterval(() => { if (portRunLive(run)) draw(); else clearInterval(run.tick); }, 1000);
+  portNextButton(run.remote ? 'Continue for them' : 'Continue', d.needsContinue);
+}
+
+// 1.12.5 — a cancelled or replaced test stops quietly instead of reading the
+// next test's state.
 async function startPortTest(portId) {
   const port = casePorts.find(p => p.id === portId);
   if (!port) return;
-  const meta = PORTCERT_TYPES[port.type] || {};
-  const runner = document.getElementById('portcert-runner');
-  const nextBtn = document.getElementById('btn-portcert-next');
-  if (runner) runner.classList.remove('hidden');
-
-  // A test already running for another port ends here (1.12.5: it used to keep
-  // polling and then crash on the new runner).
-  if (portCertRunner && !portCertRunner.done) portCertRunner.cancelled = true;
-  const run = { portId, phase: 'baseline', cancelled: false };
+  const probe = portProbe();
+  const old = portCertRunner;
+  portRunEnd(!(probe && old && old.remote && old.sessionId === probe.sessionId));
+  const run = { key: 'r' + Date.now().toString(36), portId, label: port.label, type: port.type, ticketId: editingClientTicketId(),
+    remote: !!probe, sessionId: probe ? probe.sessionId : null, pc: probe ? portProbePc() : null, cancelled: false, done: false, go: null, tick: null };
   portCertRunner = run;
-
-  if (meta.dataCapable) {
-    portStep(`<strong>Step 1 — unplug the test drive.</strong><br>Make sure your test pendrive/SSD is <em>not</em> connected anywhere, then press Continue.`, 10);
-  } else {
-    portStep(`<strong>Step 1 — unplug your headphones.</strong><br>Make sure nothing is in <em>${escapeHtmlLite(port.label)}</em>, then press Continue.`, 10);
-  }
-  if (nextBtn) nextBtn.textContent = 'Continue';
-  run.onNext = async () => {
-    run.onNext = null;   // one baseline per test, however often Continue is pressed
-    portStep('Taking a baseline snapshot of connected devices…', 25);
-    const base = await portTakeSnapshot(meta.dataCapable ? 'devices,disks' : 'audio');
-    if (portCertRunner !== run || run.cancelled) return;
-    if (!base) { finishPortTest(port, false, 'Could not read device list from Windows.'); return; }
-    run.baseline = base;
-    run.baseKeys = snapshotKeys(base);
-    run.baseAudio = new Set((base.audioEndpoints || []).map(a => a.instanceId));
-
-    if (meta.dataCapable) {
-      portStep(`<strong>Step 2 — plug the drive into “${escapeHtmlLite(port.label)}” now.</strong><br>Use that exact socket. Detecting…`, 45);
-    } else {
-      portStep(`<strong>Step 2 — plug headphones into “${escapeHtmlLite(port.label)}” now.</strong><br>Detecting…`, 45);
-    }
-    if (nextBtn) nextBtn.disabled = true;
-    await pollForPortDevice(port, meta);
-    if (nextBtn) nextBtn.disabled = false;
-  };
-}
-
-function portNewLetter(snap, baseline) {
-  const baseLetters = new Set();
-  ((baseline && baseline.usbDisks) || []).forEach(d => (d.driveLetters || []).forEach(l => baseLetters.add(l)));
-  let letter = null;
-  ((snap && snap.usbDisks) || []).forEach(d => (d.driveLetters || []).forEach(l => { if (!baseLetters.has(l)) letter = l; }));
-  return letter;
-}
-
-// What Windows' firmware table says about the socket (a hint, never a verdict:
-// desktop boards often leave front headers unmarked or mark them wrongly).
-function portPanelNote(dev) {
-  if (!dev || !dev.panel || dev.panel === 'unknown') return '';
-  if (dev.panel === 'back') return ' Windows lists this socket on the back panel — make sure the drive is in the front port.';
-  return ` Windows lists this socket on the ${dev.panel} panel.`;
-}
-
-// 1.12.5 — bound to ITS runner: a cancelled or replaced test stops quietly
-// instead of reading the next test's state. 60 s to plug in (the snapshot used
-// to take ~40 s, so the old 30 s window gave one look); devices of every class
-// and state; the drive letter is waited for; one socket can't pass twice.
-async function pollForPortDevice(port, meta) {
-  const run = portCertRunner;
-  const live = () => !!run && portCertRunner === run && !run.cancelled;
-  const DEADLINE = 60000, INTERVAL = 600;
-  const started = Date.now();
-  while (Date.now() - started < DEADLINE) {
-    await new Promise(r => setTimeout(r, INTERVAL));
-    if (!live()) return;
-    const snap = await portTakeSnapshot(meta.dataCapable ? 'devices' : 'audio');
-    if (!live()) return;
-    if (!snap) continue;
-
-    if (meta.dataCapable) {
-      const fresh = (snap.usbDevices || []).filter(d => !run.baseKeys.has(d.instanceId));
-      if (!fresh.length) continue;
-      const dev = fresh.find(d => !d.status || d.status === 'OK') || fresh[0];
-      const where = 'socket ' + (dev.location || '?');
-      port.socketKey = dev.socketKey;
-      port.deviceName = dev.busDesc || dev.name;
-      port.panel = dev.panel || null;
-
-      if (dev.status && dev.status !== 'OK') {
-        finishPortTest(port, false, `Windows saw a device on ${where} but it did not start (${dev.status}). Check the front-panel USB header cable.`);
-        return;
-      }
-      const twin = casePorts.find(p => p !== port && p.status === 'pass' && p.socketKey && p.socketKey === dev.socketKey);
-      if (twin) {
-        finishPortTest(port, false, `That is the same socket that passed as “${twin.label}”. Plug the drive into “${port.label}” and test again.`);
-        return;
-      }
-
-      // Which drive letter did it bring? That's what we push data through.
-      // Mounting can lag the device by a few seconds, so wait for it.
-      let letter = null;
-      const letterBy = Date.now() + 20000;
-      while (!letter && Date.now() < letterBy) {
-        portStep(`Found <strong>${escapeHtmlLite(port.deviceName || 'a USB device')}</strong> on <code>${escapeHtmlLite(dev.location || '?')}</code>. Waiting for its drive letter…`, 60);
-        const disks = await portTakeSnapshot('disks');
-        if (!live()) return;
-        letter = portNewLetter(disks, run.baseline);
-        if (!letter) await new Promise(r => setTimeout(r, 800));
-      }
-      if (!letter) {
-        finishPortTest(port, false,
-          `Device detected on ${where} but Windows gave it no drive letter within 20 s. Use a formatted pendrive; if it still has no letter, the port powers the device but data isn’t usable.`);
-        return;
-      }
-      portStep(`Detected on socket <code>${escapeHtmlLite(dev.location || '?')}</code> (${escapeHtmlLite(letter)}:). Writing and reading back real data…`, 75);
-      const io = await ipcRenderer.invoke('sys:port-iotest', letter, 48);
-      if (!live()) return;
-      if (!io || !io.ok || !io.data || !io.data.ok) {
-        const err = (io && io.data && io.data.error) || (io && io.error) || 'I/O test failed';
-        // 1.22 — a full test drive is the drive's fault, not the port's: say
-        // what to do instead of a PowerShell exception.
-        if (/not enough space|disk is full|space on the disk/i.test(String(err))) {
-          finishPortTest(port, false, `The port works (Windows saw the drive on ${where}), but the test drive is full, so no data could be written. Free at least 64 MB on it, or use another pendrive, and test this port again.`);
-          return;
-        }
-        finishPortTest(port, false, `Device appeared but data transfer failed: ${err}`);
-        return;
-      }
-      const d = io.data;
-      port.writeMBps = d.writeMBps; port.readMBps = d.readMBps;
-      finishPortTest(port, true,
-        `Verified on ${where} — wrote & read back ${d.testedMB} MB intact · ${d.writeMBps} MB/s write, ${d.readMBps} MB/s read.` + portPanelNote(dev));
-      return;
-    } else {
-      const freshAudio = (snap.audioEndpoints || []).filter(a => !run.baseAudio.has(a.instanceId));
-      if (freshAudio.length) {
-        port.deviceName = freshAudio[0].name;
-        finishPortTest(port, true, `Jack detected the plug — Windows registered “${freshAudio[0].name}”.`);
-        return;
-      }
-    }
-  }
-  if (!live()) return;
-  finishPortTest(port, false, meta.dataCapable
-    ? 'Nothing appeared within 60 s. This port is not delivering a working connection (check the internal header cable).'
-    : 'No jack-detection event within 60 s. Either the jack is not wired, or this audio driver does not report jack presence.');
-}
-
-function finishPortTest(port, passed, detail) {
-  activity('port', `${port.label || 'Port'}: ${passed ? 'PASS' : 'FAIL'} — ${String(detail || '').slice(0, 200)}`, null, editingClientTicketId());
-  port.status = passed ? 'pass' : 'fail';
-  port.detail = detail;
-  port.testedAt = new Date().toISOString();
+  portRunnerShow(true);
   renderCasePorts();
-  portCertSave();
-  portStep(passed ? `✅ <strong>${escapeHtmlLite(port.label)} works.</strong> ${escapeHtmlLite(detail)}`
-                  : `❌ <strong>${escapeHtmlLite(port.label)} failed.</strong> ${escapeHtmlLite(detail)}`, 100);
-  const nextBtn = document.getElementById('btn-portcert-next');
-  if (nextBtn) { nextBtn.textContent = 'Done'; nextBtn.disabled = false; }
-  portCertRunner = { done: true, onNext: () => {
-    portRunnerHide();
-    portCertRunner = null;
-  }};
+  const passed = casePorts.filter(p => p !== port && p.status === 'pass' && p.socketKey).map(p => ({ label: p.label, socketKey: p.socketKey }));
+  let res;
+  try {
+    if (run.remote) {
+      portStep(`Sending the test of <strong>${escapeHtmlLite(port.label)}</strong> to ${escapeHtmlLite(run.pc)}…`, 4);
+      portNextButton('Continue for them', false);
+      run.onNext = () => {
+        portNextButton('Continue for them', false);
+        window.NeoProbe.invoke('probe:port-continue').catch(e => {
+          if (!portRunLive(run)) return;
+          showToast('Continue did not reach the probe: ' + portErrorText(e), 'error');
+          portNextButton('Continue for them', true);
+        });
+      };
+      res = await window.NeoProbe.invoke('probe:port-test', { portId: run.key, label: port.label, type: port.type, passed });
+    } else {
+      run.onNext = () => { if (run.go) run.go(true); };
+      res = await window.NeoPortCert.run({
+        port: { label: port.label, type: port.type }, passed,
+        // the poll asks for 'devices' only: seconds, not tens of seconds (1.12.5)
+        snapshot: async (parts) => { const r = await ipcRenderer.invoke('sys:port-snapshot2', parts); return (r && r.ok) ? r.data : null; },
+        iotest: (letter, mb) => ipcRenderer.invoke('sys:port-iotest', letter, mb),
+        waitContinue: () => new Promise(resolve => { run.go = (ok) => { run.go = null; resolve(ok); }; }),
+        step: (st) => portShowStep(run, st),
+        live: () => portRunLive(run)
+      });
+    }
+  } catch (e) {
+    res = { cancelled: true, error: portErrorText(e) };
+  }
+  if (!portRunLive(run)) return;
+  clearInterval(run.tick);
+  if (!res || res.cancelled) { portNoVerdict(run, (res && res.error) || 'The test was cancelled.'); return; }
+  finishPortTest(run, res);
+}
+
+// A probe or server from before case ports (1.25 / v2.30) says so in its own words.
+function portErrorText(e) {
+  const m = String((e && e.message) || e || '').replace(/^NEO_[A-Z]+:\s*/, '');
+  if (/not something a probe runs/i.test(m)) return 'Neo Probe on that PC is an older version. Put the newest Neo-Probe.exe on the stick, open it there, and connect again.';
+  if (/A probe does not run that/i.test(m)) return 'The server does not take port tests over a probe yet.';
+  return m || 'The test could not run.';
+}
+
+// The step the probe is showing (probe-link.js → NeoProbeHost.onPortStep).
+function onProbePortStep(step) {
+  const run = portCertRunner;
+  if (!run || run.done || !run.remote || !step || step.portId !== run.key) return;
+  portShowStep(run, step);
+}
+
+function portRunDone(run) {
+  portCertRunner = { done: true, ticketId: run.ticketId, onNext: () => { portRunnerShow(false); portCertRunner = null; } };
+  portNextButton('Done', true);
+}
+// Not a pass and not a fail: the port keeps the result it had.
+function portNoVerdict(run, why) {
+  portRunDone(run);
+  renderCasePorts();
+  portStep(`<span class="pt-end">${portIcon('note')}<span><strong>${escapeHtmlLite(run.label)} was not tested.</strong> ${escapeHtmlLite(why)}</span></span>`, 0);
+}
+
+function finishPortTest(run, res) {
+  const passed = res.passed === true;
+  const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : undefined);
+  const text = (v, n) => (v == null ? null : String(v).slice(0, n));
+  let detail = text(res.detail, 600) || (passed ? 'The port works.' : 'The port test failed.');
+  if (run.remote) detail += ` On ${run.pc}, over the probe.`;
+  activity('port', `${run.label || 'Port'}: ${passed ? 'PASS' : 'FAIL'} — ${detail.slice(0, 200)}`, null, run.ticketId);
+  const port = portOfRun(run);
+  portRunDone(run);
+  if (port) {
+    port.status = passed ? 'pass' : 'fail';
+    port.detail = detail;
+    port.socketKey = text(res.socketKey, 200) || undefined;
+    port.deviceName = text(res.deviceName, 120) || undefined;
+    port.panel = text(res.panel, 20);
+    port.writeMBps = num(res.writeMBps);
+    port.readMBps = num(res.readMBps);
+    port.testedAt = new Date().toISOString();
+    port.testedOn = run.remote ? run.pc : undefined;
+    portCertSave();
+  }
+  renderCasePorts();
+  portStep(`<span class="pt-end ${passed ? 'ok' : 'bad'}">${portIcon(passed ? 'works' : 'failed')}<span><strong>${escapeHtmlLite(run.label)} ${passed ? 'works' : 'failed'}.</strong> ${escapeHtmlLite(detail)}` +
+    (port ? '' : ' This port is no longer in the list, so nothing was saved.') + '</span></span>', 100);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -11804,6 +11818,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (t) { startPortTest(t.dataset.testPort); return; }
       const d = e.target.closest('[data-del-port]');
       if (d) {
+        const under = portUnderTest();
+        if (under && under.id === d.dataset.delPort) cancelPortTest();
         casePorts = casePorts.filter(p => p.id !== d.dataset.delPort);
         renderCasePorts(); portCertSave();
       }
@@ -11824,13 +11840,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (portCertRunner && typeof portCertRunner.onNext === 'function') portCertRunner.onNext();
   });
   const cancelBtn = document.getElementById('btn-portcert-cancel');
-  if (cancelBtn) cancelBtn.addEventListener('click', () => {
-    if (portCertRunner) portCertRunner.cancelled = true;
-    portCertRunner = null;
-    portRunnerHide();
-    const nb = document.getElementById('btn-portcert-next');
-    if (nb) nb.disabled = false;
-  });
+  if (cancelBtn) cancelBtn.addEventListener('click', cancelPortTest);
   // 1.12.5 — switch the cabinet's front panel in one click.
   const layoutSel = document.getElementById('portcert-layout-select');
   if (layoutSel) layoutSel.addEventListener('change', async () => {
@@ -11840,7 +11850,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tested = casePorts.some(p => p.status && p.status !== 'untested');
     if (tested && !(await showConfirm(`Switch the front panel to “${P.LAYOUTS[v].label}”? The port results on this build so far are cleared.`,
         { title: 'Change front panel', okText: 'Switch', danger: true }))) { renderCasePorts(); return; }
-    if (portCertRunner) { portCertRunner.cancelled = true; portCertRunner = null; portRunnerHide(); }
+    if (portCertRunner) cancelPortTest();
     casePorts = portsFromTemplate(P.presetPorts(v));
     casePortsNote = 'Picked by hand: ' + P.LAYOUTS[v].label + '.';
     renderCasePorts(); portCertSave();

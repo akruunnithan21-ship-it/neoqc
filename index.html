@@ -732,15 +732,19 @@
                      So we prove each port by having the technician plug a drive
                      into a NAMED port: the newly-arrived device reveals the
                      socket, then we push real data through it. -->
-                <div class="portcert-card probe-not-yet" id="portcert-card">
-                  <p class="probe-not-yet-note">Case ports are tested by someone at the PC, so this part runs on this PC only, not over a probe.</p>
+                <div class="portcert-card" id="portcert-card">
                   <div class="portcert-head">
                     <div>
-                      <div class="portcert-title">🔌 Case Port Certification</div>
+                      <div class="portcert-title">Case Port Certification</div>
                       <div class="portcert-sub">Physically prove every port on the case actually works — not just that Windows sees a controller.</div>
                     </div>
                     <span id="portcert-summary" class="portcert-summary">0 / 0 certified</span>
                   </div>
+                  <!-- 1.25 — shown while a probe is connected to this build -->
+                  <p class="pt-note" id="portcert-probe-note">
+                    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+                    <span>Over the probe: the person at <b id="portcert-probe-pc">the probe’s PC</b> follows each step on Neo Probe’s screen. You see it here live, and can press Continue for them.</span>
+                  </p>
 
                   <div class="portcert-explain">
                     <strong>Why this is a separate test.</strong> Front-panel USB, Type-C and audio jacks on the case connect to the motherboard through internal headers. Windows only reports the controller — it has no idea which socket is on the case. A port can look perfectly healthy in Device Manager and still be dead because the header cable is loose or mis-seated. The only truthful check is to plug something into that exact socket and move real data through it.
@@ -2745,6 +2749,7 @@
   <script src="shared/work-queue.js"></script>
   <script src="shared/bench-match.js"></script>
   <script src="shared/case-ports.js"></script>
+  <script src="shared/port-cert.js"></script>
   <script src="shared/ram-spec.js"></script>
   <!-- 1.23 — what an SSD is and the speeds QC holds it to (its rating, or its generation). -->
   <script src="shared/ssd-spec.js"></script>

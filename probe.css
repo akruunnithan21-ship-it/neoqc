@@ -60,3 +60,30 @@ body { margin: 0; overflow: auto; }
 .pv-btn.danger:hover:not(:disabled) { background: var(--nt-danger-tint); }
 .pv-btn:disabled { opacity: .55; cursor: default; }
 .pv-btn:focus-visible { outline: 2px solid var(--nt-brand); outline-offset: 2px; }
+
+/* ── a case-port test (1.25; preview docs/probe-preview/4, 22 Dec 2026) ──── */
+.pv-banner.info { background: var(--nt-brand-tint); color: var(--nt-brand); }
+.pv-btn.brand { background: var(--primary-pink); color: #fff; border-color: transparent; }
+.pv-btn.brand:hover:not(:disabled) { background: var(--primary-pink-hover, var(--primary-pink)); }
+.pt-card { border-radius: 18px; border: 1px solid var(--glass-border); background: var(--glass-bg); padding: 20px 20px 18px; }
+.pt-eyebrow { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--nt-brand); }
+.pt-verdict { display: flex; gap: 14px; align-items: flex-start; }
+.pt-title { margin: 8px 0 6px; font-size: 1.45rem; font-weight: 700; line-height: 1.25; }
+.pt-text { margin: 0; font-size: 0.9rem; color: var(--text-muted); line-height: 1.5; overflow-wrap: anywhere; }
+.pt-big { width: 46px; height: 46px; margin-top: 8px; border-radius: 14px; display: grid; place-items: center; flex: none; background: var(--nt-success-tint); color: var(--nt-success-text); }
+.pt-big.bad { background: var(--nt-danger-tint); color: var(--nt-danger-text); }
+.pt-big .ic { width: 26px; height: 26px; }
+.pt-stats { display: flex; gap: 10px; margin-top: 12px; }
+.pt-stats div { flex: 1; padding: 10px 12px; border-radius: 12px; background: var(--nt-sunken); font-size: 0.74rem; color: var(--text-muted); }
+.pt-stats b { display: block; font-size: 1rem; color: var(--text-dark); }
+.pt-steps { display: flex; gap: 6px; margin-top: 14px; }
+.pt-steps i { flex: 1; height: 5px; border-radius: 99px; background: var(--nt-sunken); }
+.pt-steps i.on { background: var(--nt-brand); }
+.pt-steps i.ok { background: var(--nt-success-text); }
+.pt-steps i.bad { background: var(--nt-danger-text); }
+.pt-look { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 0.86rem; font-weight: 600; }
+.pt-look .pv-dot { margin-top: 0; }
+.pt-look small { margin-left: auto; font-weight: 500; color: var(--text-muted); }
+.pt-go { margin-top: 16px; width: 100%; justify-content: center; height: 46px; font-size: 0.98rem; }
+.pt-hint { margin: 10px 0 0; font-size: 0.76rem; color: var(--text-muted); text-align: center; }
+.pt-hint:empty { display: none; }

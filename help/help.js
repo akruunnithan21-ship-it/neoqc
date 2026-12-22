@@ -326,7 +326,10 @@
     if (kind === 'dot') return '<span class="nh-sw nh-sw-dot" style="' + st + '" aria-hidden="true"></span>';
     if (kind === 'ring') return '<span class="nh-sw nh-sw-ring" style="' + st + '" aria-hidden="true"></span>';
     if (kind === 'bar') return '<span class="nh-sw nh-sw-bar" style="' + st + '" aria-hidden="true"></span>';
-    if (kind === 'icon') return '<span class="nh-sw nh-sw-icon" style="' + st + '" aria-hidden="true">' + esc(text) + '</span>';
+    // look.svg (1.25): the app's own line icon, as the shapes inside a 24 x 24 svg
+    // (written in help/topics-*.js, never from data)
+    if (kind === 'icon') return '<span class="nh-sw nh-sw-icon" style="' + st + '" aria-hidden="true">' +
+      (look.svg ? '<svg viewBox="0 0 24 24">' + look.svg + '</svg>' : esc(text)) + '</span>';
     if (kind === 'btn') return '<span class="nh-sw nh-sw-btn" style="' + st + '" aria-hidden="true">' + esc(text) + '</span>';
     if (kind === 'text') return '<span class="nh-sw nh-sw-text" style="' + st + '" aria-hidden="true">' + esc(text) + '</span>';
     return '<span class="nh-sw nh-sw-chip" style="' + st + '" aria-hidden="true">' + esc(text) + '</span>';

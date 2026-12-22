@@ -61,7 +61,7 @@
       who: 'The Builds team (desk, technician or lead). Only the person who connected a probe, or a Builds lead, can use it.',
       screen: ['client-screen'],
       region: ['#probe-strip'],
-      keywords: 'probe neo probe remote usb stick customer pc code connect disconnect testing on this pc faceless',
+      keywords: 'probe neo probe remote usb stick customer pc code connect disconnect testing on this pc faceless case port continue for them',
       before: [
         'You need the Neo Probe USB stick: Settings → Get Neo Probe downloads Neo-Probe.exe. Copy it to a USB stick.',
         'The PC needs internet (it is needed for Windows activation and drivers anyway).'
@@ -71,6 +71,7 @@
         { t: 'At your desk: open the build in the testing console and press **Connect a probe** in the "Testing on" strip at the top.' },
         { t: 'Pick the probe whose code is on that PC\'s screen. Each one is checked against the build: green means its parts match, amber names the parts that differ.', tip: 'Connect only the PC that is this build. A probe on the wrong PC would put its results on the wrong build.' },
         { t: 'Run the checks and the stability test as usual. The console, temperatures and results come from the probe\'s PC, and are saved on the build as always.' },
+        { t: 'For the case ports, press **Test** on a port. The person at that PC follows the steps on Neo Probe\'s screen (unplug, plug in, wait) and you see each step here.', tip: 'If they cannot reach the screen, press **Continue for them**. The test pendrive has to be at that PC.' },
         { t: 'When you are done, press **Disconnect**. Neo Probe closes itself on that PC and removes what it put there.' }
       ],
       signs: [
@@ -82,12 +83,15 @@
       tips: [
         'Neo Forge runs over the probe too: with a probe connected, every Forge test in the build\'s console runs on that PC and saves on the build.',
         'A quick check with no build: on My Bench, press Connect a probe in the "Testing on" strip above Neo Forge. Neo Forge and the parts checks then test that PC; the results are shown, not saved. The stability test needs a build.',
-        'Case port tests still run on this PC only: they are dimmed while a probe is connected.',
+        'Case ports need a build, so a quick check from My Bench has none. They also wait until a stability or Neo Forge test on that PC has finished.',
+        'A case port test does not carry on without you: opening another build or leaving the console cancels it, and the port keeps the result it had.',
         'Moving to another build or screen does not stop a test on the probe. Open the build again to see it finish; its results are saved then.',
         'Closing Neo Probe on that PC (Stop and close) ends the connection too.'
       ],
       problems: [
         { q: 'No probes in the list', a: 'Check that Neo-Probe.exe is open on that PC and shows a code, and that the PC has internet. The list updates every few seconds.' },
+        { q: 'A port "was not tested"', a: 'Nobody pressed Continue for 5 minutes, the test was cancelled, or another test was started. The port keeps the result it had. Press **Test** again.' },
+        { q: '"Neo Probe on that PC is an older version"', a: 'Press **Get Neo Probe** in Settings, copy the new Neo-Probe.exe over the one on the stick, open it on that PC and connect again.' },
         { q: 'The probe\'s parts do not match the build', a: 'You may be on the wrong PC, or the build form has the wrong parts. Check both before connecting.' }
       ],
       related: ['bench.forge', 'testrun.start']
@@ -225,11 +229,11 @@
         { look: { kind: 'chip', tone: 'danger', text: '⚠️ Not Activated' }, name: 'Windows: Not Activated', means: 'Activate Windows. Saving unticks "Windows activated".', match: '#client-win-status .badge' },
         { look: { kind: 'chip', tone: 'muted', text: 'Unverified' }, name: 'Windows: Unverified', means: 'Not checked yet.', match: '#client-win-status .badge' },
         { look: { kind: 'chip', tone: 'success', text: '2 USB · 1 video · 3 audio' }, name: 'Scan pill', means: 'Counts of what Windows recognised. `Not scanned` and `Scan failed` are grey.', match: '#badge-port-enum' },
-        { look: { kind: 'chip', tone: 'success', text: '✓ WORKING' }, name: 'Port: working', means: 'Data was written and read back through this port, or the jack detected the plug. Green edge on the row.', match: '#portcert-case-list .portcert-chip.pass, #portcert-case-list .portcert-row.pass' },
-        { look: { kind: 'chip', tone: 'danger', text: '✗ FAILED' }, name: 'Port: failed', means: 'Nothing appeared in 60 seconds, the device did not start, or the data did not copy. The row says what to check. Red edge.', match: '#portcert-case-list .portcert-chip.fail, #portcert-case-list .portcert-row.fail' },
-        { look: { kind: 'chip', tone: 'muted', text: 'NOT TESTED' }, name: 'Port: not tested', means: 'Press **Test**.', match: '#portcert-case-list .portcert-chip.untested' },
+        { look: { kind: 'chip', tone: 'success', text: 'Working' }, name: 'Port: working', means: 'Data was written and read back through this port, or the jack detected the plug. Green edge on the row.', match: '#portcert-case-list .portcert-chip.pass, #portcert-case-list .portcert-row.pass' },
+        { look: { kind: 'chip', tone: 'danger', text: 'Failed' }, name: 'Port: failed', means: 'Nothing appeared in 60 seconds, the device did not start, or the data did not copy. The row says what to check. Red edge.', match: '#portcert-case-list .portcert-chip.fail, #portcert-case-list .portcert-row.fail' },
+        { look: { kind: 'chip', tone: 'muted', text: 'Not tested' }, name: 'Port: not tested', means: 'Press **Test**. It reads `Testing` while its test runs.', match: '#portcert-case-list .portcert-chip.untested' },
         { look: { kind: 'chip', tone: 'warning', text: '1 / 3 certified' }, name: 'Certified count', means: 'Turns green when every port has passed.', match: '#portcert-summary' },
-        { look: { kind: 'icon', tone: 'ink', text: '🔌 ⚡ 🎧 🎙️ 💾' }, name: 'Port icons', means: '🔌 USB-A, ⚡ USB-C, 🎧 headphone jack, 🎙️ microphone jack, 💾 card reader.', match: '#portcert-case-list .portcert-icon' },
+        { look: { kind: 'icon', tone: 'ink', svg: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>' }, name: 'Port icons', means: 'The kind of port: a plug is USB-A, a flat connector is USB-C, then headphones, a microphone, and a memory card for a card reader.', match: '#portcert-case-list .portcert-icon' },
         { look: { kind: 'bar', tone: 'brand', text: 'Step 2' }, name: 'Port test progress bar', means: 'Shows how far the guided test has got.', match: '#portcert-runner-fill' }
       ],
       tips: [
@@ -241,6 +245,7 @@
       problems: [
         { q: 'A part shows `✗ mismatch` but it looks right', a: 'The invoice name and the hardware name can differ a lot. Check the model number by eye. If the part is correct, tell your lead; do not change the invoice yourself.' },
         { q: 'Port test: "Nothing appeared within 60 s"', a: 'Check the front-panel cable on the motherboard header, and that the drive is in the port you named. Test it again.' },
+        { q: 'Can I test the ports from my desk?', a: 'Yes, with Neo Probe on that PC: press **Connect a probe** first. The person there plugs the drive in; you see every step.' },
         { q: 'Port test: the test drive is full', a: 'Free at least 64 MB on it, or use another pendrive, then test the port again.' },
         { q: '"That is the same socket that passed as …"', a: 'You used the same port twice. Put the drive in the port named on the row.' },
         { q: '"Please select a ticket first before scanning ports."', a: 'Pick a build under **Connected build**.' },

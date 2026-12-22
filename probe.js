@@ -21,12 +21,45 @@
   function show(id, on) { var el = $(id); if (el) el.classList.toggle('hidden', !on); }
   function mmss(ms) { var s = Math.max(0, Math.round(ms / 1000)); var m = Math.floor(s / 60); return m + ':' + (s % 60 < 10 ? '0' : '') + (s % 60); }
 
+  // 1.25 — one case port, step by step: unplug, plug in, the verdict.
+  function renderPort(p) {
+    show('pt-card', !!p);
+    show('pv-port-banner', !!p && p.kind !== 'done');   // no steps left to follow
+    if (!p) return;
+    var done = p.kind === 'done', looking = !done && !p.needsContinue;
+    text('pt-eyebrow', p.label + (done ? ' · done' : ' · step ' + p.n + ' of ' + p.of));
+    text('pt-title', done ? p.label + (p.passed ? ' works' : ' did not pass') : p.title);
+    text('pt-text', done ? (p.passed && p.writeMBps ? 'Wrote test data to the drive and read it back intact.' : p.detail) : p.text);
+    show('pt-ok', done && p.passed);
+    show('pt-bad', done && !p.passed);
+    show('pt-stats', done && !!p.passed && !!p.writeMBps);
+    text('pt-write', p.writeMBps + ' MB/s');
+    text('pt-read', p.readMBps + ' MB/s');
+    text('pt-socket', p.socket || '--');
+    Array.prototype.forEach.call($('pt-steps').children, function (el, i) {
+      el.className = i >= (p.of || 3) ? 'hidden' : done ? (p.passed ? 'ok' : 'bad') : i + 1 < p.n ? 'ok' : i + 1 === p.n ? 'on' : '';
+    });
+    show('pt-look', looking);
+    text('pt-look-t', p.kind === 'plug' ? 'Looking for it…' : 'Working…');
+    show('pt-go', !!p.needsContinue);
+    $('pt-go').disabled = false;
+    text('pt-hint', p.needsContinue ? 'The QC lead can also press Continue from their desk.'
+      : done ? 'Unplug it. The QC lead starts the next port from their desk.' : '');
+    tickPort();
+  }
+  function tickPort() {
+    var p = lastView && lastView.state && lastView.state.port;
+    text('pt-left', p && p.until ? Math.max(0, Math.round((p.until - Date.now()) / 1000)) + ' s left' : '');
+  }
+
   function render(v) {
     if (!v) return;
     lastView = v;
     var s = v.state || { status: 'starting' };
     var live = v.live || {};
-    var running = Array.isArray(s.running) && s.running.length > 0;
+    // A port test needs the person at the PC, so it is not "don't touch it".
+    var jobs = (Array.isArray(s.running) ? s.running : []).filter(function (c) { return c !== 'probe:port-test'; });
+    var running = jobs.length > 0;
     if (running && !runningSince) runningSince = Date.now();
     if (!running) runningSince = null;
 
@@ -44,8 +77,13 @@
 
     var paired = s.status === 'paired';
     var closed = s.status === 'closed';
+    // an old verdict makes way for the next check on this PC
+    var port = paired && !(running && s.port && s.port.kind === 'done') ? s.port : null;
+    renderPort(port);
     show('pv-code-card', !paired && !closed);
-    show('pv-run-card', paired);
+    show('pv-run-card', paired && !port);
+    show('pv-status', !port || !!s.error);   // a lost connection still shows
+    show('pv-log', !port);
     show('pv-banner', paired && running);
 
     if (paired) {
@@ -101,6 +139,10 @@
     (v.lines || []).slice(-6).forEach(function (l) { var d = document.createElement('div'); d.textContent = l; log.appendChild(d); });
   }
 
+  $('pt-go').addEventListener('click', function () {
+    $('pt-go').disabled = true;   // one press; the next step redraws the card
+    if (P && P.next) P.next();
+  });
   $('pv-quit').addEventListener('click', function () {
     var s = lastView && lastView.state;
     var running = s && Array.isArray(s.running) && s.running.length > 0;
@@ -114,5 +156,5 @@
     P.get().then(render, function () { /* the first state comes with onState */ });
   }
   // the step timer ticks between updates
-  setInterval(function () { if (runningSince) text('pv-time', mmss(Date.now() - runningSince)); }, 1000);
+  setInterval(function () { if (runningSince) text('pv-time', mmss(Date.now() - runningSince)); tickPort(); }, 1000);
 })();

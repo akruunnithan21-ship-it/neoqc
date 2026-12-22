@@ -810,13 +810,25 @@ function startProbe() {
       if (probeLines.length > 50) probeLines.splice(0, probeLines.length - 50);
       probePush();
     },
+    // 1.25 — a case port, tested by the person at this PC: the same scripts the
+    // app uses for a port test on its own PC.
+    snapshot: async (parts) => { const r = await localHandlers.get('sys:port-snapshot2')(quietEvent, parts); return r && r.ok ? r.data : null; },
+    iotest: (letter, mb) => localHandlers.get('sys:port-iotest')(quietEvent, letter, mb),
+    onAttention: () => {
+      if (!probeWin || probeWin.isDestroyed()) return;
+      if (probeWin.isMinimized()) probeWin.restore();
+      probeWin.show();
+      probeWin.moveTop();
+      probeWin.focus();
+    },
     onClosed: () => { probeCleanup().finally(() => { probeQuitting = true; app.quit(); }); },
     log
   });
-  // The window's own two messages. It is not the app page, so they go through
+  // The window's own three messages. It is not the app page, so they go through
   // the raw ipcMain, and each checks that it really came from the probe window.
   const fromProbeWin = (e) => !!(probeWin && !probeWin.isDestroyed() && e && e.sender === probeWin.webContents);
   rawIpc.handle('probe:get', (e) => (fromProbeWin(e) ? probeView() : null));
+  rawIpc.on('probe:continue', (e) => { if (fromProbeWin(e) && probeEngine) probeEngine.portContinue(); });
   rawIpc.on('probe:quit', (e) => { if (fromProbeWin(e) && probeEngine) probeEngine.close('Stopped and closed on this PC.'); });
   createProbeWindow();
   probeEngine.start();
