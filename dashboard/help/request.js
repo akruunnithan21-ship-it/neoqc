@@ -38,6 +38,22 @@
     screen: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M10.5 7.5v5l4-2.5z"/>',
     box: '<path d="M12 3l8 4.2v9.6L12 21l-8-4.2V7.2z"/><path d="M4 7.2l8 4.3 8-4.3M12 11.5V21"/>'
   };
+  Object.assign(ICON, {
+    power: '<path d="M12 3v9"/><path d="M6.6 7a8 8 0 1 0 10.8 0"/>', screenOff: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4M9 7.500l6 5M15 7.500l-6 5"/>',
+    restart: '<path d="M4 12a8 8 0 1 1 2.500 5.800M4 20v-5h5"/>', bsod: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 9v.01M8 12v.01M15 8c-2 1.500-2 3.500 0 5M9 21h6"/>',
+    hourglass: '<path d="M7 3h10M7 21h10M8 3v4l4 5 4-5V3M8 21v-4l4-5 4 5v4"/>', thermo: '<path d="M14 14.5V5a2 2 0 0 0-4 0v9.500a4 4 0 1 0 4 0z"/><path d="M12 9v8"/>',
+    window: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16"/>', game: '<path d="M7 8h10a4 4 0 0 1 4 4.500c0 3-1.200 5-3 5-1.600 0-2.200-2-3.500-2h-5c-1.300 0-1.900 2-3.500 2-1.800 0-3-2-3-5A4 4 0 0 1 7 8z"/><path d="M8 11v3M6.500 12.500h3M15.500 12v.01M17.500 13.500v.01"/>',
+    noNet: '<path d="M4 9.500a12 12 0 0 1 4-2.300M20 9.500a12 12 0 0 0-8-3M7 13a7.500 7.500 0 0 1 3-1.700M17 13a7.500 7.500 0 0 0-1.500-1M12 18v.01M4 4l16 16"/>',
+    up: '<circle cx="12" cy="12" r="8.500"/><path d="M12 16V8M8.500 11.500L12 8l3.500 3.500"/>', brush: '<path d="M14 4l6 6-7 2.500L11.500 11zM11.500 11L4 18.500V20h3l6-7.500"/>', ask: '<circle cx="12" cy="12" r="8.500"/><path d="M9.700 9.500a2.400 2.400 0 1 1 3.300 2.200c-.7.300-1 .8-1 1.600M12 16.500v.01"/>',
+    battery: '<rect x="3" y="8" width="15" height="9" rx="2"/><path d="M21 11v3M6.500 11v3"/>', keys: '<rect x="3" y="7" width="18" height="11" rx="2"/><path d="M7 11v.01M11 11v.01M15 11v.01M17.500 11v.01M8 14.500h8"/>', drop: '<path d="M12 3.500c3.500 4.500 5.500 7 5.500 10a5.500 5.500 0 0 1-11 0c0-3 2-5.500 5.500-10z"/>',
+    lines: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 4v13M11 4v13M16 4v13M9 21h6"/>', crack: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M14 4l-3 5 3 2-3 6M9 21h6"/>', print: '<path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7z"/>',
+    file: '<path d="M7 3h7l4 4v14H7zM14 3v4h4M10 14l1.500 1.500L15 12"/>', sound: '<path d="M4 10v4h3l4 3.500v-11L7 10zM15 9.500a4 4 0 0 1 0 5M17.500 7a7.500 7.500 0 0 1 0 10"/>', flame: '<path d="M12 3c1 3.500 5 5.500 5 10a5 5 0 0 1-10 0c0-2 1-3 1.800-4 .5 1.200 1.200 1.800 2 2C11 8 11 5.500 12 3z"/>', usb: '<path d="M12 20V4M12 4l-2 2.500M12 4l2 2.500M12 16l-4-2.500V11M12 14l4-2.500V9M8 9.500v.01M16 7.500v.01"/><circle cx="12" cy="20" r="1"/>'
+  });
+  // The picture for an answer, from its own words.
+  var PIC = [[/internet|wi-?fi|lan\b/i, 'noNet'], [/lines|pixel|flicker/i, 'lines'], [/crack|damage/i, 'crack'], [/picture/i, 'screenOff'], [/blue/i, 'bsod'], [/restart|on and off/i, 'restart'], [/windows/i, 'window'], [/game/i, 'game'], [/hot|cooling/i, 'thermo'], [/fan|pump/i, 'fan'],
+    [/slow|hangs/i, 'hourglass'], [/battery/i, 'battery'], [/keyboard/i, 'keys'], [/spill|leak/i, 'drop'], [/upgrade/i, 'up'], [/clean/i, 'brush'], [/printer/i, 'print'], [/files/i, 'file'], [/noise|loud/i, 'sound'], [/smell/i, 'flame'], [/usb|port/i, 'usb'], [/new pc/i, 'tower'], [/turn on|power|shuts|start/i, 'power'], [/crash/i, 'restart']];
+  function picFor(l) { var p = PIC.filter(function (x) { return x[0].test(l); })[0]; return p && ICON[p[1]] ? p[1] : 'ask'; }
+  function sym(l, on) { return '<label class="sym"><input type="checkbox" name="faults" value="' + esc(l) + '"' + (on ? ' checked' : '') + '><span><i>' + ic(picFor(l)) + '</i>' + esc(l) + '</span></label>'; }
   function ic(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICON[n] || '') + '</svg>'; }
 
   // ── The answers so far ──
@@ -65,19 +81,25 @@
     } catch (e) { return null; }
   }
   // /help/#warranty opens the claim; /help/#visit a repair with a visit picked.
-  function kindOfHash() { return /^#(warranty|claim)$/.test(location.hash) ? 'warranty' : /^#(service|visit)$/.test(location.hash) ? 'service' : ''; }
-  (function () {
+  function kindOfHash() { return /^#(warranty|claim|part)$/.test(location.hash) ? 'warranty' : /^#(service|visit|pc|laptop|monitor|other)\b/.test(location.hash) ? 'service' : ''; }
+  // Runs when the page opens, and again when only the ending of the address is changed.
+  function arrive() {
     var want = kindOfHash(), d = readDraft();
-    S = d && (!want || want === d.kind) ? d : fresh(want || 'service');
+    if (!S || (want && want !== S.kind)) S = d && (!want || want === d.kind) ? d : fresh(want || 'service');
     if (location.hash === '#visit' && !S.way) S.way = 'visit';
-    S.step = R.reach(S, (history.state && history.state.rq) || 1);
-  })();
+    var hit = location.hash.match(/^#(pc|laptop|monitor|other)(?:=(\w+))?$/), f = hit && (R.FAULTS[hit[1]] || []).filter(function (x) { return x[1] === hit[2]; })[0];
+    if (hit && !(history.state && history.state.rq)) { S = Object.assign(fresh('service'), { device: hit[1], faults: f ? [f[0]] : [] }); history.replaceState({ rq: 1 }, '', '#pc'); }
+    // Every step has its number in the history, so an entry without one is a new address.
+    if (!(history.state && history.state.rq)) history.replaceState({ rq: 1 }, '');
+    S.step = R.reach(S, history.state.rq);
+  }
+  arrive();
 
   var rq = $('#rq'), stepEl = $('#rq-step'), errEl = $('#rq-err'), tk = $('#tk'), nextB = $('#rq-next'), backB = $('#rq-back');
   var W = function () { return S.kind === 'warranty'; };
 
   // ── Pieces ──
-  function tile(d) { return '<label class="pick"><input type="radio" name="device" value="' + d.key + '"' + (S.device === d.key ? ' checked' : '') + '><span>' + ic(d.icon) + esc(d.label) + '<span class="tick">' + ic('check') + '</span></span></label>'; }
+  function tile(d) { return '<label class="pick"><input type="radio" name="device" value="' + d.key + '"' + (S.device === d.key ? ' checked' : '') + '><span>' + (W() ? ic(d.icon) : window.NeoArt[d.key]()) + esc(d.label) + '<span class="tick">' + ic('check') + '</span></span></label>'; }
   function chip(name, label, on, type) { return '<label class="chip"><input type="' + (type || 'checkbox') + '" name="' + name + '" value="' + esc(label) + '"' + (on ? ' checked' : '') + '><span>' + esc(label) + '</span></label>'; }
   function way(name, v, icon, title, sub) { return '<label class="way"><input type="radio" name="' + name + '" value="' + v + '"' + (S[name] === v ? ' checked' : '') + '><span>' + ic(icon) + '<span><b>' + title + '</b><small>' + esc(sub) + '</small></span><span class="dot2"></span></span></label>'; }
   function photoBox(slot, label, sub, pic) {
@@ -89,9 +111,33 @@
     return '<div class="snaps">' + S.photos.map(function (p, i) { return '<div class="snap has"><img src="' + p.url + '" alt=""><button type="button" class="snap-x" data-drop="' + i + '" aria-label="Remove photo ' + (i + 1) + '">' + ic('x') + '</button></div>'; }).join('') +
       (S.photos.length < MAX_PHOTOS ? '<label class="snap">' + ic('camera') + '<span>' + (S.photos.length ? 'Add another' : 'Add a photo') + '</span><input type="file" accept="image/*" multiple data-slot="photos"></label>' : '') + '</div>';
   }
+  var WANT = /^(I want an upgrade|Clean-up and service|Not sure|Something else)$/;
+  function symsHtml() {
+    var all = R.labelsFor(S), on = function (l) { return sym(l, S.faults.indexOf(l) !== -1); };
+    var bad = all.filter(function (l) { return !WANT.test(l); }), want = all.filter(function (l) { return WANT.test(l); });
+    return '<div class="syms">' + bad.map(on).join('') + '</div>' + (want.length > 1 ? '<p class="sym-or">Nothing broken?</p>' : want.length ? '<div class="sym-gap"></div>' : '') + (want.length ? '<div class="syms">' + want.map(on).join('') + '</div>' : '');
+  }
+  // Came by tapping the PC: the drawing stays beside the form. The plain buttons open the form without it.
+  var withArt = false;
+  function drawn() { if (kindOfHash()) withArt = /^#(pc|laptop|monitor|other|part)\b/.test(location.hash); return withArt; }
+  // The bench: the device they picked, with the part it is about lit up.
+  function artName() { return W() ? (S.device === 'monitor' ? 'monitor' : 'pc') : (S.device || 'pc'); }
+  function bench() {
+    rq.classList.toggle('plain', !drawn());
+    if (!drawn()) return;
+    var name = artName(), key = S.kind + name, say = W() ? (S.device ? '' : 'Tap the part here, or pick it from the list') : S.device ? '' : 'Pick what needs fixing';
+    var spots = [$('#bench'), $('#bench-m')].filter(Boolean);
+    spots.forEach(function (b) {
+      if (b.dataset.key !== key) { b.dataset.key = key; b.innerHTML = window.NeoArt[name]() + '<p class="bench-say"></p>'; }
+      b.classList.toggle('pickable', W());
+      $('.bench-say', b).textContent = S.faults.length ? S.faults.slice(0, 2).join(', ') + (S.faults.length > 2 ? ' and ' + (S.faults.length - 2) + ' more' : '') : say;
+      if (W()) window.NeoArt.light(b, S.device === 'monitor' ? 'screen' : window.NeoArt.LIGHT.part[S.device], '');
+      else window.NeoArt.lightFor(b, S.device, R.keysFor(S));
+    });
+  }
   function moreHtml() {
     if (!S.device) return '';
-    return '<fieldset class="q q-in"><legend>What\'s it doing? <span>Pick any that fit</span></legend><div class="chips">' + R.labelsFor(S).map(function (l) { return chip('faults', l, S.faults.indexOf(l) !== -1); }).join('') + '</div></fieldset>' +
+    return (drawn() ? '<div class="bench-m"><div class="bench" id="bench-m" aria-hidden="true"></div></div>' : '') + '<fieldset class="q q-in"><legend>What\'s it doing? <span>Pick any that fit</span></legend>' + symsHtml() + '</fieldset>' +
       '<div class="q-in"><label class="q-l" for="text">Tell us more <span>Optional</span></label><textarea class="input" id="text" name="text" rows="3" maxlength="1000" placeholder="' + (W() ? 'When did it start? What have you tried?' : 'When did it start? Did anything change before that?') + '">' + esc(S.text) + '</textarea></div>' +
       (W() ? '' : '<div class="q-in"><p class="q-l">Photos <span>Optional, up to 4</span></p>' + photosHtml() + '</div>');
   }
@@ -116,7 +162,7 @@
     var h;
     if (S.step === 1) {
       h = W() ? 'Which part is faulty?' : 'What needs fixing?';
-      return [h, group(h, W() ? 'tiles t3' : 'tiles', (W() ? R.PARTS : R.DEVICES).map(tile).join(''), moreHtml())];
+      return [h, group(h, W() ? 'tiles t3' : 'tiles dev', (W() ? R.PARTS : R.DEVICES).map(tile).join(''), moreHtml())];
     }
     if (S.step === 2 && W()) {
       h = 'Where did you buy it?';
@@ -144,8 +190,9 @@
     return r;
   }
   function drawTicket() {
+    bench();
     tk.innerHTML = '<div class="tk-h"><img src="/brand/mark.svg" alt=""><div><b>' + esc(SHOP.name || 'Neo Tokyo Kochi') + '</b><span>' + (W() ? 'Warranty claim' : 'Service ticket') + '</span></div></div><dl>' +
-      rows().map(function (r) { var ink = r[1] && !last[r[0]] && !S.code; last[r[0]] = r[1]; return '<div><dt>' + r[0] + '</dt><dd' + (ink ? ' class="ink"' : '') + '>' + esc(r[1]) + '</dd></div>'; }).join('') +
+      rows().filter(function (r, i) { return i < 2 || r[1] || S.code; }).map(function (r) { var ink = r[1] && !last[r[0]] && !S.code; last[r[0]] = r[1]; return '<div><dt>' + r[0] + '</dt><dd' + (ink ? ' class="ink"' : '') + '>' + esc(r[1]) + '</dd></div>'; }).join('') +
       '</dl><div class="tk-code">' + (S.code ? '<span>Your ticket code</span><strong>' + esc(S.code) + '</strong><span>Opens with the last 4 digits of your phone</span>' : '<span>Your code prints here when you send it</span>') + '</div>';
   }
 
@@ -154,7 +201,7 @@
     var s = stepHtml();
     rq.dataset.kind = S.kind;
     document.querySelectorAll('.seg a').forEach(function (a) { if (a.dataset.kind === S.kind) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    $('#rq-prog').innerHTML = '<ol aria-hidden="true">' + [1, 2, 3].map(function (n) { return '<li class="' + (n <= S.step ? 'on' : '') + '"></li>'; }).join('') + '</ol><span>Step ' + S.step + ' of 3</span>';
+    $('#rq-prog').innerHTML = '<ol aria-hidden="true">' + [W() ? 'The part' : "What's wrong", W() ? 'Where from' : 'Where', 'You'].map(function (t, i) { return '<li class="' + (i < S.step ? 'on' : '') + '"><b>' + t + '</b></li>'; }).join('') + '</ol><span class="sr-only">Step ' + S.step + ' of 3</span>';
     stepEl.innerHTML = '<div class="st" data-dir="' + (dir || '') + '"><div class="st-head"><h1 id="rq-h" tabindex="-1">' + s[0] + '</h1></div>' + s[1] + '</div>';
     backB.hidden = S.step === 1;
     nextLabel();
@@ -300,6 +347,10 @@
     if (/^\d$/.test(b.dataset.drop)) drop(S.photos.splice(+b.dataset.drop, 1)[0]); else { drop(S[b.dataset.drop]); S[b.dataset.drop] = null; }
     more(); var f = $('.snap input', stepEl); if (f) f.focus();
   });
+  document.querySelector('.rq-side').addEventListener('click', function (e) {
+    var g = W() && S.step === 1 && e.target.closest('[data-part]'), k = g && { gpu: 'gpu', ssd: 'ssd', ram: 'ram', psu: 'psu', board: 'motherboard', net: 'motherboard', cooler: 'cooler', fans: 'cooler' }[g.getAttribute('data-part')];
+    var i = k && $('.pick input[value="' + k + '"]', stepEl); if (i) i.click();
+  });
   $('#rq-form').addEventListener('submit', function (e) {
     e.preventDefault();
     if (nextB.disabled) return;
@@ -311,9 +362,14 @@
   backB.addEventListener('click', function () { history.back(); });
   window.addEventListener('popstate', function () {
     if (S.code) { location.replace('/'); return; }
-    var want = R.reach(S, (history.state && history.state.rq) || 1), dir = want < S.step ? 'back' : 'fwd';
-    if (kindOfHash() && kindOfHash() !== S.kind) { S = fresh(kindOfHash()); last = {}; want = 1; }
-    if (want === S.step && $('.st', stepEl)) return;
+    if (!(history.state && history.state.rq)) {
+      if (kindOfHash()) { last = {}; arrive(); draw('back'); }
+      else history.replaceState({ rq: S.step }, ''); // "Skip to the form" (#main): the same step, not a new form
+      return;
+    }
+    var want = R.reach(S, history.state.rq), dir = want < S.step ? 'back' : 'fwd', other = kindOfHash() && kindOfHash() !== S.kind;
+    if (other) { S = fresh(kindOfHash()); last = {}; want = 1; }
+    if (want === S.step && !other && rq.classList.contains('plain') === !drawn() && $('.st', stepEl)) return;
     S.step = want; draw(dir);
   });
   document.addEventListener('click', function (e) {
@@ -322,7 +378,7 @@
       e.preventDefault(); if (seg.dataset.kind === S.kind || nextB.disabled) return;
       var back = S.step - 1;
       S = fresh(seg.dataset.kind); last = {};
-      history.replaceState({ rq: 1 }, '', '#' + S.kind); draw();
+      history.replaceState({ rq: 1 }, '', drawn() ? (W() ? '#part' : '#pc') : '#' + S.kind); draw();
       if (back) $('#rq-h').focus({ preventScroll: true });
       return;
     }

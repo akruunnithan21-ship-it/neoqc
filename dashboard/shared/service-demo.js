@@ -932,7 +932,7 @@
       stage: 'logged', stage_since: ago(12 * MIN), fault_keys: ['no_power'],
       reported_fault: "Won't turn on\nIt was fine last night. This morning nothing happens when I press the button."
     }));
-    item('webreq', { kind: 'pc', label: 'Desktop PC', purchase_source: 'neo_tokyo' });
+    item('webreq', { kind: 'pc', label: 'PC', purchase_source: 'neo_tokyo' });
     sev('webreq', 12 * MIN, 'stage', { actor_kind: 'customer', actor_name: CU.sneha.name, to_stage: 'logged', body: 'Request sent from our website.', customer_visible: true });
 
     // ═════════════════════════════════════════════════════════════════════

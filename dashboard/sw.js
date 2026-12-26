@@ -7,15 +7,17 @@
 */
 'use strict';
 
-var VERSION = 'tracker-v6';
+var VERSION = 'tracker-v7';
 var SHELL = [
   '/',
   '/brand/logo.svg',
   '/brand/mark.svg',
   '/tracker/tracker.css',
+  '/tracker/home.css',
   '/tracker/theme-boot.js',
   '/tracker/config.js',
   '/tracker/tracker-core.js',
+  '/tracker/art.js',
   '/tracker/tracker.js',
   '/shared/service-status.js',
   '/fonts/outfit-latin-wght-normal.woff2',

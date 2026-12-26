@@ -354,7 +354,7 @@ test('vocabulary keys and labels match the spec', function () {
   assert.deepStrictEqual(Object.keys(S.ITEM_KINDS), ['pc', 'laptop', 'gpu', 'psu', 'ram', 'ssd', 'hdd', 'motherboard', 'cpu',
     'cooler', 'monitor', 'peripheral', 'other']);
   assert.deepStrictEqual(Object.keys(S.ITEM_KINDS).map(function (k) { return S.ITEM_KINDS[k]; }),
-    ['Desktop PC', 'Laptop', 'Graphics card', 'Power supply', 'RAM', 'SSD', 'Hard drive', 'Motherboard', 'Processor', 'Cooler',
+    ['PC', 'Laptop', 'Graphics card', 'Power supply', 'RAM', 'SSD', 'Hard drive', 'Motherboard', 'Processor', 'Cooler',
      'Monitor', 'Peripheral', 'Other']);
   assert.deepStrictEqual(S.PURCHASE_SOURCES, { neo_tokyo: 'Neo Tokyo', elsewhere: 'Bought elsewhere', unknown: 'Not sure' });
   assert.deepStrictEqual(S.MIRROR_STAGES, ['rma_raised', 'at_vendor', 'back_from_vendor']);

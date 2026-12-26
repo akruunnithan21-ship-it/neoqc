@@ -204,7 +204,7 @@
   };
 
   var ITEM_KINDS = {
-    pc:          'Desktop PC',
+    pc:          'PC',
     laptop:      'Laptop',
     gpu:         'Graphics card',
     psu:         'Power supply',

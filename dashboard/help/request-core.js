@@ -10,7 +10,7 @@
   // What the customer taps on the left, the shop's own fault key on the right
   // (the keys in shared/service-catalog.js).
   var DEVICES = [
-    { key: 'pc', label: 'Desktop PC', icon: 'tower' }, { key: 'laptop', label: 'Laptop', icon: 'laptop' },
+    { key: 'pc', label: 'PC', icon: 'tower' }, { key: 'laptop', label: 'Laptop', icon: 'laptop' },
     { key: 'monitor', label: 'Monitor', icon: 'monitor' }, { key: 'other', label: 'Something else', icon: 'router' }
   ];
   var FAULTS = {

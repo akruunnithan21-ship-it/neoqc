@@ -66,19 +66,70 @@ test('errors in plain words, never code', function () {
   assert.ok(/offline/.test(R.sorry(new TypeError('Failed to fetch'), true)));
   assert.ok(/Check your internet/.test(R.sorry(new TypeError('Failed to fetch'), false)));
 });
-test('the page: no inline script, every file it loads exists', function () {
-  var h = read('dashboard/help/index.html');
-  assert.ok(!/<script(?![^>]*\bsrc=)/.test(h), 'inline script');
-  assert.ok(!/ on[a-z]+="/.test(h), 'inline handler');
-  (h.match(/(?:src|href)="\/[^"#]*\.[a-z0-9]+"/g) || []).forEach(function (m) { var f = m.replace(/^[a-z]+="|"$/g, ''); assert.ok(fs.existsSync(path.join(root, 'dashboard', f)), f); });
+test('the pages: no inline script, every file they load exists', function () {
+  ['help/index.html', 'index.html'].forEach(function (p) {
+    var h = read('dashboard/' + p);
+    assert.ok(!/<script(?![^>]*\bsrc=)/.test(h), p + ': inline script');
+    assert.ok(!/ on[a-z]+="/.test(h), p + ': inline handler');
+    (h.match(/(?:src|href)="\/[^"#]*\.[a-z0-9]+"/g) || []).forEach(function (m) { var f = m.replace(/^[a-z]+="|"$/g, ''); assert.ok(fs.existsSync(path.join(root, 'dashboard', f)), p + ': ' + f); });
+  });
+});
+test('the offline copy of the home page has every style and script the page loads', function () {
+  var shell = read('dashboard/sw.js').match(/var SHELL = \[([\s\S]*?)\];/)[1];
+  (read('dashboard/index.html').match(/(?:<script src|<link rel="stylesheet" href)="[^"]+"/g) || []).forEach(function (m) { var f = m.match(/="(\/[^"]+)"$/)[1]; assert.ok(shell.indexOf("'" + f + "'") !== -1, f); });
+  (shell.match(/'\/[^']+\.[a-z0-9]+'/g) || []).forEach(function (f) { assert.ok(fs.existsSync(path.join(root, 'dashboard', f.slice(1, -1))), f); });
 });
 test('the ways in: home page, menu, footer and service cards', function () {
   var h = read('dashboard/index.html');
-  assert.ok((h.match(/href="\/help\/"/g) || []).length >= 5 && (h.match(/href="\/help\/#warranty"/g) || []).length === 3 && /href="\/help\/#visit"/.test(h));
+  assert.ok((h.match(/href="\/help\/"/g) || []).length >= 4 && (h.match(/href="\/help\/#warranty"/g) || []).length === 3 && /href="\/help\/#visit"/.test(h));
   assert.ok(!/data-wa-msg/.test(h + read('dashboard/tracker/tracker.js')));
 });
+test('two ways to raise a ticket: plain buttons, or tapping the PC', function () {
+  var h = read('dashboard/index.html'), q = read('dashboard/help/request.js');
+  var plain = h.match(/<section class="help raise"[\s\S]*?<\/section>/)[0];
+  assert.ok(/href="\/help\/#service"/.test(plain) && /href="\/help\/#warranty"/.test(plain));
+  var taps = h.match(/href="\/help\/#pc=\w+" data-tap="\w+"><span data-ic="\w+"><\/span>[^<]+/g);
+  assert.strictEqual(taps.length, 6);
+  taps.forEach(function (t) {
+    var m = t.match(/#pc=(\w+)" data-tap="(\w+)".*<\/span>(.+)$/);
+    assert.ok(m[1] === m[2] && R.FAULTS.pc.some(function (f) { return f[0] === m[3] && f[1] === m[1]; }), 'the form has no "' + m[3] + '" (' + m[1] + ')');
+    assert.ok(new RegExp('data-for="' + m[1] + '"').test(h), 'no line drawn for ' + m[1]);
+  });
+  // the plain addresses must not count as "came by tapping the PC"
+  var drawn = new RegExp(q.match(/withArt = \/(.+?)\/\.test\(location\.hash\)/)[1]);
+  ['#service', '#warranty', '#visit', ''].forEach(function (x) { assert.ok(!drawn.test(x), x); });
+  ['#pc', '#pc=bsod', '#laptop', '#part'].forEach(function (x) { assert.ok(drawn.test(x), x); });
+});
+test('the drawings: every problem lights a part that is really drawn', function () {
+  var w = {}; new Function('window', read('dashboard/tracker/art.js'))(w);
+  var A = w.NeoArt, has = function (svg, parts, what) { parts.split(' ').filter(Boolean).forEach(function (p) { assert.ok(svg.indexOf('data-part="' + p + '"') !== -1, what + ': no ' + p); }); };
+  R.DEVICES.forEach(function (d) {
+    var svg = A[d.key]();
+    R.FAULTS[d.key].forEach(function (f) { assert.ok(A.LIGHT[d.key][f[1]], d.key + ' ' + f[1]); has(svg, A.LIGHT[d.key][f[1]][0], d.key + ' ' + f[1]); });
+  });
+  R.PARTS.forEach(function (p) { if (p.key !== 'monitor') { assert.ok(p.key in A.LIGHT.part, p.key); has(A.pc(), A.LIGHT.part[p.key], p.key); } });
+});
+test('the home page never shows a made-up ticket as if it were the visitor\'s', function () {
+  assert.ok(!/Hi Arjun|hero-sample|sample-card|stress&#8209;tested/.test(read('dashboard/index.html')));
+});
+test('every small picture on the pages has a drawing', function () {
+  var js = read('dashboard/tracker/tracker.js');
+  (read('dashboard/index.html').match(/data-ic="\w+"/g) || []).forEach(function (m) { var n = m.slice(9, -1); assert.ok(new RegExp('\\b' + n + ": '<").test(js), n); });
+});
+test('the form really sends', function () {
+  assert.ok(/res = await rpc\('web_request', \{ p: R\.payload\(S\) \}\)/.test(read('dashboard/help/request.js')));
+});
+test('a PC is called "PC" wherever a customer reads it', function () {
+  assert.strictEqual(R.find(R.DEVICES, 'pc').label, 'PC');
+  ['index.html', 'help/index.html', 'help/request.js', 'help/request-core.js', 'tracker/tracker.js', 'tracker/tracker-core.js', 'shared/service-status.js', 'shared/service-demo.js'].forEach(function (f) { assert.ok(!/Desktop PC/i.test(read('dashboard/' + f)), f); });
+});
+test('a ticket is saved on the phone only when the customer saves it, not because it is open', function () {
+  var js = read('dashboard/tracker/tracker.js');
+  assert.ok(/function isSaved\(code\) \{ return readSaved\(\)\.some\(/.test(js));
+  assert.ok(!/if \(savedEntry\([^)]*\)\)+ (?:saveTicket|\{ forget)/.test(js) && /var saved = !!c && isSaved\(c\)/.test(js));
+});
 test('no emojis in what customers read', function () {
-  assert.ok(!/[\u{1F000}-\u{1FAFF}\u2600-\u27BF]/u.test(['index.html', 'request.js', 'request-core.js'].map(function (f) { return read('dashboard/help/' + f); }).join('')));
+  assert.ok(!/[\u{1F000}-\u{1FAFF}\u2600-\u27BF]/u.test(['help/index.html', 'help/request.js', 'help/request-core.js', 'index.html', 'tracker/art.js', 'tracker/tracker.js'].map(function (f) { return read('dashboard/' + f); }).join('')));
 });
 
 console.log((failures ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failures + ' failed');

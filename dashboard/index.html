@@ -19,10 +19,12 @@
   <link rel="preload" href="/fonts/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preconnect" href="https://ggsxkhenzdhaachubrsc.supabase.co" crossorigin>
   <link rel="stylesheet" href="/tracker/tracker.css">
+  <link rel="stylesheet" href="/tracker/home.css">
   <script src="/tracker/theme-boot.js"></script>
   <script src="/tracker/config.js" defer></script>
   <script src="/shared/service-status.js" defer></script>
   <script src="/tracker/tracker-core.js" defer></script>
+  <script src="/tracker/art.js" defer></script>
   <script src="/tracker/tracker.js" defer></script>
 </head>
 <body>
@@ -69,70 +71,49 @@
 
     <!-- ── Landing ─────────────────────────────────────────────────────── -->
     <div id="view-home" class="landing">
-      <section class="wrap wrap-wide hero2" aria-labelledby="home-h">
+      <section class="wrap wrap-wide hero3" aria-labelledby="home-h">
         <div class="hero-copy">
-          <p class="eyebrow"><i aria-hidden="true"></i>Neo Tokyo Kochi</p>
           <h1 id="home-h">Built right.<br><span>Tracked live.</span></h1>
-          <p class="lede">Custom PCs, repairs and upgrades, with every step on your phone: from the first part to the final stress test.</p>
-
-          <section class="help" aria-labelledby="help-h">
-            <div><h2 id="help-h">Something wrong with your PC?</h2><p>Tell us in a minute. You get a ticket code straight away and follow it here.</p></div>
+          <p class="lede">See where your new PC, repair or warranty claim is right now.</p>
+          <form class="finder card glass" id="hf" data-finder novalidate autocomplete="off">
+            <div class="finder-h"><h2>Find your ticket</h2></div>
+            <div class="finder-row">
+              <div class="field"><div class="f-top"><label for="hf-code">Ticket number</label><button type="button" class="f-clear" data-f="clear" hidden><span data-ic="x"></span>Clear</button></div>
+                <input class="input" id="hf-code" data-f="code" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next" maxlength="14" placeholder="Type or paste it"></div>
+              <div class="field"><label for="hf-pin">Last 4 of phone</label><input class="input pin" id="hf-pin" data-f="pin" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="go" placeholder="••••"></div>
+              <button class="btn btn-primary" type="submit" data-f="go">Show it</button>
+            </div>
+            <div class="form-err" data-f="err" role="alert" hidden></div>
+            <ul class="kinds">
+              <li data-k="build"><span class="kind-ic k-build"><span data-ic="cpu"></span></span><span>New PC</span><b>6 characters</b></li>
+              <li data-k="repair"><span class="kind-ic k-repair"><span data-ic="wrench"></span></span><span>Repair or visit</span><b>Starts NT-</b></li>
+              <li data-k="warranty"><span class="kind-ic k-warranty"><span data-ic="shield"></span></span><span>Warranty</span><b>Starts RM-</b></li>
+            </ul>
+          </form>
+          <section class="help raise" aria-labelledby="help-h">
+            <div><h2 id="help-h">Raise a ticket</h2><p>Fill in a short form. It takes about a minute.</p></div>
             <div class="help-go">
-              <a href="/help/"><span data-ic="wrench"></span>Repair or service<span data-ic="arrowR"></span></a>
+              <a href="/help/#service"><span data-ic="wrench"></span>Repair or service<span data-ic="arrowR"></span></a>
               <a href="/help/#warranty"><span data-ic="shield"></span>Warranty claim<span data-ic="arrowR"></span></a>
             </div>
           </section>
-
-          <div class="doors" role="list">
-            <a class="door" href="/track/repair" data-route role="listitem">
-              <span class="door-ic k-repair"><span data-ic="wrench"></span></span>
-              <span class="door-txt"><span class="door-t">Track a repair</span><span class="door-d">Repairs, visits and warranty claims</span></span>
-              <span class="door-go" aria-hidden="true"><span data-ic="arrowR"></span></span>
-              <span class="door-code">Code starts with <b>NT-</b> or <b>RM-</b></span>
-            </a>
-            <a class="door" href="/track/build" data-route role="listitem">
-              <span class="door-ic k-build"><span data-ic="cpu"></span></span>
-              <span class="door-txt"><span class="door-t">Track a build</span><span class="door-d">Your new PC, step by step</span></span>
-              <span class="door-go" aria-hidden="true"><span data-ic="arrowR"></span></span>
-              <span class="door-code">6 characters, like <b>7F3A2C</b></span>
-            </a>
-          </div>
-
           <section class="saved saved-home" id="saved" aria-labelledby="saved-h" hidden>
-            <div class="saved-head">
-              <h2 class="sec-h" id="saved-h">Saved on this phone</h2>
-              <span class="sec-note">Tap to check again</span>
-            </div>
+            <div class="saved-head"><h2 class="sec-h" id="saved-h">Saved on this phone</h2><span class="sec-note">Tap to check again</span></div>
             <ul class="saved-list" id="saved-list"></ul>
           </section>
         </div>
-
-        <div class="hero-sample" aria-hidden="true">
-          <div class="card glass sample-card">
-            <div class="sum-top">
-              <span class="kind-chip k-build"><span data-ic="cpu"></span>PC build</span>
-              <span class="ref">7F3A2C</span>
-              <span class="live"><i></i><span>Live</span></span>
-            </div>
-            <div class="sum-head">
-              <p class="hello">Hi Arjun. Here's the latest on your <b>gaming PC</b>.</p>
-              <p class="headline">Your PC is being stress&#8209;tested</p>
-            </div>
-            <ol class="track" style="--n:5;--p:0.75">
-              <li class="step done"><span class="dot"><span data-ic="check"></span></span><span class="step-l">Parts</span></li>
-              <li class="step done"><span class="dot"><span data-ic="check"></span></span><span class="step-l">Assembly</span></li>
-              <li class="step done"><span class="dot"><span data-ic="check"></span></span><span class="step-l">Waiting for QC</span></li>
-              <li class="step now"><span class="dot"></span><span class="step-l">Testing</span></li>
-              <li class="step"><span class="dot"></span><span class="step-l">Ready</span></li>
-            </ol>
-            <div class="sample-tiles">
-              <div class="sample-tile"><span>CPU peak</span><b>78°C</b></div>
-              <div class="sample-tile"><span>Stability</span><b>42 min</b></div>
-              <div class="sample-tile"><span>Errors</span><b>0</b></div>
-            </div>
+        <section class="tapper" aria-labelledby="tap-h">
+          <div class="tapper-h"><h2 id="tap-h">Or tap what's wrong</h2><p>The form opens with it already filled in.</p></div>
+          <div class="tap-stage" id="tap-stage"><div class="art-slot" data-art="pc"></div><svg class="tap-lines" viewBox="0 0 100 61.71" preserveAspectRatio="none" aria-hidden="true"><g data-for="overheating"><path d="M14 10.49H23L40.36 16.97"/><circle cx="40.36" cy="16.97" r=".8"/></g><g data-for="slow"><path d="M14 27.77H23L37.46 25.55"/><circle cx="37.46" cy="25.55" r=".8"/></g><g data-for="no_power"><path d="M14 50.61H23L31.29 48.99"/><circle cx="31.29" cy="48.99" r=".8"/></g><g data-for="noisy_fans"><path d="M86 7.41H77L66.59 8.10"/><circle cx="66.59" cy="8.10" r=".8"/></g><g data-for="bsod"><path d="M86 23.45H77L55.21 16.97"/><circle cx="55.21" cy="16.97" r=".8"/></g><g data-for="no_display"><path d="M86 39.50H77L58.87 33.75"/><circle cx="58.87" cy="33.75" r=".8"/></g></svg>
+            <a class="tap l" style="top:17%" href="/help/#pc=overheating" data-tap="overheating"><span data-ic="thermo"></span>Too hot</a>
+            <a class="tap l" style="top:45%" href="/help/#pc=slow" data-tap="slow"><span data-ic="hourglass"></span>Slow or hangs</a>
+            <a class="tap l" style="top:82%" href="/help/#pc=no_power" data-tap="no_power"><span data-ic="power"></span>Won't turn on</a>
+            <a class="tap r" style="top:12%" href="/help/#pc=noisy_fans" data-tap="noisy_fans"><span data-ic="fan"></span>Loud fans</a>
+            <a class="tap r" style="top:38%" href="/help/#pc=bsod" data-tap="bsod"><span data-ic="bsod"></span>Blue screen</a>
+            <a class="tap r" style="top:64%" href="/help/#pc=no_display" data-tap="no_display"><span data-ic="screenOff"></span>No picture</a>
           </div>
-          <p class="sample-cap">An example of what a build ticket looks like</p>
-        </div>
+          <div class="tap-more"><a href="/help/#laptop"><span data-ic="laptop"></span>It's a laptop</a><a href="/help/#part"><span data-ic="shield"></span>Warranty on a part</a></div>
+        </section>
       </section>
 
       <section class="wrap wrap-wide band" id="why" aria-labelledby="why-h">
@@ -360,9 +341,30 @@
 
     <!-- ── A ticket ────────────────────────────────────────────────────── -->
     <section id="view-result" class="wrap" aria-label="Ticket status" hidden>
-      <div class="result-bar">
-        <button type="button" class="back" id="back-btn"><span data-ic="arrowL"></span>Track another</button>
-        <button type="button" class="save-btn phone-only" id="save-btn" aria-pressed="false"></button>
+      <div class="deck">
+        <div class="deck-row">
+          <div class="deck-tabs" id="deck-tabs" role="group" aria-label="Open tickets"></div>
+          <button type="button" class="deck-btn" id="deck-add" aria-expanded="false"><span data-ic="plus"></span>Another number</button>
+          <button type="button" class="deck-btn deck-clear" id="deck-clear"><span data-ic="x"></span><span id="deck-clear-t">Clear</span></button>
+        </div>
+        <div id="deck-find" hidden><form class="finder card glass" id="df" data-finder novalidate autocomplete="off">
+            <div class="finder-h"><h2>Find your ticket</h2></div>
+            <div class="finder-row">
+              <div class="field"><div class="f-top"><label for="df-code">Ticket number</label><button type="button" class="f-clear" data-f="clear" hidden><span data-ic="x"></span>Clear</button></div>
+                <input class="input" id="df-code" data-f="code" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next" maxlength="14" placeholder="Type or paste it"></div>
+              <div class="field"><label for="df-pin">Last 4 of phone</label><input class="input pin" id="df-pin" data-f="pin" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="go" placeholder="••••"></div>
+              <button class="btn btn-primary" type="submit" data-f="go">Show it</button>
+            </div>
+            <div class="form-err" data-f="err" role="alert" hidden></div>
+            <ul class="kinds">
+              <li data-k="build"><span class="kind-ic k-build"><span data-ic="cpu"></span></span><span>New PC</span><b>6 characters</b></li>
+              <li data-k="repair"><span class="kind-ic k-repair"><span data-ic="wrench"></span></span><span>Repair or visit</span><b>Starts NT-</b></li>
+              <li data-k="warranty"><span class="kind-ic k-warranty"><span data-ic="shield"></span></span><span>Warranty</span><b>Starts RM-</b></li>
+            </ul>
+          </form></div>
+      </div>
+      <div class="result-bar phone-only">
+        <button type="button" class="save-btn" id="save-btn" aria-pressed="false"></button>
       </div>
       <div id="result"></div>
       <p class="sr-only" id="live-region" aria-live="polite"></p>

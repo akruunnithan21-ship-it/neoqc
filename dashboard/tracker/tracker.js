@@ -72,6 +72,13 @@
     download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     house: '<path d="M3.5 11L12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>'
   };
+  Object.assign(ICON, {
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    laptop: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18l-2-4H5z"/>',
+    thermo: '<path d="M14 14.5V5a2 2 0 0 0-4 0v9.5a4 4 0 1 0 4 0z"/><path d="M12 9v8"/>', hourglass: '<path d="M7 3h10M7 21h10M8 3v4l4 5 4-5V3M8 21v-4l4-5 4 5v4"/>',
+    power: '<path d="M12 3v9"/><path d="M6.6 7a8 8 0 1 0 10.8 0"/>', fan: '<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2C11 6 12.500 3.500 15 3.700c2.600.2 2.500 4.300-1.300 6.800M13.600 13c4.100 1.300 5.500 3.900 4.200 6-1.400 2.200-5-.1-5.200-4.600M10.500 12.900c-3.100 2.900-6.100 2.800-7.200.6-1.200-2.300 2.500-4.300 6.600-2.500"/>',
+    bsod: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 9v.01M8 12v.01M15 8c-2 1.500-2 3.500 0 5M9 21h6"/>', screenOff: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4M9 7.500l6 5M15 7.500l-6 5"/>'
+  });
   function ic(name, cls) { return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICON[name] || '') + '</svg>'; }
 
   var KIND = {
@@ -269,7 +276,9 @@
       return j && T.kindOf(j.code) && /^\d{4}$/.test(j.pin) ? { code: j.code, pin: j.pin, kind: T.kindOf(j.code) } : null;
     } catch (e) { return null; }
   })();
-  function savedEntry(code) { return readSaved().filter(function (s) { return s.code === code; })[0] || (justRaised && justRaised.code === code ? justRaised : null); }
+  // Really saved on this phone. savedEntry also knows the tickets open in this tab, which are not.
+  function isSaved(code) { return readSaved().some(function (s) { return s.code === code; }); }
+  function savedEntry(code) { return readSaved().filter(function (s) { return s.code === code; })[0] || deck.filter(function (d) { return d.code === code; })[0] || (justRaised && justRaised.code === code ? justRaised : null); }
   function saveTicket(kind, code, pin, view) {
     if (!PHONE) return;
     var e = { code: code, pin: pin, kind: kind, title: view.title, short: T.shortStatus(view), tone: view.holder.tone, seen: Date.now() };
@@ -568,7 +577,8 @@
 
   function render(view, rec) {
     var side = view.kind === 'build' ? checksHtml(view) + detailsHtml(view) : partsHtml(view) + detailsHtml(view);
-    return summaryHtml(view, rec) +
+    var art = artFor(view, rec);
+    return '<div class="res-top' + (art ? ' has-art' : '') + '">' + summaryHtml(view, rec) + (art ? '<div class="res-art" aria-hidden="true"' + (art.at != null ? ' data-at="' + art.at + '"' : '') + (art.parts ? ' data-parts="' + art.parts + '"' : '') + '>' + art.html + '</div>' : '') + '</div>' +
       calloutsHtml(view, rec) +
       '<div class="split">' + timelineHtml(view) + '<div class="side">' + side + '</div></div>' +
       (view.kind === 'build' ? reportHtml(view) : '') +
@@ -655,6 +665,8 @@
   function paint(view, rec, quiet) {
     out.classList.toggle('no-rise', !!quiet);   // a background refresh must not replay the entrance
     out.innerHTML = render(view, rec);
+    $$('[data-parts]', out).forEach(function (a) { window.NeoArt.light(a, a.dataset.parts); });
+    findOpen(false); inDeck(state.code, state.pin, state.kind, view);
     $('#dock-wa').href = waLink('Hi, I have a question about ' + view.code + '.');
     document.title = view.sentence + ' · ' + view.code + ' · Neo Tokyo';
     updateSaveBtn();
@@ -737,10 +749,6 @@
       showHome({ hash: hash });
     }
   }
-  function goBack() {
-    if (history.state && history.state.pushed) history.back();
-    else showTrack(modeOf(state.kind), { replace: true, noFocus: true });
-  }
   window.addEventListener('popstate', function () {
     closeMenu(true);
     var r = routeOf(location.pathname);
@@ -759,16 +767,87 @@
   function updateSaveBtn(code) {
     var c = code || state.code;
     var btn = $('#save-btn');
-    var saved = !!c && !!savedEntry(c);
+    var saved = !!c && isSaved(c);
     btn.setAttribute('aria-pressed', String(saved));
     btn.innerHTML = saved ? ic('check') + 'Saved on this phone' : ic('bookmark') + 'Save on this phone';
   }
   $('#save-btn').addEventListener('click', function () {
     if (!state.code) return;
-    if (savedEntry(state.code)) { forget(state.code); toast('Removed from this phone'); }
+    if (isSaved(state.code)) { forget(state.code); toast('Removed from this phone'); }
     else { saveTicket(state.kind, state.code, state.pin, state.view); toast('Saved. One tap to check it next time.'); }
     updateSaveBtn();
   });
+
+  // ── The finder: one box for a build, a repair or a warranty number ──
+  function wireFinder(f) {
+    var q = function (k) { return $('[data-f="' + k + '"]', f); }, c = q('code'), p = q('pin'), x = q('clear'), go = q('go'), bad = q('err');
+    function say(m, el) { bad.innerHTML = m ? ic('alert') + '<span>' + esc(m) + '</span>' : ''; bad.hidden = !m; if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); } }
+    function sync() { var k = T.kindOf(c.value) || T.guessOf(c.value); if (c.value && k) f.dataset.kind = k; else delete f.dataset.kind; x.hidden = !c.value && !p.value; c.removeAttribute('aria-invalid'); p.removeAttribute('aria-invalid'); say(''); }
+    f.wipe = function (focus) { c.value = ''; p.value = ''; sync(); if (focus) c.focus({ preventScroll: true }); };
+    c.addEventListener('input', function () { c.value = T.formatCode(c.value); sync(); if (T.kindOf(c.value) && c.value.length > 6 && !p.value) p.focus(); });
+    c.addEventListener('paste', function (e) { var hit = T.extractCode((e.clipboardData && e.clipboardData.getData('text')) || ''); if (!hit) return; e.preventDefault(); c.value = hit; sync(); p.focus(); });
+    p.addEventListener('input', function () { p.value = p.value.replace(/\D/g, '').slice(0, 4); sync(); });
+    x.addEventListener('click', function () { f.wipe(true); });
+    f.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var code = T.formatCode(c.value), kind = T.kindOf(code);
+      if (!kind) return say(code ? (T.codeProblem(code) || 'That number looks incomplete.') : 'Type the number from your receipt or our message.', c);
+      if (p.value.length !== 4) return say('Add the last 4 digits of your phone number.', p);
+      go.disabled = true; go.innerHTML = '<span class="btn-spin" aria-hidden="true"></span>Looking';
+      var pin = p.value, res = await lookup(kind, code, pin);
+      go.disabled = false; go.textContent = 'Show it';
+      if (res.error) return say(res.error === 'notfound' ? "We couldn't find that number with those phone digits. Check both and try again." : res.error === 'locked' ? 'Too many tries for this number. Wait 15 minutes.' : 'We could not reach the tracker just now. Try again in a moment.');
+      f.wipe(); if (rememberPref) saveTicket(kind, code, pin, res.view);
+      showTicket(kind, code, pin, res.rec, res.view, { push: true });
+    });
+  }
+  $$('[data-finder]').forEach(wireFinder);
+
+  // Tickets open in this browser tab. Closing the tab forgets them, so a
+  // shared computer keeps nothing.
+  var DECK = 'neo-tracker:deck', deck = [];
+  try { deck = (JSON.parse(sessionStorage.getItem(DECK) || '[]') || []).filter(function (d) { return d && T.kindOf(d.code) && /^\d{4}$/.test(d.pin); }); } catch (e) { deck = []; }
+  function keepDeck() { try { sessionStorage.setItem(DECK, JSON.stringify(deck)); } catch (e) { /* this page only */ } }
+  function inDeck(code, pin, kind, view) {
+    var d = deck.filter(function (x) { return x.code === code; })[0];
+    if (!d) { d = { code: code }; deck.push(d); if (deck.length > 6) deck.shift(); }
+    d.pin = pin; d.kind = kind; d.title = cap(view.title); keepDeck(); drawDeck();
+  }
+  function drawDeck() {
+    $('#deck-tabs').innerHTML = deck.map(function (d) {
+      return '<span class="dtab' + (d.code === state.code ? ' on' : '') + '"><button type="button" class="dtab-main" data-deck="' + esc(d.code) + '"' + (d.code === state.code ? ' aria-current="true"' : '') + '>' + ic(KIND[d.kind].icon) +
+        '<b>' + esc(d.code) + '</b><small>' + esc(d.title) + '</small></button><button type="button" class="dtab-x" data-shut="' + esc(d.code) + '" aria-label="Clear ' + esc(d.code) + '">' + ic('x') + '</button></span>';
+    }).join('');
+    $('#deck-clear-t').textContent = deck.length > 1 ? 'Clear all' : 'Clear';
+  }
+  function findOpen(on) { $('#deck-find').hidden = !on; $('#deck-add').setAttribute('aria-expanded', String(on)); if (on) $('#df').wipe(true); }
+  function toFinder() { history.pushState({ v: 'home' }, '', homePath('')); showHome({}); setTimeout(function () { $('#hf').wipe(fine()); }, 60); }
+  function shut(code) {
+    deck = deck.filter(function (d) { return d.code !== code; }); keepDeck();
+    if (code !== state.code) return drawDeck();
+    if (deck.length) openSaved(deck[deck.length - 1].code, { replace: true }); else toFinder();
+  }
+  $('#deck-add').addEventListener('click', function () { findOpen($('#deck-find').hidden); });
+  $('#deck-clear').addEventListener('click', function () { deck = []; keepDeck(); drawDeck(); toFinder(); });
+  $('#deck-tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-deck],[data-shut]'); if (!b) return;
+    if (b.dataset.shut) shut(b.dataset.shut); else if (b.dataset.deck !== state.code) openSaved(b.dataset.deck, { push: true });
+  });
+
+  // ── The PC you tap ──
+  $$('[data-art]').forEach(function (s) { s.outerHTML = window.NeoArt[s.dataset.art](); });
+  $$('[data-tap]').forEach(function (a) {
+    function on(yes) { window.NeoArt.lightFor($('#tap-stage'), 'pc', yes ? [a.dataset.tap] : []); $$('.tap-lines g').forEach(function (g) { g.classList.toggle('on', yes && g.dataset.for === a.dataset.tap); }); }
+    ['mouseenter', 'focus'].forEach(function (n) { a.addEventListener(n, function () { on(true); }); });
+    ['mouseleave', 'blur'].forEach(function (n) { a.addEventListener(n, function () { on(false); }); });
+  });
+  // The drawing beside a ticket: a build comes together step by step.
+  function artFor(view, rec) {
+    var A = window.NeoArt, w = String((rec && (rec.kind || rec.device_label)) || '').toLowerCase();
+    if (view.kind === 'build') return { html: A.pc(), at: view.track ? (view.track.complete ? 4 : view.track.index) : 4 };
+    if (view.kind === 'warranty') return A.LIGHT.part[w] && { html: A.pc(), parts: A.LIGHT.part[w] };
+    return /laptop|book|rog|legion|victus|zephyrus|inspiron|thinkpad|pavilion|tuf/.test(w) ? { html: A.laptop() } : /monitor/.test(w) ? { html: A.monitor() } : /pc|desktop/.test(w) ? { html: A.pc() } : null;
+  }
 
   // ── Live refresh ───────────────────────────────────────────────────────
   function agoText(t) {
@@ -854,7 +933,7 @@
     swap(function () { enterResult(skeleton); });
     var res = await lookup(kind, code, pin);
     if (res.error) { toast('That one could not be opened with these phone digits.'); if (state.view) { enterResult(''); paint(state.view, state.rec); startLive(); } return; }
-    if (savedEntry(state.code)) saveTicket(kind, code, pin, res.view);
+    if (isSaved(state.code)) saveTicket(kind, code, pin, res.view);
     showTicket(kind, code, pin, res.rec, res.view, { push: true });
   }
   async function toggleNotify(btn) {
@@ -885,7 +964,6 @@
     } else if (el.hasAttribute('data-forget-yes')) { forget(el.getAttribute('data-forget-yes')); renderSaved(); toast('Forgotten on this phone'); }
     else if (el.hasAttribute('data-forget-no')) renderSaved();
   });
-  $('#back-btn').addEventListener('click', goBack);
   // The site's own links change the view in place (a new tab still works).
   document.addEventListener('click', function (e) {
     var a = e.target.closest('a[data-route]');
