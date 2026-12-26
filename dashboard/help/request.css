@@ -95,6 +95,7 @@
 .tel[data-intl] b { display: none; } .tel[data-intl] .input { padding-left: 16px; }
 .note { display: flex; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--well); border: 1px solid var(--line); color: var(--muted); font-size: 15px; line-height: 1.45; }
 .note .ic { flex: none; margin-top: 1px; color: var(--dim); }
+.pic-note { margin: 0 0 12px; }
 
 /* Photos */
 .snaps { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }

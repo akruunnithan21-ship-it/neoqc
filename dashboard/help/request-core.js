@@ -112,6 +112,18 @@
     }).filter(Boolean);
   }
 
+  // After a reload: what to say when photos did not come back. had = how many
+  // there were, got = how many the phone still holds, adding = one was being
+  // taken or read when the page went, here = the photo boxes are on this step.
+  function picCount(S) { return S.photos.length + (S.serial ? 1 : 0) + (S.bill ? 1 : 0); }
+  function lostPhotos(had, got, adding, here) {
+    var n = Math.max(0, (had || 0) - got), it = n > 1 ? 'them' : 'it';
+    if (!n && !adding) return '';
+    var what = n > 1 ? 'The page reloaded and your photos were lost.' : n ? 'The page reloaded and your photo was lost.' : 'The page reloaded while you were adding a photo, so that one did not come through.';
+    if (!here) return what + ' Go back to add ' + it + ' again, or send your request without ' + it + '.';
+    return what + ' Please add ' + it + ' again.' + (adding ? ' If this keeps happening, take the photo with your camera app first and then pick it here, or carry on without it.' : '');
+  }
+
   // A server or network error in the customer's words.
   function sorry(err, offline) {
     var m = String((err && err.message) || '');
@@ -122,7 +134,7 @@
   }
 
   var api = { DEVICES: DEVICES, FAULTS: FAULTS, PARTS: PARTS, SYMPTOMS: SYMPTOMS, WHEN: WHEN, REMOTE: REMOTE, find: find, plain: plain, labelsFor: labelsFor, keysFor: keysFor,
-    canRemote: canRemote, phoneOk: phoneOk, last4: last4, check: check, reach: reach, payload: payload, placePhotos: placePhotos, sorry: sorry };
+    canRemote: canRemote, phoneOk: phoneOk, last4: last4, check: check, reach: reach, payload: payload, placePhotos: placePhotos, picCount: picCount, lostPhotos: lostPhotos, sorry: sorry };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.NeoRequest = api;
 })(typeof window !== 'undefined' ? window : this);

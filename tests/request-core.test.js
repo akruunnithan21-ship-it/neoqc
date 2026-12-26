@@ -54,6 +54,21 @@ test('what is sent: only what belongs to that kind of request', function () {
   p = R.payload(form({ kind: 'warranty', device: 'gpu', faults: ['Too hot'], way: 'courier', from: 'elsewhere', model: 'Zotac', bill: { blob: 9 } }));
   assert.deepStrictEqual([p.kind, p.fault_keys, p.from, p.model, p.photos], ['warranty', [], 'elsewhere', 'Zotac', ['invoice']]);
 });
+test('after a reload the form says so when a photo did not come back', function () {
+  assert.strictEqual(R.picCount(form({ photos: [{}, {}] })), 2);
+  assert.strictEqual(R.picCount(form({ kind: 'warranty', serial: {}, bill: {} })), 2);
+  assert.strictEqual(R.lostPhotos(0, 0, false, true), '');
+  assert.strictEqual(R.lostPhotos(3, 3, false, true), '', 'all of them came back: nothing to say');
+  assert.strictEqual(R.lostPhotos(null, 0, false, true), '');
+  assert.match(R.lostPhotos(1, 0, false, true), /your photo was lost\. Please add it again\.$/);
+  assert.match(R.lostPhotos(4, 1, false, true), /your photos were lost\. Please add them again\.$/);
+  assert.match(R.lostPhotos(2, 2, true, true), /while you were adding a photo, so that one did not come through\. Please add it again\. If this keeps happening/);
+  assert.match(R.lostPhotos(1, 0, false, false), /Go back to add it again, or send your request without it\.$/, 'the photo boxes are on another step');
+});
+test('how many photos there were never goes to the server', function () {
+  var p = R.payload(form({ had: 2, picNote: 'x', photos: [{ blob: 1 }] }));
+  assert.ok(!('had' in p) && !('picNote' in p));
+});
 test('each photo goes to the place the server named for it', function () {
   var S = form({ kind: 'warranty', serial: { blob: 'S' }, bill: { blob: 'B' } });
   assert.deepStrictEqual(R.placePhotos(S, [{ role: 'invoice', path: 'i' }, { role: 'serial_label', path: 's' }]), [{ path: 's', blob: 'S' }, { path: 'i', blob: 'B' }]);

@@ -67,11 +67,12 @@
   var S;
   function fresh(kind) {
     var keep = S || {};
-    return { id: newId(), kind: kind, step: 1, device: '', faults: [], text: '', photos: [], way: '', area: '', address: '', when: '', from: '', model: '', serial: null, bill: null, name: keep.name || '', phone: keep.phone || '', code: '' };
+    return { id: newId(), kind: kind, step: 1, device: '', faults: [], text: '', photos: [], way: '', area: '', address: '', when: '', from: '', model: '', serial: null, bill: null, name: keep.name || '', phone: keep.phone || '', code: '', had: null, picNote: '' };
   }
-  // A refresh keeps what was typed (this tab only, never the photos).
+  // A refresh keeps what was typed (this tab only). The photos are too big for
+  // this: only how many there were goes here (had), see "Photos through a reload".
   function saveDraft() {
-    try { sessionStorage.setItem(DRAFT, JSON.stringify(S, function (k, v) { return k === 'photos' ? [] : k === 'serial' || k === 'bill' ? null : v; })); } catch (e) { /* not kept */ }
+    try { sessionStorage.setItem(DRAFT, JSON.stringify(Object.assign({}, S, { photos: [], serial: null, bill: null, had: S.had || R.picCount(S) }))); } catch (e) { /* not kept */ }
   }
   function dropDraft() { try { sessionStorage.removeItem(DRAFT); } catch (e) { /* nothing to drop */ } }
   function readDraft() {
@@ -93,6 +94,7 @@
     if (!(history.state && history.state.rq)) history.replaceState({ rq: 1 }, '');
     S.step = R.reach(S, history.state.rq);
   }
+  var before = readDraft();
   arrive();
 
   var rq = $('#rq'), stepEl = $('#rq-step'), errEl = $('#rq-err'), tk = $('#tk'), nextB = $('#rq-next'), backB = $('#rq-back');
@@ -107,8 +109,9 @@
     if (f) return '<div class="snap has"><img src="' + f.url + '" alt=""><b>' + label + '</b><button type="button" class="snap-x" data-drop="' + slot + '" aria-label="Remove the photo of the ' + label.toLowerCase() + '">' + ic('x') + '</button></div>';
     return '<label class="snap">' + pic + '<span>' + label + '<br><small>' + sub + '</small></span><input type="file" accept="image/*" data-slot="' + slot + '"></label>';
   }
+  function picNote() { return S.picNote ? '<p class="note pic-note">' + ic('info') + '<span>' + esc(S.picNote) + '</span></p>' : ''; }
   function photosHtml() {
-    return '<div class="snaps">' + S.photos.map(function (p, i) { return '<div class="snap has"><img src="' + p.url + '" alt=""><button type="button" class="snap-x" data-drop="' + i + '" aria-label="Remove photo ' + (i + 1) + '">' + ic('x') + '</button></div>'; }).join('') +
+    return picNote() + '<div class="snaps">' + S.photos.map(function (p, i) { return '<div class="snap has"><img src="' + p.url + '" alt=""><button type="button" class="snap-x" data-drop="' + i + '" aria-label="Remove photo ' + (i + 1) + '">' + ic('x') + '</button></div>'; }).join('') +
       (S.photos.length < MAX_PHOTOS ? '<label class="snap">' + ic('camera') + '<span>' + (S.photos.length ? 'Add another' : 'Add a photo') + '</span><input type="file" accept="image/*" multiple data-slot="photos"></label>' : '') + '</div>';
   }
   var WANT = /^(I want an upgrade|Clean-up and service|Not sure|Something else)$/;
@@ -151,7 +154,7 @@
     if (!S.from) return '';
     var note = S.from === 'elsewhere' ? '<p class="note q-in">' + ic('info') + '<span>We can still send it to the brand for you. There is a handling charge, and we tell you the amount before we send anything.</span></p>' : '';
     return note + '<div class="field q-in"><label for="model">Brand and model <span class="opt">(optional)</span></label><input class="input" id="model" name="model" maxlength="120" placeholder="It is on the box or the sticker" value="' + esc(S.model) + '"></div>' +
-      '<div class="q-in"><p class="q-l">Two photos speed this up <span>Optional</span></p><div class="snaps s2">' +
+      '<div class="q-in"><p class="q-l">Two photos speed this up <span>Optional</span></p>' + picNote() + '<div class="snaps s2">' +
       photoBox('serial', 'Serial sticker', 'On the part itself', '<span class="pic" aria-hidden="true">S/N<mark>2411 07KD 5521</mark><i></i></span>') +
       photoBox('bill', 'Your bill', 'Paper or a screenshot', '<span class="pic" aria-hidden="true">TAX INVOICE<hr><mark>Date 14/03/2026</mark><hr>Total</span>') + '</div></div>';
   }
@@ -206,6 +209,7 @@
     backB.hidden = S.step === 1;
     nextLabel();
     err('');
+    if (keptId && keptId !== S.id) forgetPics(); // a new form: the old one's photos go
     drawTicket(); saveDraft();
     if (dir) { window.scrollTo(0, 0); $('#rq-h').focus({ preventScroll: true }); }
   }
@@ -235,18 +239,95 @@
     });
   }
   function drop(p) { if (p) URL.revokeObjectURL(p.url); }
+
+  // ── Photos through a reload ──
+  // Some phones reload the page when the camera opens. Until the ticket is
+  // sent, the photos wait in this browser's own store on the customer's phone.
+  // Photos of a form that was never sent go when the form is next opened, once
+  // they are two hours old. No store (blocked, full, slow): the form works the
+  // same, and says so if a photo was lost.
+  var ADDING = 'neo-help:adding', OLD = 2 * 3600e3, keptId = '', queue = Promise.resolve(), restoring = null;
+  function nothing() { return null; }
+  function store(mode, work) {
+    return new Promise(function (ok, no) {
+      var o = indexedDB.open('neo-help', 1);
+      o.onupgradeneeded = function () { o.result.createObjectStore('photos', { keyPath: 'id' }); };
+      o.onerror = o.onblocked = function () { no(o.error || new Error('blocked')); };
+      o.onsuccess = function () {
+        var db = o.result, t, r;
+        try { t = db.transaction('photos', mode); r = work(t.objectStore('photos')); } catch (e) { db.close(); return no(e); }
+        t.oncomplete = function () { db.close(); ok(r && r.result); };
+        t.onerror = t.onabort = function () { db.close(); no(t.error); };
+      };
+    });
+  }
+  // One after another, so an older set of photos can never land last.
+  function later(job) { queue = queue.then(job).catch(nothing); }
+  function keepPics() {
+    saveDraft();
+    if (!R.picCount(S)) return forgetPics();
+    var id = keptId = S.id, bytes = function (p) { return p ? p.blob.arrayBuffer() : null; }, all = S.photos.concat(S.serial, S.bill), n = S.photos.length;
+    later(function () {
+      return Promise.all(all.map(bytes)).then(function (b) {
+        return store('readwrite', function (s) { return s.put({ id: id, at: Date.now(), photos: b.slice(0, n), serial: b[n], bill: b[n + 1] }); });
+      });
+    });
+  }
+  function forgetPics() {
+    var id = keptId; keptId = '';
+    if (id) later(function () { return store('readwrite', function (s) { return s.delete(id); }); });
+  }
+  function sweepPics(mine) {
+    later(function () {
+      return store('readwrite', function (s) {
+        s.openCursor().onsuccess = function () {
+          var c = this.result; if (!c) return;
+          if (c.value.id !== mine && !(Date.now() - c.value.at < OLD)) c.delete();
+          c.continue();
+        };
+      });
+    });
+  }
+  // Was a photo being added when the page went? Set as the picker opens.
+  function adding(on) { try { if (on) sessionStorage.setItem(ADDING, '1'); else sessionStorage.removeItem(ADDING); } catch (e) { /* no note then */ } }
+  function wasAdding() { try { return !!sessionStorage.getItem(ADDING); } catch (e) { return false; } }
+  function restorePics() {
+    var at = S, half = wasAdding(), back = S.had !== null;
+    adding(false); sweepPics(S.id);
+    if (before && before.id !== S.id && before.had) keptId = before.id; // the address asked for another form: draw() lets these go
+    if (!back) return;
+    if (!S.had && !half) { S.had = null; return; }
+    var pic = function (b) { if (!b) return null; var f = new Blob([b], { type: 'image/jpeg' }); return { blob: f, url: URL.createObjectURL(f) }; };
+    var load = S.had ? store('readonly', function (s) { return s.get(at.id); }) : Promise.resolve(null);
+    restoring = Promise.race([load, new Promise(function (ok) { setTimeout(ok, 3000); })]).catch(nothing).then(function (rec) {
+      restoring = null;
+      if (at !== S || S.code) return;
+      if (rec) { keptId = S.id; S.photos = rec.photos.map(pic); S.serial = pic(rec.serial); S.bill = pic(rec.bill); }
+      var here = S.step === (W() ? 2 : 1), had = S.had, got = R.picCount(S), say = R.lostPhotos(had, got, half, here);
+      S.had = null; S.picNote = R.lostPhotos(had, got, half, true);
+      if (here) more();
+      saveDraft();
+      if (!say) return;
+      if (!here) return err(say);
+      $('#rq-live').textContent = say;
+      var note = $('.pic-note', stepEl); if (note) note.scrollIntoView({ block: 'center' });
+    });
+  }
   async function addFiles(input) {
     var slot = input.dataset.slot, files = [].slice.call(input.files), at = S, bad = 0;
-    if (slot === 'photos') files = files.slice(0, MAX_PHOTOS - S.photos.length); else files = files.slice(0, 1);
-    if (!files.length) return;
+    if (!files.length) return adding(false);
     input.closest('.snap').classList.add('busy');
+    if (restoring) await restoring;
+    files = files.slice(0, slot === 'photos' ? MAX_PHOTOS - S.photos.length : 1);
     for (var i = 0; i < files.length; i++) {
       try {
         var p = await shrink(files[i], slot === 'serial' ? 2400 : 1800);
-        if (at !== S || S.code) return drop(p);
+        if (at !== S || S.code) { adding(false); return drop(p); }
         if (slot === 'photos') S.photos.push(p); else { drop(S[slot]); S[slot] = p; }
+        S.picNote = ''; keepPics();
       } catch (e) { bad++; }
     }
+    adding(false);
     if (S.step === (slot === 'photos' ? 1 : 2)) more();
     if (bad) err(bad === 1 ? 'One picture could not be read. Try a screenshot of it, or leave it out.' : 'Some pictures could not be read. Try screenshots of them, or leave them out.');
   }
@@ -289,10 +370,11 @@
   async function send() {
     nextB.disabled = true; backB.disabled = true; nextB.innerHTML = '<span class="btn-spin" aria-hidden="true"></span>Sending';
     var at = S, res;
+    if (restoring) await restoring;
     try { res = await rpc('web_request', { p: R.payload(S) }); if (!res || !res.code) throw new Error('no code'); }
     catch (e) { nextB.disabled = false; backB.disabled = false; nextLabel(); return err(R.sorry(e, navigator.onLine === false)); }
     nextB.disabled = false; backB.disabled = false;
-    at.code = res.code; dropDraft(); remember();
+    at.code = res.code; dropDraft(); forgetPics(); remember();
     done(); sendPhotos(R.placePhotos(at, res.photos));
   }
   // "Open my ticket" should open it, not ask for the code again. A phone keeps
@@ -342,10 +424,13 @@
     if (t.name === 'phone') t.parentNode.toggleAttribute('data-intl', /^\s*\+/.test(t.value));
     err(''); drawTicket(); saveDraft();
   });
+  document.addEventListener('pointerdown', function () { adding(false); });
+  stepEl.addEventListener('cancel', function () { adding(false); }, true);
   stepEl.addEventListener('click', function (e) {
+    if (e.target.type === 'file') { adding(true); return; }
     var b = e.target.closest('[data-drop]'); if (!b) return;
     if (/^\d$/.test(b.dataset.drop)) drop(S.photos.splice(+b.dataset.drop, 1)[0]); else { drop(S[b.dataset.drop]); S[b.dataset.drop] = null; }
-    more(); var f = $('.snap input', stepEl); if (f) f.focus();
+    keepPics(); more(); var f = $('.snap input', stepEl); if (f) f.focus();
   });
   document.querySelector('.rq-side').addEventListener('click', function (e) {
     var g = W() && S.step === 1 && e.target.closest('[data-part]'), k = g && { gpu: 'gpu', ssd: 'ssd', ram: 'ram', psu: 'psu', board: 'motherboard', net: 'motherboard', cooler: 'cooler', fans: 'cooler' }[g.getAttribute('data-part')];
@@ -388,5 +473,6 @@
   });
 
   document.querySelectorAll('[data-ic]').forEach(function (n) { n.outerHTML = ic(n.dataset.ic); });
+  restorePics();
   draw();
 })();
