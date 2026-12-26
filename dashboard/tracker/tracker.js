@@ -260,7 +260,16 @@
     return mem;
   }
   function writeSaved(list) { mem = list; try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { /* storage blocked: memory only */ } }
-  function savedEntry(code) { return readSaved().filter(function (s) { return s.code === code; })[0] || null; }
+  // A ticket raised on /help/ a moment ago (help/request.js leaves it in this
+  // tab): it opens once without asking for the code and the digits again.
+  var justRaised = (function () {
+    try {
+      var j = JSON.parse(sessionStorage.getItem('neo-tracker:open') || 'null');
+      sessionStorage.removeItem('neo-tracker:open');
+      return j && T.kindOf(j.code) && /^\d{4}$/.test(j.pin) ? { code: j.code, pin: j.pin, kind: T.kindOf(j.code) } : null;
+    } catch (e) { return null; }
+  })();
+  function savedEntry(code) { return readSaved().filter(function (s) { return s.code === code; })[0] || (justRaised && justRaised.code === code ? justRaised : null); }
   function saveTicket(kind, code, pin, view) {
     if (!PHONE) return;
     var e = { code: code, pin: pin, kind: kind, title: view.title, short: T.shortStatus(view), tone: view.holder.tone, seen: Date.now() };
@@ -418,6 +427,10 @@
       if (stage === 'work_done' || stage === 'resolved') {
         return calloutHtml('info', 'info', 'Is everything working?', 'Use it for a day. If anything is still wrong, tell us and we\'ll pick it up again.',
           waBtn('Hi, about ' + code + ': ', 'Something is still wrong', false) + waBtn('Hi, ' + code + ' is working well now. Thank you!', 'All good', true));
+      }
+      if (stage === 'logged' && view.kind === 'warranty') {
+        return calloutHtml('info', 'info', 'Bring us the part', 'Come to the shop any time we\'re open, or message us for the address to send it to. Write ' + code + ' on the box.',
+          mapsBtn() + waBtn('Hi, where do I send the part for ' + code + '?', 'Ask for the address', false));
       }
       return calloutHtml('warn', 'info', 'We need something from you', view.sentence + '. Message or call us and we\'ll take it from there.',
         waBtn('Hi, about ' + code + ': ', 'Message us', true) + callBtn());
@@ -1068,11 +1081,6 @@
     try { c = T.formatCode(decodeURIComponent(m[1])); } catch (e) { return null; }
     return T.kindOf(c) ? c : null;
   }
-  var ASK = {
-    repair: "Hi Neo Tokyo, I'd like to book a repair.\nDevice: \nWhat's wrong: ",
-    visit: "Hi Neo Tokyo, I'd like a home or office visit.\nArea: \nWhat's needed: ",
-    warranty: "Hi Neo Tokyo, I'd like to start a warranty claim.\nPart: \nBought on: "
-  };
   function fillShop() {
     if (SHOP.hours) {
       var h = $('#foot-hours'); h.textContent = SHOP.hours; h.hidden = false;
@@ -1082,7 +1090,6 @@
     if (SHOP.phone) { $('#visit-phone-txt').textContent = SHOP.phone; $('#visit-phone').hidden = false; }
     if (SHOP.mapsUrl) { $('#foot-maps').href = SHOP.mapsUrl; $('#visit-maps').href = SHOP.mapsUrl; }
     ['#foot-wa', '#visit-wa', '#menu-wa'].forEach(function (s) { $(s).href = waLink('Hi Neo Tokyo, '); });
-    $$('[data-wa-msg]').forEach(function (a) { a.href = waLink(ASK[a.getAttribute('data-wa-msg')] || 'Hi Neo Tokyo, '); });
     var t = telLink();
     if (t) ['#dock-call', '#visit-call', '#menu-call'].forEach(function (s) { var el = $(s); el.href = t; el.hidden = false; });
   }

@@ -7,7 +7,7 @@
 */
 'use strict';
 
-var VERSION = 'tracker-v5';
+var VERSION = 'tracker-v6';
 var SHELL = [
   '/',
   '/brand/logo.svg',

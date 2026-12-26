@@ -667,6 +667,15 @@
   }
 
   var WA_TEMPLATES = {
+    // 1.27: the first message to a customer who raised the ticket on our website.
+    web_hello: function (row, kind) {
+      var r = row || {}, rma = kind === 'rma';
+      return msg([hello(rma ? unitName(r) : r.customer_name),
+        'This is ' + SHOP + '. We have your ' + (rma ? 'warranty claim' : 'request') + ' from our website for your ' + (rma ? unitThing(r) : deviceOf(r)) +
+        ', and we would like to go over it with you. Tell us a good time to call, or reply here.',
+        footer(r.public_code)]);
+    },
+
     created: function (job) {
       var j = job || {};
       var t = j.service_type || 'in_store';

@@ -289,7 +289,9 @@
         // sql/work-queue.sql (v2.2): the live offer (30 minutes to accept), who
         // declined or ignored one in this queue cycle, and the last auto-offer try.
         offered_to_email: null, offered_to_name: null, offer_kind: null, offer_by_email: null, offer_by_name: null,
-        offer_reason: null, offered_at: null, offer_expires_at: null, declined_emails: [], auto_tried_at: null
+        offer_reason: null, offered_at: null, offer_expires_at: null, declined_emails: [], auto_tried_at: null,
+        // sql/service-v2.31.sql (1.27): raised by the customer on the website.
+        web_state: null, web_by: null, web_at: null
       }, o);
       if (!row.updated_at) row.updated_at = row.stage_since || row.created_at;
       // The queue is "open and nobody has it"; queued_at is when it entered it.
@@ -418,7 +420,9 @@
         return_confirmed: true,
         // 1.20 (v2.18): the serial photo.
         serial_rule: false, serial_method: null, serial_media_id: null, serial_at: null, serial_by: null, serial_by_name: null,
-        serial_note: null, serial_cross_at: null, serial_cross_by: null, serial_cross_name: null
+        serial_note: null, serial_cross_at: null, serial_cross_by: null, serial_cross_name: null,
+        // 1.27 (v2.31): raised by the customer on the website.
+        web_state: null, web_by: null, web_at: null
       }, o);
       // Generated columns in the database (A15 adds the replacement's).
       row.serial_norm = serialNorm(row.serial);
@@ -922,6 +926,15 @@
     move('malabar', 1.5 * H, null, 'logged', 'aparna', 'Request logged by Aparna Paul (WhatsApp).');
     sev('malabar', 1.5 * H - MIN, 'assign', extend(by('aparna'), { body: 'Suggested Asif Varma — Set up their network last month' }));
 
+    // 1.27: the customer raised this one on the website; nobody has called yet.
+    job('webreq', extend(cust('sneha'), {
+      public_code: 'NT-DEMOW4Q7', created_at: ago(12 * MIN), channel: 'website', web_state: 'new',
+      stage: 'logged', stage_since: ago(12 * MIN), fault_keys: ['no_power'],
+      reported_fault: "Won't turn on\nIt was fine last night. This morning nothing happens when I press the button."
+    }));
+    item('webreq', { kind: 'pc', label: 'Desktop PC', purchase_source: 'neo_tokyo' });
+    sev('webreq', 12 * MIN, 'stage', { actor_kind: 'customer', actor_name: CU.sneha.name, to_stage: 'logged', body: 'Request sent from our website.', customer_visible: true });
+
     // ═════════════════════════════════════════════════════════════════════
     // RMA
     // A. Courier box from a trade partner: three parts for three end customers.
@@ -1172,6 +1185,18 @@
       stage: 'logged', stage_since: ago(1 * D)
     });
 
+    // I2. 1.27: a claim the customer raised on the website; nobody has called yet.
+    intake('webclaim', {
+      source: 'website', sender_kind: 'customer', sender_name: CU.fahad.name, sender_phone: CU.fahad.phone_norm,
+      sender_customer_id: CU.fahad.id, return_method: 'collect', notes: 'The customer will bring it to the shop.',
+      created_at: ago(25 * MIN)
+    });
+    unit('b650web', 'webclaim', {
+      public_code: 'RM-DEMOW4R7', kind: 'motherboard', model: 'MSI B650M Gaming WiFi',
+      fault: 'USB ports not working\nThe two ports near the network socket stopped last week.', diagnosed_by: 'customer',
+      purchase_source: 'neo_tokyo', stage: 'logged', stage_since: ago(25 * MIN), web_state: 'new', serial_rule: true
+    });
+
     // J. Walk-in monitor: no fault found, waiting for the customer to collect.
     intake('febin', {
       source: 'walk_in', sender_kind: 'customer', sender_name: CU.febin.name, sender_phone: CU.febin.phone_norm,
@@ -1303,6 +1328,7 @@
     media.push(demoPhoto(9001, J.vishnu.id, 'Job sheet', '#24508f', ago(20 * H)));
     media.push(demoPhoto(9002, J.vishnu.id, 'On the bench', '#17803d', ago(20 * H)));
 
+    rev('b650web', 25 * MIN, 'stage', { actor_kind: 'customer', actor_name: CU.fahad.name, to_stage: 'logged', body: 'Claim sent from our website.', customer_visible: true });
     rmove('rx6600', 1 * D, null, 'logged', 'aparna', 'Expected — Website. Courier: Professional Couriers PCKCH20871234.');
 
     rmove('lg24', 4 * D, null, 'received', 'aparna', 'Received (Walk-in). Fault: Screen flickers and goes black every few minutes.');

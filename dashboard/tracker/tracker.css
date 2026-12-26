@@ -478,8 +478,8 @@ details.disclose > summary:hover { color: var(--ink); }
   --z: 7px; width: 240px; max-width: 100%; transform: rotate(-1.5deg);
   background: var(--paper); color: var(--paper-ink); padding: 14px 16px calc(12px + var(--z));
   font-size: 12px; line-height: 1.65; font-variant-numeric: tabular-nums; border-radius: 4px 4px 0 0;
-  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--z)) no-repeat, conic-gradient(from 135deg at top, #000 90deg, #0000 0) bottom / calc(2 * var(--z)) var(--z) repeat-x;
-  mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--z)) no-repeat, conic-gradient(from 135deg at top, #000 90deg, #0000 0) bottom / calc(2 * var(--z)) var(--z) repeat-x;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--z) + 1px) no-repeat, conic-gradient(from -45deg at bottom, #000 90deg, #0000 0) bottom / calc(2 * var(--z)) var(--z) repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--z) + 1px) no-repeat, conic-gradient(from -45deg at bottom, #000 90deg, #0000 0) bottom / calc(2 * var(--z)) var(--z) repeat-x;
 }
 .receipt img { height: 18px; width: auto; display: block; margin-bottom: 4px; }
 .r-row { display: flex; justify-content: space-between; gap: 12px; }
@@ -800,3 +800,17 @@ label.set-row { cursor: pointer; }
 @media (forced-colors: active) {
   .btn, .input, .card, .pill, .holder.on { border: 1px solid CanvasText; }
 }
+
+/* ── Home page: the way in ─────────────────────────────────────────────── */
+.help { display: grid; gap: 16px; margin-top: 10px; padding: 20px; border-radius: 22px; background: linear-gradient(135deg, #DA1A5D, #A9134A); color: #fff; box-shadow: var(--brand-shadow); }
+.help h2 { font-size: 1.375rem; letter-spacing: -0.02em; }
+.help p { margin-top: 4px; color: rgba(255, 255, 255, .92); line-height: 1.45; }
+.help-go { display: grid; gap: 10px; }
+@media (min-width: 480px) { .help-go { grid-template-columns: 1fr 1fr; } }
+.help-go a { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 0 16px; border-radius: 14px; background: #fff; color: #25282A; font-weight: 600; text-decoration: none; transition: transform .2s cubic-bezier(.2, .7, .2, 1); }
+.help-go a:hover { transform: translateY(-2px); }
+.help-go a .ic { color: #BC1F59; } .help-go a .ic:last-child { margin-left: auto; width: 18px; height: 18px; color: #6B6B6B; }
+.help a:focus-visible { outline-color: #fff; box-shadow: none; }
+.hero2 .help + .doors { margin-top: 0; }
+.hero2 .help + .doors .door { padding: 14px 16px; }
+.hero2 .help + .doors .door-code { display: none; }

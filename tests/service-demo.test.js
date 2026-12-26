@@ -38,6 +38,8 @@ function unitBy(brand, modelPart) {
 // offer columns, declined_emails and auto_tried_at).
 var OFFER_COLS = ['offered_to_email', 'offered_to_name', 'offer_kind', 'offer_by_email', 'offer_by_name', 'offer_reason',
   'offered_at', 'offer_expires_at', 'declined_emails', 'auto_tried_at'];
+// sql/service-v2.31.sql: raised by the customer on the website (jobs and parts).
+var WEB_COLS = ['web_state', 'web_by', 'web_at'];
 var JOB_COLS = OFFER_COLS.concat(['id', 'public_code', 'created_at', 'updated_at', 'job_kind', 'origin', 'stage', 'stage_since', 'received_at',
   'customer_name', 'customer_phone', 'customer_email', 'device_label', 'device_serial', 'reported_fault', 'has_customer_data',
   'build_ticket_id', 'intake', 'details', 'subject', 'diagnosis', 'work_done', 'assignee', 'assignee_email', 'promised_at',
@@ -116,10 +118,10 @@ test('every row has exactly the table columns (snake_case)', function () {
       Object.keys(r).forEach(function (k) { assert.ok(/^[a-z0-9_]+$/.test(k), label + ' column ' + k); });
     });
   }
-  cols(d.jobs, JOB_COLS, 'service_jobs');
+  cols(d.jobs, JOB_COLS.concat(WEB_COLS), 'service_jobs');
   cols(d.items, ITEM_COLS, 'service_items');
   cols(d.intakes, INTAKE_COLS, 'rma_intakes');
-  cols(d.units, UNIT_COLS, 'rma_cases');
+  cols(d.units, UNIT_COLS.concat(WEB_COLS), 'rma_cases');
   cols(d.vendors, VENDOR_COLS, 'rma_vendors');
   cols(sevents, SEV_COLS, 'service_events');
   cols(revents, REV_COLS, 'rma_events');
@@ -218,6 +220,8 @@ test('priority, reasons and typical time are what the catalogue computes', funct
   var machines = { 'Kerala Freight Co.': 4 };
   var custById = byId(d.customers);
   d.jobs.forEach(function (j) {
+    // The server makes a website request Normal; the desk sets it after the call.
+    if (j.web_state) { assert.strictEqual(j.priority, 'normal', j.id); return; }
     var ctx = { service_type: j.service_type, business: custById[j.customer_id].kind === 'business',
                 machines: machines[j.customer_name] || 0, needed_by: j.needed_by, now: NOW };
     var r = C.computePriority(j.fault_keys, ctx);
@@ -240,6 +244,7 @@ test('assignment and queue columns agree', function () {
       assert.ok(j.queued_at && j.assignee === null && j.assigned_via === null, j.id + ' queue');
     }
     if (j.suggested_tech_email) assert.ok(staff[j.suggested_tech_email] && j.suggest_reason, j.id + ' suggestion');
+    if (j.web_state) { assert.strictEqual(j.created_by_email, null, j.id + ' was made by the customer'); assert.strictEqual(j.channel, 'website'); return; }
     assert.ok(staff[j.created_by_email] && j.created_by_name === staff[j.created_by_email].full_name, j.id + ' creator');
   });
 });

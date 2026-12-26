@@ -497,7 +497,7 @@
     var closed = unit.stage === 'closed';
     var due = null;
     if (unit.stage === 'logged') {
-      due = { label: 'Next', value: "We'll update this page when your part reaches us", state: null };
+      due = { label: 'Your turn', value: 'Bring us the part, or send it by courier', state: null };
     } else if (unit.stage === 'with_vendor' && unit.expected_back_at) {
       var t = ms(unit.expected_back_at);
       if (!isNaN(t) && t < now) {
@@ -518,6 +518,7 @@
     var next;
     if (closed) next = 'Nothing more to do. Thank you';
     else if (unit.stage === 'ready_to_return' && unit.return_method === 'collect') next = 'Collect it from the shop. Quote this code at the counter';
+    else if (unit.stage === 'logged') next = "We'll update this page when your part reaches us";
     else if (ball === 'customer') next = 'We need something from you: message or call us';
     else if (ball === 'third_party') next = "We'll message you the day it's back";
     else next = "We'll update this page as soon as anything changes";
