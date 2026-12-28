@@ -103,7 +103,7 @@
       var sentOther = r.sent_by && r.who_email && r.sent_by !== r.who_email;
       out += '<div class="av-row k-' + esc(r.kind) + '" data-i="' + i + '">' +
         '<span class="av-t">' + esc(when(r.at)) + '</span>' +
-        '<span class="av-pc" title="' + esc((r.windows_user ? 'Windows user ' + r.windows_user + ' · ' : '') + 'Neo Service ' + (r.version || '?')) + '">' + esc(r.pc || pcName(r.device_id)) + '</span>' +
+        '<span class="av-pc" title="' + esc((r.windows_user ? 'Windows user ' + r.windows_user + ' · ' : '') + 'Neo OS ' + (r.version || '?')) + '">' + esc(r.pc || pcName(r.device_id)) + '</span>' +
         '<span class="av-who">' + esc(who) + (sentOther ? ' <em title="sent by ' + esc(r.sent_by) + '">*</em>' : '') + '</span>' +
         '<span class="av-k">' + esc(KIND_LABEL[r.kind] || r.kind) + '</span>' +
         '<span class="av-s">' + esc(r.summary || '') + '</span>' +

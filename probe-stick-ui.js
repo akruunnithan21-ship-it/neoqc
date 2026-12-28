@@ -1,5 +1,5 @@
 /*
-  Neo Service 1.26 — Settings → Updates & about → Neo Probe: make or update the
+  Neo OS 1.26 — Settings → Updates & about → Neo Probe: make or update the
   probe USB stick. The work happens in the main process (probe-stick.js); this
   draws it. Also the notice when an old probe stick is plugged in.
 
@@ -220,7 +220,7 @@
       else if (act === 'cancel') { if (model.job) model.job.stopping = true; draw(); var i = ipc(); if (i) i.invoke('stick:cancel').catch(function () {}); }
       else if (act === 'page') {
         try { require('electron').shell.openExternal(RELEASES); }
-        catch (x) { toast('Open the Neo Service releases page in your browser to get Neo Probe.', 'info', 'usb'); }
+        catch (x) { toast('Open the Neo Tokyo releases page in your browser to get Neo Probe.', 'info', 'usb'); }
       }
     });
   }

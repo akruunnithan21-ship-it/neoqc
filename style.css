@@ -623,6 +623,12 @@
       linear-gradient(180deg, #0A0E17 0%, #060910 100%);
   }
 
+  /* The drawing fills the window (neo-splash.js); the title bar's buttons stay on top, without its strip. */
+  #splash-screen > div.nl { position: fixed; z-index: 1; }
+  body > .nl { z-index: 9000; }
+  body:has(#splash-screen.active) .custom-titlebar, body:has(> .nl) .custom-titlebar { z-index: 9100; background: transparent; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body:has(#splash-screen.active) .titlebar-drag-area > *, body:has(> .nl) .titlebar-drag-area > * { visibility: hidden; }
+
   #splash-screen.splash-fade-out {
     opacity: 0;
   }
@@ -5644,7 +5650,7 @@ body.dark-mode .portcert-summary.all-good { color: #34d399; }
    is a sibling of the screens, not a wrapper, so no screen's own layout had to
    change — each is still a full-height flex column, exactly as before.
    ══════════════════════════════════════════════════════════════════════════ */
-:root { --rail-w: 76px; }
+:root { --rail-w: 64px; }   /* Neo OS: the same width as the Sales rail, so switching modules never shifts the page */
 
 .app-rail {
   position: fixed;

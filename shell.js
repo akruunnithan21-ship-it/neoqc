@@ -283,6 +283,7 @@
     builds: '<path d="M9 3.5h6"/><path d="M10 3.5v6L5 18a2 2 0 0 0 1.7 3h10.6A2 2 0 0 0 19 18l-5-8.5v-6"/><path d="M7.4 15h9.2"/>',
     care: '<path d="M4 13.5v-1.5a8 8 0 0 1 16 0v1.5"/><path d="M4 13.5h2.6a1 1 0 0 1 1 1v3.6a1 1 0 0 1-1 1H5.8A1.8 1.8 0 0 1 4 17.3z"/><path d="M20 13.5h-2.6a1 1 0 0 0-1 1v3.6a1 1 0 0 0 1 1h.8a1.8 1.8 0 0 0 1.8-1.8z"/><path d="M18.6 19.1c-.6 1.4-2 2.1-4 2.1h-1.4"/>',
     service: '<path d="M14.6 6.4a4 4 0 0 0-5.3 5.2l-5.6 5.6a1.9 1.9 0 0 0 2.7 2.7l5.6-5.6a4 4 0 0 0 5.2-5.3l-2.5 2.5-2.4-.4-.4-2.4z"/>',
+    erp: '<path d="M12 3.5 3.5 8 12 12.5 20.5 8z"/><path d="M3.5 12 12 16.5 20.5 12"/><path d="M3.5 16 12 20.5 20.5 16"/>',
     rma: '<path d="M20.5 7.8 12 3.2 3.5 7.8v8.4l8.5 4.6 8.5-4.6z"/><path d="M3.5 7.8 12 12.4l8.5-4.6"/><path d="M12 12.4v8.4"/><path d="m7.8 5.5 8.5 4.6"/>',
     neohr: '<circle cx="9" cy="8" r="3.4"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M15.6 4.8a3.4 3.4 0 0 1 0 6.4"/><path d="M17.8 14.3A6.2 6.2 0 0 1 21.2 20"/>',
     bench: '<path d="M4.6 17.5a8.5 8.5 0 1 1 14.8 0"/><path d="m12 13.5 3.8-3.8"/><circle cx="12" cy="13.5" r="1.4"/>',
@@ -298,6 +299,7 @@
   function railTitle(e) {
     if (e.id === 'bench') return 'Open the Testing Client';
     if (e.id === 'superadmin') return 'Super admin: every admin tool in one place';
+    if (e.id === 'erp') return 'ERP: Sales, Stock, Buying, Accounts, HR and the rest';
     if (e.id === 'help') return 'Help: guides for every screen (F1)';
     return e.label || e.id;
   }
@@ -445,6 +447,11 @@
     var cfg = railSections()[section];
     if (!cfg) return;
     rememberScroll();
+    // The ERP opens over the screen that is already there, so nothing on it is lost (a test, a half-filled form).
+    if (cfg.mode === 'erp' && typeof currentMode !== 'undefined' && currentMode && currentMode !== 'erp') {
+      if (window.NeoSplash) window.NeoSplash.erp();
+      webToken().then(function (token) { window.NeoBridgeSend('web:open', { page: 'home', token: token }); }); return;
+    }
     if (typeof switchScreen === 'function') switchScreen(cfg.mode);
     // switchScreen calls syncRail, which sets currentSection to wherever we
     // actually landed. If the registry gate refused this section, we are not

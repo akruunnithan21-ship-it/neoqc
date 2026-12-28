@@ -2067,7 +2067,7 @@ window.NeoInvoiceRead = async function (opts) {
     if (pdf.error) throw new Error(pdf.error);
   }
   if (!window.NeoQcInvoiceImport || typeof window.NeoQcInvoiceImport.invoiceItems !== 'function') {
-    throw new Error('The invoice reader is not loaded. Restart Neo Service.');
+    throw new Error('The invoice reader is not loaded. Restart Neo OS.');
   }
   const name = pdf.name || 'invoice.pdf';
   const bytes = pdf.bytes instanceof Uint8Array ? pdf.bytes : new Uint8Array(pdf.bytes || []);
@@ -2464,10 +2464,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   updateTimeDisplay();
   setInterval(updateTimeDisplay, 60000);
 
-  // Hold splash for at least 4200ms so the staged entrance animation plays
+  // Hold splash for at least 2600ms so the loading screen's movement plays
   // out fully. If boot took longer than that already, we switch immediately.
   const elapsed = Date.now() - bootStart;
-  const minSplash = 4200;
+  const minSplash = 2600;
   if (elapsed < minSplash) {
     await new Promise(resolve => setTimeout(resolve, minSplash - elapsed));
   }
@@ -2633,7 +2633,7 @@ function stampAppVersion(version) {
   if (!v) { try { v = require('./package.json').version; } catch (e) {} }
   if (!v) return;
   document.querySelectorAll('[data-app-version]').forEach(el => { el.textContent = 'v' + v; });
-  document.querySelectorAll('[data-app-version-label]').forEach(el => { el.textContent = 'Launch Neo Service v' + v; });
+  document.querySelectorAll('[data-app-version-label]').forEach(el => { el.textContent = 'Launch Neo OS v' + v; });
 }
 
 // Save DB back to local storage. db:write is atomic and returns
@@ -2721,7 +2721,14 @@ function switchScreen(mode, selectedId = null) {
     activity('screen', 'Opened ' + (SCREEN_WORDS[mode] || mode) + (mode === 'client-console' && selectedId ? ' for build ' + ticketCode(selectedId) : ''),
       { screen: mode }, mode === 'client-console' && selectedId ? String(selectedId) : null);
   }
+  // Neo OS: back and forward between screens (title bar top left, Alt+Left/Right, the mouse's side buttons).
+  const nav = screenNavState();
+  if (!nav.moving && currentMode && currentMode !== mode && NON_OFFICE_MODES.indexOf(currentMode) === -1) {
+    nav.back.push(currentMode); if (nav.back.length > 30) nav.back.shift(); nav.fwd = [];
+  }
+  nav.moving = false;
   currentMode = mode;
+  updateScreenNav();
   // 1.21 — what the crash log says the app was doing, and where a crash returns to.
   try {
     ipcRenderer.send('crash:screen', mode + (mode === 'client-console' && selectedId ? ' (build ' + selectedId + ')' : ''));
@@ -2793,6 +2800,12 @@ function switchScreen(mode, selectedId = null) {
       window.NeoQcServiceUI.ensureServiceLoaded()
         .catch(e => console.warn('service load failed:', e && e.message));
     }
+  } else if (mode === 'erp') {
+    // The ERP is the website's Home and modules, laid over the whole window by web-main.js. This screen only shows
+    // underneath while it opens.
+    document.getElementById('erp-screen').classList.add('active');
+    if (window.NeoSplash) window.NeoSplash.erp();
+    webToken().then((token) => ipcRenderer.send('web:open', { page: 'home', token }));
   } else if (mode === 'rma') {
     // RMA — parts on warranty claims. Anyone with an RMA role (the registry
     // gate above has run). Its own tables, its own module; no build sync path.
@@ -2963,6 +2976,12 @@ function showLoginScreen() {
   // Whatever brings the login screen up, nothing of the last session may stay
   // on top of it (closeSessionOverlays; a no-op when nothing is open).
   closeSessionOverlays();
+  // Nobody is signed in now, so the website's modules sign out too (the next person on a shared PC must
+  // never open the ERP as the last one), and the back/forward history starts again.
+  try {
+    ipcRenderer.send('web:signed-out');
+    const nav = screenNavState(); nav.back = []; nav.fwd = []; nav.moving = true; updateScreenNav(); // moving: the next person's first screen records nothing
+  } catch (e) { /* not fatal */ }
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   const ls = document.getElementById('login-screen');
   if (ls) ls.classList.add('active');
@@ -3157,8 +3176,8 @@ function renderUserChip() {
 async function confirmSignOut() {
   const open = sessionOverlayOpen();
   const msg = open
-    ? 'Sign out of Neo Service? The open ticket or form will be closed, and anything not saved in it will be lost.'
-    : 'Sign out of Neo Service?';
+    ? 'Sign out of Neo OS? The open ticket or form will be closed, and anything not saved in it will be lost.'
+    : 'Sign out of Neo OS?';
   if (await showConfirm(msg, { title: 'Sign out', okText: 'Sign out', danger: open })) neoLogout();
 }
 
@@ -3831,7 +3850,7 @@ function renderDashboard() {
       if (assignBtn) assignBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         const Q = window.NeoQcQueue;
-        if (!Q || typeof Q.buildAction !== 'function') { showToast('Assigning is not available on this PC — restart Neo Service.', 'error'); return; }
+        if (!Q || typeof Q.buildAction !== 'function') { showToast('Assigning is not available on this PC — restart Neo OS.', 'error'); return; }
         Promise.resolve(Q.buildAction('assign', t.id))
           .then(ok => ok ? refreshTicketFromCloud(t.id).catch(() => {}).then(() => renderDashboard()) : null)
           .catch(err => showToast('That did not work: ' + opsErrText(err), 'error', 8000));
@@ -4776,7 +4795,7 @@ async function assignPickedTech(id, email, uploaded, current) {
     return;
   }
   const D = window.NeoQcData;
-  if (!D || typeof D.buildAssign !== 'function') { showToast('The technician was not set — restart Neo Service and try again.', 'error'); return; }
+  if (!D || typeof D.buildAssign !== 'function') { showToast('The technician was not set — restart Neo OS and try again.', 'error'); return; }
   try {
     ownQueueActionAt[id] = Date.now();
     const res = await D.buildAssign(id, email, current ? 'Changed in the build ticket' : '', current || '');
@@ -4813,7 +4832,7 @@ async function onTechButton(act) {
   if (techActionBusy) return;
   const Q = window.NeoQcQueue;
   if (!Q || typeof Q.buildAction !== 'function') {
-    showToast('Assigning is not available on this PC — restart Neo Service.', 'error');
+    showToast('Assigning is not available on this PC — restart Neo OS.', 'error');
     return;
   }
   techActionBusy = true;
@@ -6782,7 +6801,7 @@ async function checkDatabase(url, key) {
     if (auth.status === 401 || auth.status === 403) return 'The address answers, but the key is not right.';
     if (!auth.ok) return 'That address is not a Supabase project (it answered ' + auth.status + ').';
     const table = await ask('/rest/v1/component_prices?select=sku&limit=1');
-    if (table.status === 404) return 'It is a Supabase project, but not Neo Service’s database.';
+    if (table.status === 404) return 'It is a Supabase project, but not the Neo OS database.';
     if (!table.ok && table.status !== 401 && table.status !== 403) return 'The database answered ' + table.status + '. Try again.';
   } catch (e) { return 'Could not reach that address. Check it and the connection.'; }
   return '';
@@ -7258,7 +7277,7 @@ async function editOpsPerson(r, D) {
   const who = r.full_name || r.email;
   const seq = opsSettingsSeq;
   const UI = window.NeoQcUI;
-  if (!UI || typeof UI.dialog !== 'function') { showToast('Dialogs are not available — restart Neo Service.', 'error'); return; }
+  if (!UI || typeof UI.dialog !== 'function') { showToast('Dialogs are not available — restart Neo OS.', 'error'); return; }
   const block = opsChangeBlock(r);
   if (block) { showToast(block, 'warning'); return; }
   const self = opsIsSelf(r);
@@ -7295,7 +7314,7 @@ async function editOpsPerson(r, D) {
   body.appendChild(dl);
 
   const chkActive = opsCheck('Active — can sign in', r.active !== false, self, self ? selfNote : '');
-  const chkStaff = opsCheck('Staff — works in Neo Service (off for a new sign-up until set up)', !!r.is_staff, self, self ? selfNote : '');
+  const chkStaff = opsCheck('Staff — works in Neo OS (off for a new sign-up until set up)', !!r.is_staff, self, self ? selfNote : '');
   body.appendChild(chkActive.label);
   body.appendChild(chkStaff.label);
 
@@ -7486,8 +7505,8 @@ async function editOpsPreset(p, D) {
   const key = p ? p.key : null;              // bound before any await
   const seq = opsSettingsSeq;
   const UI = window.NeoQcUI;
-  if (!UI || typeof UI.dialog !== 'function') { showToast('Dialogs are not available — restart Neo Service.', 'error'); return; }
-  if (typeof D.presetUpsert !== 'function') { showToast('This needs the Neo Service 1.11 data layer.', 'error'); return; }
+  if (!UI || typeof UI.dialog !== 'function') { showToast('Dialogs are not available — restart Neo OS.', 'error'); return; }
+  if (typeof D.presetUpsert !== 'function') { showToast('This needs a newer part of Neo OS.', 'error'); return; }
   const cur = p || {};
   const body = opsNode('div', 'q-dlg');
   const grid = opsNode('div', 'ops-grid');
@@ -7607,7 +7626,7 @@ async function saveSettingsNow() {
     const why = await checkDatabase(newUrl, newKey);
     setDbStatus(why || 'Connected.', why ? 'bad' : 'ok');
     if (why) { showToast('Settings were not saved. ' + why, 'error', 8000); return; }
-    const yes = await showConfirm('Connect this PC to ' + newUrl + '? It is used the next time Neo Service starts.', { title: 'Change the database', okText: 'Change it', danger: true });
+    const yes = await showConfirm('Connect this PC to ' + newUrl + '? It is used the next time Neo OS starts.', { title: 'Change the database', okText: 'Change it', danger: true });
     if (!yes || !isAdminUnlocked || !isOwnerSignedIn()) return;
     // The shared address is not kept here, so this PC keeps following it.
     const shared = newUrl === dbServer.url && newKey === dbServer.anonKey;
@@ -7641,7 +7660,7 @@ async function saveSettingsNow() {
   await saveDatabase();
   document.getElementById('settings-modal').classList.remove('active');
   resetAdminLockState();
-  if (dbChanged) showToast('Saved. Restart Neo Service to use the new database.', 'info', 8000);
+  if (dbChanged) showToast('Saved. Restart Neo OS to use the new database.', 'info', 8000);
 
   if (currentMode === 'staff') {
     renderDashboard();
@@ -8667,7 +8686,7 @@ const SERVER_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none"
 let closeServerMoved = null;
 function sayServerMoved() {
   if (closeServerMoved || hasOwnServer()) return;
-  closeServerMoved = showToast('The Neo Service database has moved. Finish what you are doing, then close and open Neo Service.', 'warning', 0, { iconSvg: SERVER_ICON });
+  closeServerMoved = showToast('The Neo OS database has moved. Finish what you are doing, then close and open Neo OS.', 'warning', 0, { iconSvg: SERVER_ICON });
 }
 ipcRenderer.on('server:moved', (e, moved) => {
   if (moved) { sayServerMoved(); return; }
@@ -9696,6 +9715,90 @@ function updateTempBar(valId, barId, tempVal) {
 }
 
 // OTA update status pill (driven by autoUpdater events forwarded from main.js)
+// The website's modules open with this same sign-in (web-main.js).
+async function webToken() {
+  try { const { data } = await supabaseClient.auth.getSession(); return (data && data.session && data.session.access_token) || ''; } catch (e) { return ''; }
+}
+// A few seconds after signing in, the website sign-in gets ready in the background, so opening a module is quick.
+setInterval(async () => {
+  if (!currentProfile) { webToken.warmed = null; return; }
+  if (webToken.warmed === currentProfile.id) return;
+  webToken.warmed = currentProfile.id;
+  const token = await webToken(); if (token) { ipcRenderer.send('web:hello', { token }); }
+}, 2500);
+// The first of this app's own screens the person may open, for leaving the ERP.
+function firstOwnScreen() {
+  try {
+    const M = window.NeoQcModules;
+    const e = (M && typeof M.list === 'function' ? M.list() : [])
+      .find((x) => x && x.mode && x.mode !== 'erp' && !x.hidden && !x.spacer && canOpenOfficeMode(x.mode));
+    return e ? e.mode : '';
+  } catch (e) { return ''; }
+}
+
+// Neo OS: back and forward between the screens visited (office screens only; skips any no longer open).
+function screenNavState() { return window.__neoScreenNav || (window.__neoScreenNav = { back: [], fwd: [], moving: false }); }
+function updateScreenNav() {
+  const nav = screenNavState();
+  const b = document.getElementById('tb-nav-back'), f = document.getElementById('tb-nav-fwd');
+  if (b) b.disabled = !nav.back.length;
+  if (f) f.disabled = !nav.fwd.length;
+}
+function screenNavGo(dir) {
+  const nav = screenNavState();
+  const from = dir < 0 ? nav.back : nav.fwd, to = dir < 0 ? nav.fwd : nav.back;
+  while (from.length) {
+    const m = from.pop();
+    if (m === currentMode) continue;
+    if (NON_OFFICE_MODES.indexOf(m) === -1 && !canOpenOfficeMode(m)) continue;
+    if (currentMode) to.push(currentMode);
+    nav.moving = true;
+    switchScreen(m);
+    return;
+  }
+  updateScreenNav();
+}
+(function wireScreenNav() {
+  const b = document.getElementById('tb-nav-back'), f = document.getElementById('tb-nav-fwd');
+  if (b) b.addEventListener('click', () => screenNavGo(-1));
+  if (f) f.addEventListener('click', () => screenNavGo(1));
+  document.addEventListener('keydown', (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    e.preventDefault(); screenNavGo(e.key === 'ArrowLeft' ? -1 : 1);
+  });
+  document.addEventListener('mouseup', (e) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); screenNavGo(e.button === 3 ? -1 : 1); } });
+  updateScreenNav();
+})();
+
+window.NeoBridgeSend = (channel, data) => ipcRenderer.send(channel, data); // shell.js has no bridge of its own
+// The person's own theme and colour, saved on the server: the same on the website and on every PC they sign in to.
+// Applied without sending it back.
+ipcRenderer.on('web:look', async (event, l) => {
+  if (l && l.loading && window.NeoSplash) window.NeoSplash.save(l.loading); // the loading screen for the next start
+  if (!l || !currentProfile || !appState.settings) return;
+  window.__neoLookFromServer = true;
+  try { if (l.theme && l.theme !== themeChoiceFromSettings(appState.settings)) await setThemeChoice(l.theme); if (l.accent && l.accent !== appState.settings.accentColor) await setAccentChoice(l.accent); }
+  finally { window.__neoLookFromServer = false; }
+});
+ipcRenderer.on('web:opened', () => { if (window.NeoSplash) window.NeoSplash.done(); });
+// Leaving the ERP shows one of this app's own screens. Never routeByTier first: it may lead back to the ERP.
+function leaveErp() { const first = firstOwnScreen(); if (first) switchScreen(first); else routeByTier(); }
+ipcRenderer.on('web:problem', (event, why) => {
+  if (window.NeoSplash) window.NeoSplash.done();
+  showToast(String(why || 'That module did not open. Try again.'), 'error');
+  if (currentMode === 'erp') leaveErp();
+});
+// A website module was left: go where the person picked, or back to the screen underneath.
+ipcRenderer.on('web:closed', (event, data) => {
+  if (window.NeoSplash) window.NeoSplash.done();
+  const t = data && data.target;
+  if (t === 'bench') { const b = document.querySelector('[data-section="bench"]'); if (b) b.click(); return; }
+  if (t && t !== 'home' && canOpenOfficeMode(t)) { switchScreen(t); return; }
+  if (currentMode === 'erp') leaveErp();
+});
+
 ipcRenderer.on('update:status', (event, data) => {
   const pill = document.getElementById('update-status-pill');
   if (!pill) return;
@@ -10008,7 +10111,7 @@ async function executeDiagnosticsWorkflow(isModal) {
     btn.disabled = false;
     btn.textContent = isModal ? "Run Stress Test & Auto-Fill" : stressModeLabel(clientStressMode);
     if (pulseDot) { pulseDot.classList.remove('testing'); pulseDot.classList.add('idle'); }
-    showToast('A test is already running on this PC. Neo Service reconnected to it.', 'warning', 8000);
+    showToast('A test is already running on this PC. Neo OS reconnected to it.', 'warning', 8000);
     checkActiveBenchRun();
     return;
   }
@@ -10418,7 +10521,7 @@ async function keepInterruptedRun(run, t) {
   if (p.temps && p.temps.cpu && d.cpuTempAvg == null) { d.cpuTempMin = p.temps.cpu.min; d.cpuTempMax = p.temps.cpu.max; d.cpuTempAvg = p.temps.cpu.avg; }
   if (p.temps && p.temps.gpu && d.gpuTempAvg == null) { d.gpuTempMin = p.temps.gpu.min; d.gpuTempMax = p.temps.gpu.max; d.gpuTempAvg = p.temps.gpu.avg; }
   if (Array.isArray(run.log) && run.log.length) d.consoleLog = run.log.slice(-400);
-  addEventLog(t, `Stress run cut off during ${run.phase || 'the first step'} when Neo Service stopped — kept: ${kept.join(', ') || 'nothing had finished yet'}`, benchActor());
+  addEventLog(t, `Stress run cut off during ${run.phase || 'the first step'} when Neo OS stopped — kept: ${kept.join(', ') || 'nothing had finished yet'}`, benchActor());
   const secs = Math.max(0, Math.round((Date.parse(run.finishedAt || run.startedAt) - Date.parse(run.startedAt)) / 1000));
   t.updatedAt = new Date().toISOString();
   // recordStressRun saves and syncs the build.
@@ -10427,8 +10530,8 @@ async function keepInterruptedRun(run, t) {
     try { handleClientTicketSelect(); } catch (e) {}
   }
   showToast(kept.length
-    ? `Neo Service stopped during a stress test for ${t.customerName}. Kept what had finished: ${kept.join(', ')}.`
-    : `Neo Service stopped during a stress test for ${t.customerName}, before any part had finished.`, 'warning', 12000);
+    ? `Neo OS stopped during a stress test for ${t.customerName}. Kept what had finished: ${kept.join(', ')}.`
+    : `Neo OS stopped during a stress test for ${t.customerName}, before any part had finished.`, 'warning', 12000);
 }
 
 ipcRenderer.on('sys:diag-finished', (e, run) => {
@@ -10457,7 +10560,7 @@ function afterStartRecovery() {
         : (NON_OFFICE_MODES.indexOf(last.mode) !== -1 || canOpenOfficeMode(last.mode));
       if (ok) switchScreen(last.mode, last.id || undefined);
     }
-    showToast(`Neo Service's window stopped (${recovered}) and was reloaded. Anything finished was kept; the details are in the log for the developer.`, 'warning', 12000);
+    showToast(`The Neo OS window stopped (${recovered}) and was reloaded. Anything finished was kept; the details are in the log for the developer.`, 'warning', 12000);
   }
   setTimeout(checkActiveBenchRun, 1200);
   setTimeout(sendCrashReports, 4000);
@@ -10755,6 +10858,7 @@ async function setThemeChoice(choice) {
   appState.settings.darkMode = resolvedTheme(choice) === 'dark';
   applyThemeChoice(choice);
   renderAppearanceSettings();
+  if (!window.__neoLookFromServer) ipcRenderer.send('web:save-look', { theme: choice });
   try { await saveDatabase(); } catch (e) { console.warn('saving the theme failed:', e && e.message); }
 }
 
@@ -10764,6 +10868,7 @@ async function setAccentChoice(color) {
   appState.settings.accentColor = color;
   applyAccentColor(color);
   renderAppearanceSettings();
+  if (!window.__neoLookFromServer) ipcRenderer.send('web:save-look', { accent: color });
   try { await saveDatabase(); } catch (e) { console.warn('saving the accent colour failed:', e && e.message); }
 }
 

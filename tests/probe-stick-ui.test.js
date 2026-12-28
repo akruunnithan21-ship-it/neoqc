@@ -43,7 +43,7 @@ function app(opts) {
       if (script === S.RENAME) { a.sticks[o.env.NEO_STICK].label = o.env.NEO_LABEL; return { ok: true, data: { ok: true } }; }
       if (opts.scanFails) return { ok: false, error: 'timeout' };
       return { ok: true, data: { sticks: Object.keys(a.sticks).map((l) => ({ letter: l, label: a.sticks[l].label, size: 15461882265, free: 900 * MB,
-        files: fs.existsSync(path.join(home, l, 'Start Neo Probe.exe')) ? { name: 'Start Neo Probe.exe', size: 9, version: '1.26.0', product: 'Neo Service' } : (a.sticks[l].files || []) })) } };
+        files: fs.existsSync(path.join(home, l, 'Start Neo Probe.exe')) ? { name: 'Start Neo Probe.exe', size: 9, version: '1.26.0', product: 'Neo OS' } : (a.sticks[l].files || []) })) } };
     },
     fetch: async (url) => {
       if (opts.offline) throw new Error('offline');
@@ -141,7 +141,7 @@ test('an old probe stick on another screen: a notice, and Update does the rest',
 });
 
 test('no notice for an ordinary or current stick, without internet, or for other staff', async () => {
-  for (const o of [{ s: { label: 'PHOTOS' } }, { s: { label: 'NEO PROBE', files: [{ name: 'Start Neo Probe.exe', version: '1.26.0', size: 9, product: 'Neo Service' }] } }, { s: OLD, offline: true }, { s: OLD, may: ['service', 'rma'] }]) {
+  for (const o of [{ s: { label: 'PHOTOS' } }, { s: { label: 'NEO PROBE', files: [{ name: 'Start Neo Probe.exe', version: '1.26.0', size: 9, product: 'Neo OS' }] } }, { s: OLD, offline: true }, { s: OLD, may: ['service', 'rma'] }]) {
     const a = app(o); a.plug('E', o.s); await wait(40);
     assert.strictEqual(a.toasts.length, 0, JSON.stringify(o));
     if (o.may) assert.deepStrictEqual(a.calls, [], 'their PC does not even look');

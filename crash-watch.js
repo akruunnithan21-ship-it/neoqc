@@ -74,7 +74,7 @@ module.exports = function createCrashWatch(opts) {
       "$ErrorActionPreference='SilentlyContinue'",
       `$a=[datetime]::Parse('${from}').ToLocalTime(); $b=[datetime]::Parse('${to}').ToLocalTime()`,
       "$ev=@()",
-      "$ev+=Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=$a; EndTime=$b} | Where-Object { $_.ProviderName -in @('Application Error','Application Hang','Windows Error Reporting') -and $_.Message -match 'Neo Service|electron|Cinebench|FurMark|prime95|nvlddmkm|atidxx|amdkmdag|igdumd' }",
+      "$ev+=Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=$a; EndTime=$b} | Where-Object { $_.ProviderName -in @('Application Error','Application Hang','Windows Error Reporting') -and $_.Message -match 'Neo Service|Neo OS|electron|Cinebench|FurMark|prime95|nvlddmkm|atidxx|amdkmdag|igdumd' }",
       "$ev+=Get-WinEvent -FilterHashtable @{LogName='System'; StartTime=$a; EndTime=$b} | Where-Object { $_.Id -in @(41,4101,2004,6008,1001) -or $_.ProviderName -match 'WHEA|Display|nvlddmkm|amdkmdag|Resource-Exhaustion' }",
       "$ev | Sort-Object TimeCreated | Select-Object -First 14 | ForEach-Object { [pscustomobject]@{ at=$_.TimeCreated.ToUniversalTime().ToString('o'); id=$_.Id; source=$_.ProviderName; text=(($_.Message -split [char]10)[0..2] -join ' ').Trim() } } | ConvertTo-Json -Compress"
     ].join('; ');
@@ -136,7 +136,7 @@ module.exports = function createCrashWatch(opts) {
         at: prev.beatAt || prev.startedAt,
         version: prev.version || app.getVersion(),
         activity: prev.activity || null,
-        detail: 'Neo Service stopped without closing normally: it crashed, was ended from Task Manager or by Windows, or the PC lost power or restarted.',
+        detail: 'Neo OS stopped without closing normally: it crashed, was ended from Task Manager or by Windows, or the PC lost power or restarted.',
         dumps: crashDumpsSince(prev.startedAt)
       });
     }
@@ -156,7 +156,7 @@ module.exports = function createCrashWatch(opts) {
     wc.on('render-process-gone', (e, d) => {
       if (d && d.reason === 'clean-exit') return;
       record({ kind: 'window-crashed', reason: d && d.reason, exitCode: d && d.exitCode,
-        detail: 'The window\'s page stopped; Neo Service reloaded it.', dumps: crashDumpsSince(new Date(Date.now() - 120000).toISOString()) });
+        detail: 'The window\'s page stopped; Neo OS reloaded it.', dumps: crashDumpsSince(new Date(Date.now() - 120000).toISOString()) });
     });
     wc.on('unresponsive', () => { frozenAt = Date.now(); try { log.warn(`[crash] the window stopped responding — ${activity() || ''}`); } catch (e) { /* ignore */ } });
     wc.on('responsive', () => {

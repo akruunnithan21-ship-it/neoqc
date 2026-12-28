@@ -57,7 +57,7 @@
       id: 'bench.probe',
       module: 'bench',
       title: 'Neo Probe: test a PC from your desk',
-      summary: 'Run the bench tests on a customer\'s PC without installing Neo Service there or signing in. Neo Probe runs from a USB stick on that PC, and you run everything from your own testing console.',
+      summary: 'Run the bench tests on a customer\'s PC without installing Neo OS there or signing in. Neo Probe runs from a USB stick on that PC, and you run everything from your own testing console.',
       who: 'The Builds team (desk, technician or lead). Only the person who connected a probe, or a Builds lead, can use it.',
       screen: ['client-screen'],
       region: ['#probe-strip'],
@@ -141,10 +141,10 @@
         'Every result also prints on the QC report, under "When Each Test Ran".'
       ],
       problems: [
-        { q: '"A test is already running on this PC. Neo Service reconnected to it."', a: 'One test at a time. The live panel shows the one that is running. Wait for it, or press **Stop**.' },
+        { q: '"A test is already running on this PC. Neo OS reconnected to it."', a: 'One test at a time. The live panel shows the one that is running. Wait for it, or press **Stop**.' },
         { q: '"Cinebench is not installed on this PC." (or Prime95, FurMark, DiskSpd)', a: 'The test tools are missing on this PC. Ask the developer to install them.' },
         { q: 'Failed: "FurMark closed after … min — the graphics driver may have crashed."', a: 'Update or reinstall the graphics driver, then run it again.' },
-        { q: 'Idle temperatures: "No temperature sensor could be read"', a: 'Neo Service needs to run as administrator for the sensors.' },
+        { q: 'Idle temperatures: "No temperature sensor could be read"', a: 'Neo OS needs to run as administrator for the sensors.' },
         { q: '"The result could not be saved"', a: 'Check the internet. The test itself finished; run **Sync & Save** on the console after.' }
       ],
       related: ['testrun.stress', 'testrun.report', 'testrun.recover']
@@ -161,7 +161,7 @@
       region: ['#client-screen > header.navbar', '#client-screen .bc-hero'],
       keywords: 'testing console client test on this pc same pc right pc connected build ticket id refresh start run bench',
       before: [
-        'Do this on the build PC itself. The tests measure the machine Neo Service is running on.',
+        'Do this on the build PC itself. The tests measure the machine Neo OS is running on.',
         'The build must have its checklist ticked (see the Bench board guide). Sign in as an administrator so the sensors can be read.'
       ],
       steps: [
@@ -250,7 +250,7 @@
         { q: 'Port test: the test drive is full', a: 'Free at least 64 MB on it, or use another pendrive, then test the port again.' },
         { q: '"That is the same socket that passed as …"', a: 'You used the same port twice. Put the drive in the port named on the row.' },
         { q: '"Please select a ticket first before scanning ports."', a: 'Pick a build under **Connected build**.' },
-        { q: 'Specs detection failed', a: 'Press **🔍 Auto-Detect Local Specs** again. If it keeps failing, run Neo Service as administrator.' }
+        { q: 'Specs detection failed', a: 'Press **🔍 Auto-Detect Local Specs** again. If it keeps failing, run Neo OS as administrator.' }
       ],
       related: ['testrun.start', 'testrun.stress', 'qc.finish']
     },
@@ -268,7 +268,7 @@
       before: [
         'Run it on the build PC. Close other programs. Do not use the PC while it runs.',
         'The PC must stay on for the whole time. Extreme runs for 1 to 2 days: use it only for high-value builds.',
-        'Do not close or restart Neo Service while a test runs. If you try, it asks first. Closing stops the test before it finishes and closes Prime95, FurMark and the other test tools.'
+        'Do not close or restart Neo OS while a test runs. If you try, it asks first. Closing stops the test before it finishes and closes Prime95, FurMark and the other test tools.'
       ],
       steps: [
         { t: 'Choose a mode with the three tabs: `🌡️ Throttle`, `🛡️ Stability` or `🔥 Extreme`.' },
@@ -303,10 +303,10 @@
       ],
       problems: [
         { q: 'It refuses to start: "Diagnostic binaries missing — refusing to run with placeholder data"', a: 'The test tools are missing on this PC. Ask the developer to install them. Nothing is faked.' },
-        { q: '"Prime95 was asked for but prime95.exe was not found — Prime95 NOT RUN."', a: 'Prime95 did not run, and the report says so. In Settings, clear **Prime95 Executable** so the copy that comes with Neo Service is used, then run again. If it still happens, ask the developer to reinstall the test tools.' },
-        { q: '"A test is already running on this PC. Neo Service reconnected to it."', a: 'Only one test at a time. The running one is shown. Wait for it to finish.' },
+        { q: '"Prime95 was asked for but prime95.exe was not found — Prime95 NOT RUN."', a: 'Prime95 did not run, and the report says so. In Settings, clear **Prime95 Executable** so the copy that comes with Neo OS is used, then run again. If it still happens, ask the developer to reinstall the test tools.' },
+        { q: '"A test is already running on this PC. Neo OS reconnected to it."', a: 'Only one test at a time. The running one is shown. Wait for it to finish.' },
         { q: '"A stress test is running on this PC." when closing, restarting or updating', a: 'Press **Keep testing** and wait for the test to end. Choose the other button only if you mean to stop the test: it ends before it finishes.' },
-        { q: 'The CPU temperature box is empty', a: 'The sensor driver is not working. Run Neo Service as administrator and ask the developer to repair the sensor driver, then run again.' },
+        { q: 'The CPU temperature box is empty', a: 'The sensor driver is not working. Run Neo OS as administrator and ask the developer to repair the sensor driver, then run again.' },
         { q: 'Cinebench says no score (NOT MEASURED)', a: 'Close other programs and run **Neo Forge → CPU → Cinebench** on its own.' },
         { q: 'The window reloaded or the app closed during a run', a: 'See "If the app reloads or crashes during a test".' }
       ],
@@ -470,7 +470,7 @@
       who: 'Everyone. It happens by itself.',
       keywords: 'crash reload resume reconnect interrupted cut off power loss window stopped recovered test still running log',
       steps: [
-        { t: 'Open Neo Service again and sign in. It takes you back to the screen you were on, including the same build\'s console.' },
+        { t: 'Open Neo OS again and sign in. It takes you back to the screen you were on, including the same build\'s console.' },
         { t: 'Read the yellow message at the top. It says what happened.' },
         { t: 'Open the build\'s console. A test that is still running shows **⚡ Stress Testing… (reconnected)** and its log comes back.' },
         { t: 'A test that finished while the window was away is saved on the build for you. Wait for the green message.' },
@@ -481,7 +481,7 @@
         { look: { kind: 'text', tone: 'warning', text: '⚡ Stress Testing… (reconnected)' }, name: 'Reconnected test', means: 'The test kept running while the window reloaded. The log is replayed and "Reconnected to the test that started at …" is added.', match: '#btn-run-auto-diagnostics' },
         { look: { kind: 'text', tone: 'warning', text: 'Reconnected · running since 3:10 pm' }, name: 'Status line: reconnected', means: 'Shows the time it started and the part it is on now.', match: '#c-diagnostics-status' },
         { look: { kind: 'chip', tone: 'muted', text: 'Cut off — kept what finished' }, name: 'Cut off (on the report)', means: 'The app stopped during that run. The parts that had finished were kept; the rest are NOT MEASURED. The build\'s event log also says what was kept.', match: '#print-report-container #print-record-section' },
-        { look: { kind: 'text', tone: 'warning', text: 'Neo Service\'s window stopped … and was reloaded' }, name: 'Yellow message after a crash', means: 'The window stopped and was reloaded. Anything finished was kept. The details are saved in a crash record for the developer; they go to the server by themselves.' }
+        { look: { kind: 'text', tone: 'warning', text: 'The Neo OS window stopped … and was reloaded' }, name: 'Yellow message after a crash', means: 'The window stopped and was reloaded. Anything finished was kept. The details are saved in a crash record for the developer; they go to the server by themselves.' }
       ],
       tips: [
         'Only one test runs at a time on a PC. Starting a second one reconnects you to the first.',

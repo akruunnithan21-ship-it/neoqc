@@ -106,7 +106,7 @@
   async function open() {
     var u = U(), d = D();
     if (!u || typeof u.dialog !== 'function') { toast('The dialog kit (ops-ui.js) is not loaded.', 'error'); return; }
-    if (!d || typeof d.techRoster !== 'function') { toast('Restart Neo Service to manage technicians.', 'error'); return; }
+    if (!d || typeof d.techRoster !== 'function') { toast('Restart Neo OS to manage technicians.', 'error'); return; }
     var body = document.createElement('div');
     body.className = 'tr-dlg';
     body.innerHTML = '<p class="tr-status" role="status">Loading the technicians…</p><div class="tr-addwrap"></div><div class="tr-listwrap"></div>';

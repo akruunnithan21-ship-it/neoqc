@@ -55,7 +55,7 @@ function pc(opts) {
       const rows = Object.keys(p.sticks).filter((l) => p.letters.includes(l)).map((l) => {
         const s = p.sticks[l];
         return { letter: l, label: s.label, fs: 'FAT32', size: 16000 * MB, free: s.free,
-          files: Object.keys(s.files || {}).map((n) => Object.assign({ name: n, size: 1000, product: 'Neo Service' }, s.files[n])) };
+          files: Object.keys(s.files || {}).map((n) => Object.assign({ name: n, size: 1000, product: 'Neo OS' }, s.files[n])) };
       });
       // PowerShell hands back a bare object where a list has one item.
       return { ok: true, data: { sticks: rows.length === 1 ? rows[0] : rows } };
@@ -124,6 +124,15 @@ test('an old probe is replaced; other files, and other programs named probe, sta
     'Neo-Probe-9.9.9.exe': { version: '9.9.9', product: 'Something else' }, 'Voltage probe.exe': { version: '2.0.0' } } } } });
   assert.ok((await p.api.make('E')).ok);
   assert.deepStrictEqual(p.ls('E'), ['Neo-Probe-9.9.9.exe', 'Start Neo Probe.exe', 'Voltage probe.exe', 'notes.txt']);
+});
+
+test('a stick made by Neo Service is older than any Neo OS, whatever its number', async () => {
+  const url = BASE + 'neo-os-1.1.2/Neo-Probe-1.1.2.exe';
+  const p = pc({ release: { version: '1.1.2', url }, sticks: { E: { label: 'NEO PROBE', free: 900 * MB, files: { 'Start Neo Probe.exe': { version: '1.27.1', product: 'Neo Service' } } },
+    F: { label: 'NEO PROBE', free: 900 * MB, files: { 'Start Neo Probe.exe': { version: '1.1.2' } } } } });
+  const st = (await p.api.status(true)).sticks;
+  assert.deepStrictEqual(st.map((s) => [s.state, s.probe.version]), [['old', '1.27.1'], ['current', '1.1.2']]);
+  assert.ok((await p.api.make('E')).ok);
 });
 
 test('the older download is removed from this PC when a newer probe comes out', async () => {

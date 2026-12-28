@@ -656,7 +656,7 @@
     if (!v && !tiles) return '<p class="bs-muted">Not tested yet. The result appears here after the diagnostics run on the bench.</p>';
     var br = (t.diagnostics && t.diagnostics.benchRun) || null;
     var runLine = br && (br.by || br.pc || br.finishedAt)
-      ? '<p class="bs-run">Last bench run ' + esc([br.finishedAt ? fmtWhen(br.finishedAt) : '', br.by ? 'by ' + br.by : '', br.pc ? 'on ' + br.pc : '', br.app ? 'Neo Service ' + br.app : ''].filter(Boolean).join(' · ')) + '</p>'
+      ? '<p class="bs-run">Last bench run ' + esc([br.finishedAt ? fmtWhen(br.finishedAt) : '', br.by ? 'by ' + br.by : '', br.pc ? 'on ' + br.pc : '', br.app ? 'Neo OS ' + br.app : ''].filter(Boolean).join(' · ')) + '</p>'
       : '';
     return (v ? qcItemsHtml(vw) : '') + tiles + runLine;
   }

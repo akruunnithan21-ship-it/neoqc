@@ -20,7 +20,7 @@
         { t: 'Under **Size**, pick `90%`, `100%`, `110%` or `125%` if the text is too small or too large.' },
         { t: '**Change my PIN:** type your current PIN, then the new one twice. The new PIN is 6 digits (8 for leads at rank 4 and above). Press **Change PIN**.', tip: 'Avoid 111111 or 123456. The app refuses easy ones.' },
         { t: '**My profile:** press **Choose a photo** to pick a picture from this PC, or **Remove photo**. Type or change your **Mobile number**. Press **Save**.', tip: 'The picture is cut to a square for you. Your name, designation, department and email are shown there too; the IT department changes those.' },
-        { t: '**Check for updates** looks for a newer Neo Service. **What\'s new** shows the notes for this version.' },
+        { t: '**Check for updates** looks for a newer Neo OS. **What\'s new** shows the notes for this version.' },
         { t: '**Sign out** asks you to confirm. Anything open and not saved is lost, so save first.' }
       ],
       signs: [
@@ -29,7 +29,7 @@
         { look: { kind: 'text', tone: 'danger', text: 'Sign out' }, name: 'Sign out turns red when you point at it', means: 'It ends your session on this PC only. Your phone and the website stay signed in.', match: '#account-menu [data-am="out"]' }
       ],
       tips: [
-        'The same PIN signs you in to Neo Service, the NeoHR app and the staff website. Nobody else can see it.',
+        'The same PIN signs you in to Neo OS, the NeoHR app and the staff website. Nobody else can see it.',
         'A rank 5 account also has an **Activity log** row here.'
       ],
       problems: [
@@ -110,7 +110,7 @@
         { t: '**People & access.** The practice-data switch is here: `Show demo service and RMA data` fills Service and RMA with practice tickets. Real tickets come back when you turn it off. Rank 4 and above also see the People list and the designation presets.' },
         { t: '**QC & Testing.** The game FPS settings (`Recording length`, `Time to switch to the game`) apply at once. Temperature limits, benchmark pass marks, the default stress-test length and `Auto-Generate PDF on Completion` save with **Save Settings**.' },
         { t: '**Tracker portal.** The customer tracking site, and how soon before a deadline a build is flagged as urgent.' },
-        { t: '**Updates & about.** **Check for updates**, **What\'s new**, which version this is, **Open the log folder** and **Restart Neo Service**. Restarting closes what is open. **Neo Probe** makes the USB stick for testing a customer\'s PC from your desk.' },
+        { t: '**Updates & about.** **Check for updates**, **What\'s new**, which version this is, **Open the log folder** and **Restart Neo OS**. Restarting closes what is open. **Neo Probe** makes the USB stick for testing a customer\'s PC from your desk.' },
         { t: '**System.** Tool paths for the test programs, and Data Management (see the warning below). The database box is locked.' },
         { t: 'Press **Save Settings** for anything that is not instant. × closes without saving the fields you typed.' }
       ],
@@ -197,7 +197,7 @@
       ],
       tips: [
         'Tickets that were already saved to the cloud come back at the next sync. Tickets that were never saved to the cloud do not.',
-        'A save that could not reach the cloud is sent again by itself, about every 15 seconds, once the connection is back. Keep Neo Service open until it has gone.',
+        'A save that could not reach the cloud is sent again by itself, about every 15 seconds, once the connection is back. Keep Neo OS open until it has gone.',
         'If you did this by mistake, do not create new tickets. Tell a lead.'
       ],
       related: ['acct.settings']
@@ -221,7 +221,7 @@
         { t: 'Press **Refresh** in the bell panel for the latest. It also refreshes every minute.' },
         { t: '**An update.** When the pill at the top says `Update vX found`, click it. It downloads. Then it says `Update vX ready — restart to install`.' },
         { t: 'Save what you are doing, then click the green pill (or answer **Restart Now** in the box that appears). Pick **Later** if you are busy.' },
-        { t: '**What\'s new.** After a restart, a window called **NEO SERVICE UPDATED** lists what changed. Press the **Launch Neo Service** button to close it. It does not show again for this version. Open it any time from your account menu or from **Settings** → **Updates & about**.' }
+        { t: '**What\'s new.** After a restart, a window called **NEO OS UPDATED** lists what changed. Press the **Launch Neo OS** button to close it. It does not show again for this version. Open it any time from your account menu or from **Settings** → **Updates & about**.' }
       ],
       signs: [
         { look: { kind: 'dot', tone: 'danger', text: '3' }, name: 'Red number on the bell', means: 'How many flags are open (9+ if more than nine).', match: '#notif-badge' },
@@ -291,7 +291,7 @@
         { t: 'On **Activity**, events are listed by day: time, PC, person, what happened, and a build code.' },
         { t: 'Narrow it with the filters: PC, Person, Build, What (sign-ins, stress tests and so on), Day and Words.' },
         { t: 'Click a row to open its details. Click a build code to filter by that build.' },
-        { t: 'On **PCs**, see every PC that runs Neo Service: its Windows user, version, who used it last, last seen and first seen. Click a PC to see its activity.' },
+        { t: 'On **PCs**, see every PC that runs Neo OS: its Windows user, version, who used it last, last seen and first seen. Click a PC to see its activity.' },
         { t: 'On **Crashes**, see why the app stopped on a PC, and what was happening.' },
         { t: 'Press **Refresh** for the latest. **Show more** loads older events.' }
       ],

@@ -140,10 +140,39 @@ test('other desk staff are unchanged: no Customer desk, same home', async functi
   assert.strictEqual(M.onRail('overview'), true);
 });
 test('leads can open the Customer desk, and still land on Overview', async function () {
-  var M = await as({ id: 'u-lead', designation: 'Owner', tier: 5, active: true }, { tier: 5 });
+  var M = await as({ id: 'u-lead', designation: 'Service Head', tier: 3, active: true }, { tier: 3 });
   assert.strictEqual(M.canOpen('care'), true);
   assert.strictEqual(M.firstHome(), 'overview');
   assert.strictEqual(M.onRail('bench'), true);
+});
+// Neo OS: owners and super admins land on the ERP, on its Home.
+test('owners land on the ERP and keep the Customer desk and Bench', async function () {
+  var M = await as({ id: 'u-owner', designation: 'Owner', tier: 5, active: true }, { tier: 5 });
+  assert.strictEqual(M.canOpen('care'), true);
+  assert.strictEqual(M.canOpen('erp'), true);
+  assert.strictEqual(M.firstHome(), 'erp');
+  assert.strictEqual(M.onRail('bench'), true);
+});
+// Neo OS: the sales side lands on the ERP; the website decides which modules they have.
+test('the sales side lands on the ERP; everyone else keeps their own screen', async function () {
+  var sideDesignations = ['Sales Executive', 'Pre-Sales Executive', 'Sales Head', 'Accountant', 'Marketing Head', 'Solutions Engineer', 'CEO'];
+  for (var i = 0; i < sideDesignations.length; i++) {
+    var M = await as({ id: 'u-s' + i, designation: sideDesignations[i], tier: 1, active: true }, { tier: 1 });
+    assert.strictEqual(M.firstHome(), 'erp', sideDesignations[i]);
+  }
+  var T = await as(Object.assign({}, APARNA, { designation: 'Technician' }), DESK);
+  assert.strictEqual(T.firstHome(), 'service');
+  var C = await as(APARNA, DESK);
+  assert.notStrictEqual(C.firstHome(), 'erp');
+});
+// 26 Dec 2026: modules follow the designation.
+test('one ERP button, for everyone signed in; Sales and Modules are no longer on the rail', async function () {
+  var no = ['Procurement Head', 'Service Engineer', 'Logistics Associate', 'Creative Associate — Marketing', 'Customer Success Executive', 'RMA Coordinator & QC Lead'];
+  for (var i = 0; i < no.length; i++) { var M = await as({ id: 'u-n' + i, designation: no[i], tier: 2, active: true }, { tier: 2 }); assert.strictEqual(M.canOpen('erp'), true, no[i]); assert.notStrictEqual(M.firstHome(), 'erp', no[i]); assert.strictEqual(M.canOpen('sales'), false); assert.strictEqual(M.canOpen('web'), false); }
+  var C = await as({ id: 'u-cto', designation: 'CTO, Founder', tier: 4, active: true }, { tier: 4 });
+  assert.strictEqual(C.canOpen('erp'), true); assert.strictEqual(C.firstHome(), 'overview');
+  var D = await as({ id: 'u-dev', designation: 'ERP developer', tier: 5, active: true }, { tier: 5 });
+  ['overview', 'care', 'builds', 'service', 'rma', 'erp', 'bench', 'superadmin'].forEach(function (id) { assert.strictEqual(D.canOpen(id), true, id); });
 });
 test('a lead whose designation says customer success keeps the full app', async function () {
   var M = await as(Object.assign({}, APARNA, { tier: 3 }), DESK);

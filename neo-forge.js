@@ -287,7 +287,7 @@
     endLive();
     // the console moved away while the probe runs it: it carries on there
     if (res && res.keepsRunning) { toast(res.error, 'info'); render(); return; }
-    if (res && res.busy) { toast('A test is already running on this PC. Neo Service reconnected to it.', 'warning'); render(); checkRunning(); return; }
+    if (res && res.busy) { toast('A test is already running on this PC. Neo OS reconnected to it.', 'warning'); render(); checkRunning(); return; }
     if (!res || !res.success) { toast('Neo Forge could not run that test: ' + ((res && res.error) || 'unknown error'), 'error'); render(); return; }
     try { await saveResult(res); } catch (e) { toast('The result could not be saved: ' + e.message, 'error'); }
     if (res.runId) { try { ipc.send('diag:ack-run', res.runId); } catch (e) { /* ignore */ } }
@@ -315,7 +315,7 @@
         if (!i || i.ok === false) res = { verdict: 'fail', summary: (i && i.error) || 'The temperatures could not be read.' };
         else {
           var hot = (i.cpuC != null && i.cpuC >= 60) || (i.gpuC != null && i.gpuC >= 60);
-          if (i.cpuC == null && i.gpuC == null) res = { verdict: 'fail', summary: 'No temperature sensor could be read. Neo Service needs to run as administrator for the sensors.' };
+          if (i.cpuC == null && i.gpuC == null) res = { verdict: 'fail', summary: 'No temperature sensor could be read. Neo OS needs to run as administrator for the sensors.' };
           else res = { verdict: hot ? 'warn' : 'measured', summary: 'At rest: CPU ' + (i.cpuC != null ? i.cpuC + '°C' : 'not read') + ', GPU ' + (i.gpuC != null ? i.gpuC + '°C' : 'not read') + (hot ? ' — high for an idle PC.' : '.'),
             temps: { cpu: i.cpuC != null ? { min: i.cpuC, max: i.cpuC, avg: i.cpuC } : null, gpu: i.gpuC != null ? { min: i.gpuC, max: i.gpuC, avg: i.gpuC } : null } };
         }
@@ -345,7 +345,7 @@
     var res = run.result || null;
     if (run.interrupted || !res) {
       res = { runId: run.id, ticketId: run.ticketId, testId: run.mode, part: (testById(run.mode) || {}).part, label: run.label,
-        verdict: 'stopped', summary: 'Cut off when Neo Service stopped' + (run.phase ? ' (' + run.phase + ')' : '') + '.',
+        verdict: 'stopped', summary: 'Cut off when Neo OS stopped' + (run.phase ? ' (' + run.phase + ')' : '') + '.',
         startedAt: run.startedAt, finishedAt: run.finishedAt, temps: run.partial && run.partial.temps ? run.partial.temps : null };
     }
     var saved = false;

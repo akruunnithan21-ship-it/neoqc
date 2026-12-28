@@ -33,7 +33,11 @@
   var MODULE_KEYS = ['service', 'rma', 'qc', 'neohr'];
   var ROLE_RANK = { desk: 1, tech: 2, lead: 3 };
   var LEVELS = ['junior', 'senior'];
-  var OFFICE_MODES = ['care', 'overview', 'queue', 'staff', 'service', 'rma', 'neohr'];
+  var OFFICE_MODES = ['care', 'overview', 'queue', 'staff', 'service', 'rma', 'neohr', 'erp'];
+  // Neo OS: designations on the sales side, who land on the ERP after signing in.
+  var SALES_SIDE_RE = /\b(pre-?\s?sales|sales|accounts?|accountant|finance|marketing|solutions engineer|ceo)\b/i;
+  // The creative team is in marketing but works elsewhere (26 Dec 2026).
+  function salesSide(p) { var d = String((p && p.designation) || ''); return SALES_SIDE_RE.test(d) && !/creative/i.test(d); }
 
   // Rail order. `needs` is read only by canOpen() below; the rail never
   // interprets it itself, so the rule lives in one function. Shapes:
@@ -45,7 +49,8 @@
     { id: 'overview', label: 'Overview', icon: '◎', screenId: 'overview-screen', mode: 'overview', needs: { any: true } },
     // 1.18 — the Customer desk (owner, 28 Nov 2026): builds, service and RMA
     // per customer, for the customer success head. canOpen() has its rule.
-    { id: 'care',     label: 'Customers', icon: '☎', screenId: 'care-screen',    mode: 'care', needs: { any: true } },
+    // Neo OS: "Clients" on the 64 px rail ("Customers" is too wide; the Sales rail says Clients too).
+    { id: 'care',     label: 'Clients', icon: '☎', screenId: 'care-screen',    mode: 'care', needs: { any: true } },
     // The work queue (1.11) is gone: builds left it in 1.12.3 and service in
     // 1.12.5 (sql/service-direct-assign.sql). The desk assigns every job, so
     // the screen is hidden: nobody opens it and it is never a landing screen.
@@ -55,6 +60,9 @@
     { id: 'builds',   label: 'QC',       icon: '🧪', screenId: 'staff-screen',    mode: 'staff',    needs: { module: 'qc', role: 'desk' } },
     { id: 'service',  label: 'Service',  icon: '🔧', screenId: 'service-screen',  mode: 'service',  needs: { module: 'service', role: 'desk' } },
     { id: 'rma',      label: 'RMA',      icon: '📦', screenId: 'rma-screen',      mode: 'rma',      needs: { module: 'rma', role: 'desk' } },
+    // 28 Dec 2026: one ERP button in place of Sales and Modules. It opens the website's Home, inside this window (web-main.js),
+    // with the modules that person has; Sales is one of them. The website's server decides who has what (neo-web/modules.js).
+    { id: 'erp',      label: 'ERP',      icon: '◍', screenId: 'erp-screen',      mode: 'erp',      needs: { any: true } },
     // NeoHR (v1.11): the people side — who is at work today, everyone's work
     // logs and field activity, and the NeoHR phone app. It shows every
     // person's logs, so only tier 3+ (heads) or a NeoHR lead (HR) opens it —
@@ -367,6 +375,8 @@
     if (!p || p.active === false) return null;
     if (phoneOnly(p)) return null;
     var t = tierOf(p);
+    // Neo OS: owners, super admins and the sales side land on the ERP, whose Home shows their modules.
+    if (t >= 5 || salesSide(p)) return 'erp';
     if (t >= 3) return 'overview';
     if (edition(p) === 'care' && canOpen('care', p)) return 'care';
     var pl = pools(p);

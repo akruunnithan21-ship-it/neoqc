@@ -41,11 +41,13 @@ const crypto = require('crypto');
 const REPO = 'akruunnithan21-ship-it/neoqc';
 const LATEST_URL = 'https://api.github.com/repos/' + REPO + '/releases/latest';
 const DOWNLOAD_BASE = 'https://github.com/' + REPO + '/releases/download/';
+const TAG = 'neo-os-';
 const ASSET = /^Neo-Probe-(\d+\.\d+\.\d+)\.exe$/;
 const STICK_FILE = 'Start Neo Probe.exe';     // "Probe" in the name is what starts probe mode (main.js PROBE_MODE)
 const PART_FILE = 'Start Neo Probe.part';
 const LABEL = 'NEO PROBE';                    // FAT32 allows 11 characters
-const PRODUCT = 'Neo Service';                // the exe's own product name
+const PRODUCT = 'Neo OS';                     // the exe's own product name
+const OLD_PRODUCT = 'Neo Service';            // up to 1.27.1: always older than any Neo OS, whatever its number
 const OUR_NAME = /^(start neo probe|neo[- ]probe(-\d+\.\d+\.\d+)?)( ?\(\d+\)| - copy)?\.exe$/i;
 const SPARE = 16 * 1024 * 1024;               // left free on the stick
 const LATEST_FOR = 10 * 60 * 1000;
@@ -105,11 +107,13 @@ function createStick(deps) {
 
   // One probe per stick is what the screen talks about: the newest of ours.
   function shape(raw) {
-    const ours = list(raw.files).filter((f) => f && OUR_NAME.test(String(f.name || '')) && String(f.product || '') === PRODUCT);
+    const ours = list(raw.files).filter((f) => f && OUR_NAME.test(String(f.name || '')) && [PRODUCT, OLD_PRODUCT].includes(String(f.product || '')))
+      .map((f) => ({ name: f.name, size: f.size, version: String(f.product) === OLD_PRODUCT ? '0.' + version(f.version) : version(f.version), was: version(f.version) }));
     const best = ours.slice().sort((a, b) => compareVersions(b.version, a.version))[0] || null;
     return {
       letter: String(raw.letter || '').toUpperCase(), label: String(raw.label || ''), size: num(raw.size), free: num(raw.free),
-      probe: best ? { name: String(best.name), version: version(best.version), size: num(best.size) } : null,
+      probe: best ? { name: String(best.name), version: best.was, size: num(best.size) } : null,
+      rank: best ? best.version : '',
       ours: ours.map((f) => ({ name: String(f.name), size: num(f.size) }))
     };
   }
@@ -133,7 +137,7 @@ function createStick(deps) {
     if (!force && release && now() - release.at < LATEST_FOR) return release;
     let body = null;
     try {
-      const res = await deps.fetch(LATEST_URL, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Neo-Service' } });
+      const res = await deps.fetch(LATEST_URL, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Neo-OS' } });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       body = await res.json();
     } catch (e) {
@@ -145,7 +149,8 @@ function createStick(deps) {
     const v = ASSET.exec(a.name)[1];
     const sha = /^sha256:([0-9a-f]{64})$/i.exec(String(a.digest || ''));
     const url = String(a.browser_download_url || '');
-    if (!sha || !num(a.size) || url !== DOWNLOAD_BASE + 'v' + v + '/' + a.name) {
+    // The release's name: neo-os-1.1.2 (v1.27.1 and before for Neo Service; v1.1.2 was used long ago).
+    if (!sha || !num(a.size) || ![TAG, 'v'].some((t) => url === DOWNLOAD_BASE + t + v + '/' + a.name)) {
       log.warn('[stick] release ' + v + ' cannot be checked (fingerprint, size or address).');
       throw new StickError('unsafe', 'This download cannot be checked, so it was not used. Tell the app\'s developer.');
     }
@@ -157,7 +162,7 @@ function createStick(deps) {
   function withState(sticks, rel) {
     return sticks.map((s) => {
       let state = 'empty';
-      if (s.probe) state = !rel ? 'unknown' : (compareVersions(s.probe.version, rel.version) < 0 ? 'old' : 'current');
+      if (s.probe) state = !rel ? 'unknown' : (compareVersions(s.rank, rel.version) < 0 ? 'old' : 'current');
       // A name that is not ours to double-click counts as something to tidy.
       const tidy = !!(s.probe && (s.probe.name !== STICK_FILE || s.ours.length > 1));
       return { letter: s.letter, label: s.label, size: s.size, free: s.free, probe: s.probe, state, tidy };
@@ -202,7 +207,7 @@ function createStick(deps) {
     let got = 0;
     try {
       let res;
-      try { res = await deps.fetch(rel.url, { signal, cache: 'no-store', headers: { 'User-Agent': 'Neo-Service' } }); if (!res.ok || !res.body) throw new Error('HTTP ' + res.status); }
+      try { res = await deps.fetch(rel.url, { signal, cache: 'no-store', headers: { 'User-Agent': 'Neo-OS' } }); if (!res.ok || !res.body) throw new Error('HTTP ' + res.status); }
       catch (e) { stopIf(signal); throw e; }
       const fh = await fs.promises.open(part, 'w');
       try {

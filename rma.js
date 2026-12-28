@@ -1413,7 +1413,7 @@
           '<thead><tr><th scope="col">Brand</th><th scope="col">Warranty</th><th scope="col">Invoice</th><th scope="col">Goes to</th><th></th></tr></thead>' +
           '<tbody>' + brandRows + '</tbody></table></div>'
         : '<div class="rma-empty-big">No brand matches that search.</div>') +
-      (others.length ? '<details class="rma-other-vendors"><summary>Other vendors (' + others.length + '): brands and distributors from before 1.15</summary>' +
+      (others.length ? '<details class="rma-other-vendors"><summary>Other vendors (' + others.length + '): brands and distributors from the older list</summary>' +
         '<div class="rma-table-wrap"><table class="rma-table"><thead><tr><th scope="col">Name</th><th scope="col">Name customers see</th><th scope="col">Kind</th>' +
         '<th scope="col" class="num">Open parts</th><th></th></tr></thead><tbody>' + others.map(function (v) {
           var s4 = stats[String(v.id)] || { open: 0 };
@@ -1912,7 +1912,7 @@
   // OCR for scanned bills) and shared/invoice-import.js (header + products).
   // Used by the New RMA form, the part's Details tab and the bill check.
   function invoiceReader() { return typeof window.NeoInvoiceRead === 'function' ? window.NeoInvoiceRead : null; }
-  var NO_READER = 'Reading an invoice works in the Neo Service app on a PC.';
+  var NO_READER = 'Reading an invoice works in the Neo OS app on a PC.';
   var pendingInvoice = null;          // { unitId, file }: added to the Photos tab when it opens
   function same(a, b) { return String(a || '').toLowerCase().replace(/[\s\-_.]/g, '') === String(b || '').toLowerCase().replace(/[\s\-_.]/g, ''); }
   function snKey(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }

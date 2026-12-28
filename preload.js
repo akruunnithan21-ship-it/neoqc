@@ -59,7 +59,8 @@ const SEND = new Set([
   'crash:screen', 'crash:sent',
   'diag:ack-run',
   'update:check', 'update:download', 'update:install',
-  'win:close', 'win:maximize', 'win:minimize'
+  'win:close', 'win:maximize', 'win:minimize',
+  'web:open', 'web:hello', 'web:save-look', 'web:signed-out'  // the website's modules in this window (web-main.js)
 ]);
 
 // Main → page (webContents.send).
@@ -70,7 +71,10 @@ const EVENTS = new Set([
   'sys:diag-phase',          // 1.23: the Testing console's countdown waits for the stress phase
   'forge:log',
   'server:moved',            // the shared database address changed: restart to follow
-  'stick:plugged', 'stick:progress'   // 1.26: making a Neo Probe stick
+  'stick:plugged', 'stick:progress',  // 1.26: making a Neo Probe stick
+  'web:opened',              // the ERP is showing: its loading screen can go
+  'web:look', 'web:problem', // the person's saved theme and colour; why a website module did not open
+  'web:closed'               // a website module was left: which screen to show
 ]);
 
 function allowed(list, channel, what) {

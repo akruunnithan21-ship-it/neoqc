@@ -66,7 +66,7 @@
         { q: 'A yellow bar says part of the data could not load', a: 'What you see is still real. Press **Try again** in the bar.' },
         { q: '"Demo data. Nothing here is real and nothing can be changed."', a: 'Practice data is on. Press **Open Settings** and turn it off in Settings → Operations.' },
         { q: 'I cannot find an old ticket', a: 'Press **History**. The board shows only open tickets and the ones closed today.' },
-        { q: '"The service status model did not load. Restart the app."', a: 'Close and reopen Neo Service.' }
+        { q: '"The service status model did not load. Restart the app."', a: 'Close and reopen Neo OS.' }
       ],
       related: ['service.intake', 'service.ticket', 'service.stages', 'service.assign', 'service.summary', 'care.desk', 'acct.history']
     },

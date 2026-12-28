@@ -53,6 +53,7 @@
     gauge: '<path d="M4 16a8 8 0 1 1 16 0"/><path d="m12 16 3.5-5"/>',
     globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5Z"/>',
     update: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/>',
+    screen: '<rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/><path d="M12 8a2.6 2.6 0 1 1-2.5 3.3"/>',
     sliders: '<path d="M5 4v16M12 4v16M19 4v16"/><circle cx="5" cy="9" r="2"/><circle cx="12" cy="15" r="2"/><circle cx="19" cy="7" r="2"/>'
   };
   function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICON[k] || '') + '</svg>'; }
@@ -61,8 +62,8 @@
   var GROUPS = [
     ['Look into', [
       ['activity', 'log', 'Activity log', 'Who signed in, and what they opened, saved, tested and printed, on which PC.'],
-      ['pcs', 'pc', 'PCs', 'Every PC running Neo Service: who used it last and its version.'],
-      ['crashes', 'crash', 'Crash reports', 'Why Neo Service stopped on a PC, with Windows’ own events.'],
+      ['pcs', 'pc', 'PCs', 'Every PC running Neo OS: who used it last and its version.'],
+      ['crashes', 'crash', 'Crash reports', 'Why Neo OS stopped on a PC, with Windows’ own events.'],
       ['history', 'history', 'History', 'Every finished build, repair and warranty claim.']
     ]],
     ['Fix', [
@@ -74,6 +75,7 @@
       ['tab-thresholds', 'gauge', 'QC & Testing', 'The QC limits: temperatures, Cinebench, FurMark and SSD minimums.'],
       ['tab-portal', 'globe', 'Tracker portal', 'The customer tracking website and its links.'],
       ['tab-updates', 'update', 'Updates & about', 'This app’s version and updates.'],
+      ['loading', 'screen', 'Loading screen', 'The one everyone sees when Neo OS and the ERP open. Opens in the ERP.'],
       ['tab-advanced', 'sliders', 'Advanced', 'Demo data and the rest of the system settings.']
     ]]
   ];
@@ -119,7 +121,7 @@
     try { waiting = window.NeoActivity && typeof window.NeoActivity.pending === 'function' ? await window.NeoActivity.pending() : null; } catch (e) { waiting = null; }
     var demo = false;
     try { demo = !!(window.NeoQcData && window.NeoQcData.isDemo && window.NeoQcData.isDemo()); } catch (e) { demo = false; }
-    rows.push(['Neo Service', ver ? 'Version ' + ver : '—']);
+    rows.push(['Neo OS', ver ? 'Version ' + ver : '—']);
     rows.push(['This PC', pc || '—']);
     rows.push(['Cloud', cloud() && navigator.onLine ? 'Connected' : 'Not connected', cloud() && navigator.onLine ? 'ok' : 'warn']);
     rows.push(['Demo data', demo ? 'On (practice tickets)' : 'Off', demo ? 'warn' : '']);
@@ -185,7 +187,7 @@
   }
   async function approvals(msg, kind) {
     var d = D();
-    if (!d || typeof d.crewRequests !== 'function') { apprData = null; paintApprovals('Restart Neo Service to see requests.', 'warn'); return; }
+    if (!d || typeof d.crewRequests !== 'function') { apprData = null; paintApprovals('Restart Neo OS to see requests.', 'warn'); return; }
     // 1.23.1 — technician requests (v2.25) and re-test requests (v2.27), in one list.
     var tag = function (list, k) { return (list || []).map(function (r) { var o = {}; for (var x in r) o[x] = r[x]; o.kind = k; return o; }); };
     var crew = null, rt = null, err = '';
@@ -272,6 +274,7 @@
       if (window.NeoActivityView) { close(); window.NeoActivityView.open({ tab: a }); }
       return;
     }
+    if (a === 'loading') { close(); if (window.NeoSplash) window.NeoSplash.erp(); window.webToken().then(function (token) { window.NeoBridgeSend('web:open', { page: 'loading', token: token }); }); return; }
     if (a === 'history') { if (window.NeoHistory) { close(); window.NeoHistory.open(); } return; }
     if (a === 'deleted') { if (window.NeoTicketDelete && window.NeoTicketDelete.openList) { close(); window.NeoTicketDelete.openList(); } return; }
     if (a === 'owner') {

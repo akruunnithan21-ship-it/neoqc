@@ -183,7 +183,7 @@ $rows = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWin
   })
 ConvertTo-Json -InputObject $rows -Compress -Depth 3
 `;
-const SKIP_PROCS = /^(explorer|neo service|electron|applicationframehost|systemsettings|textinputhost|shellexperiencehost|searchhost|startmenuexperiencehost|taskmgr|powershell|windowsterminal|cmd|conhost)\.exe$/i;
+const SKIP_PROCS = /^(explorer|neo service|neo os|neo os \(test\)|electron|applicationframehost|systemsettings|textinputhost|shellexperiencehost|searchhost|startmenuexperiencehost|taskmgr|powershell|windowsterminal|cmd|conhost)\.exe$/i;
 
 async function processes() {
   const r = await psJson(PROCS_PS, { timeoutMs: 20000 });

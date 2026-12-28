@@ -3317,7 +3317,7 @@
       try { res = await rpc('build_note_add', { p_ticket_id: i, p_body: b, p_visible: true }); }
       catch (e) {
         if (/PGRST202|Could not find the function|does not exist/i.test(String(e && e.message))) {
-          throw new Error('NEO_GATE: Notes for the customer need the server update that comes with Neo Service 1.23. Untick the box to add it as an internal note.');
+          throw new Error('NEO_GATE: Notes for the customer need a server update. Untick the box to add it as an internal note.');
         }
         throw e;
       }

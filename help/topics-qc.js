@@ -87,7 +87,7 @@
       problems: [
         { q: '"No active builds matching filters."', a: 'Clear the search box and set both filters back to "All".' },
         { q: 'I cannot see QC on the left supertab', a: 'You need a QC role. Ask a lead to set it in Settings, People & access.' },
-        { q: '"Assigning is not available on this PC — restart Neo Service."', a: 'Close Neo Service and open it again. If it still happens, tell the developer.' }
+        { q: '"Assigning is not available on this PC — restart Neo OS."', a: 'Close Neo OS and open it again. If it still happens, tell the developer.' }
       ],
       related: ['qc.new', 'qc.stages', 'qc.summary', 'qc.assign', 'qc.flags', 'qc.after', 'bench.board']
     },
@@ -375,7 +375,7 @@
       ],
       problems: [
         { q: '"Save the build first: notes are added once it has reached the cloud."', a: 'Save the build. Reopen it when it has synced.' },
-        { q: '"Notes need the server update that comes with Neo Service 1.21."', a: 'The server has not been updated. Tell the developer.' },
+        { q: '"Notes need a server update."', a: 'The server has not been updated. Tell the developer.' },
         { q: '"The note was not added: …"', a: 'Read the reason, check the internet, and try again.' }
       ],
       related: ['qc.summary', 'qc.new', 'care.desk']

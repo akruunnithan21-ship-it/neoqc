@@ -15,7 +15,7 @@
        serves any npm package: an injected <iframe srcdoc> could have loaded one and
        reached Node through parent.require). frame-src 'none': the app has no frames. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https: wss: data: blob: file:; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
-  <title>Neo Service</title>
+  <title>Neo OS</title>
   <!-- Google Fonts: Space Grotesk, Hanken Grotesk, JetBrains Mono -->
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="print-report.css">
@@ -69,7 +69,12 @@
   <div class="custom-titlebar">
     <div class="titlebar-drag-area">
       <svg class="titlebar-logo-svg" viewBox="0 0 100 100" role="img" aria-label="Neo Tokyo"><path fill="#DA1A5D" d="M82.49 69.63L17.41 69.63L18.7 68.85L17.67 69.54L49.96 51.95L82.49 69.63Z"/><path fill="#BC1F59" d="M49.95 12.55L48.36 49.19L18.71 68.15L18.7 68.15L17.41 68.9L49.95 12.55Z"/><path fill="#E83C7E" d="M82.49 68.9L51.54 49.19L49.95 12.65L49.95 12.54L82.49 68.9Z"/><path fill="#BC1F59" d="M12.59 50C12.59 29.39 29.34 12.61 49.95 12.59L49.95 0C22.4 0.03 0 22.45 0 50C0 59.12 2.46 67.68 6.74 75.05L17.67 68.81C14.44 63.28 12.59 56.85 12.59 50Z"/><path fill="#DA1A5D" d="M50 87.41C36.22 87.41 24.16 79.93 17.67 68.81L6.74 75.05C15.4 89.95 31.55 100 50 100C68.6 100 84.85 89.79 93.46 74.69L82.42 68.66C75.95 79.86 63.84 87.41 50 87.41Z"/><path fill="#E83C7E" d="M100 50C100 22.43 77.57 0 50 0C49.98 0 49.96 0 49.95 0L49.95 12.59C49.96 12.59 49.98 12.59 50 12.59C70.63 12.59 87.41 29.37 87.41 50C87.41 56.79 85.6 63.17 82.42 68.66L93.46 74.69C93.5 74.63 93.53 74.57 93.56 74.52C97.66 67.27 100 58.9 100 50Z"/></svg>
-      <span class="titlebar-text">NEO SERVICE</span>
+      <span class="titlebar-text">NEO OS</span>
+      <!-- Neo OS: back and forward between screens, top left (app.js screenNavGo). -->
+      <div class="titlebar-nav" role="group" aria-label="Back and forward">
+        <button type="button" id="tb-nav-back" class="titlebar-nav-btn" title="Back (Alt+Left)" aria-label="Back" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button type="button" id="tb-nav-fwd" class="titlebar-nav-btn" title="Forward (Alt+Right)" aria-label="Forward" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
       <span id="update-status-pill" class="update-status-pill" style="display:none;"></span>
     </div>
     <!-- v1.15 Jidoka (jidoka.css): the owner's AI brain, still being created.
@@ -115,20 +120,10 @@
 
   <!-- SPLASH / BOOT SCREEN -->
   <div id="splash-screen" class="screen active">
-    <div class="ambient-glow pink-glow"></div>
-    <div class="ambient-glow blue-glow"></div>
-    <div class="splash-content">
-      <div class="hanko-stamp">ネオ東京</div>
-      <div class="splash-logo-ring">
-        <svg class="splash-logo-svg" viewBox="0 0 100 100" role="img" aria-label="Neo Tokyo"><path fill="#DA1A5D" d="M82.49 69.63L17.41 69.63L18.7 68.85L17.67 69.54L49.96 51.95L82.49 69.63Z"/><path fill="#BC1F59" d="M49.95 12.55L48.36 49.19L18.71 68.15L18.7 68.15L17.41 68.9L49.95 12.55Z"/><path fill="#E83C7E" d="M82.49 68.9L51.54 49.19L49.95 12.65L49.95 12.54L82.49 68.9Z"/><path fill="#BC1F59" d="M12.59 50C12.59 29.39 29.34 12.61 49.95 12.59L49.95 0C22.4 0.03 0 22.45 0 50C0 59.12 2.46 67.68 6.74 75.05L17.67 68.81C14.44 63.28 12.59 56.85 12.59 50Z"/><path fill="#DA1A5D" d="M50 87.41C36.22 87.41 24.16 79.93 17.67 68.81L6.74 75.05C15.4 89.95 31.55 100 50 100C68.6 100 84.85 89.79 93.46 74.69L82.42 68.66C75.95 79.86 63.84 87.41 50 87.41Z"/><path fill="#E83C7E" d="M100 50C100 22.43 77.57 0 50 0C49.98 0 49.96 0 49.95 0L49.95 12.59C49.96 12.59 49.98 12.59 50 12.59C70.63 12.59 87.41 29.37 87.41 50C87.41 56.79 85.6 63.17 82.42 68.66L93.46 74.69C93.5 74.63 93.53 74.57 93.56 74.52C97.66 67.27 100 58.9 100 50Z"/></svg>
-        <div class="splash-spin-ring animate-spin"></div>
-      </div>
-      <h1 class="logo-title">NEO TOKYO</h1>
-      <p class="logo-tagline">ACCELERATING YOUR INFRA</p>
-      <p class="logo-subtitle">NEO SERVICE</p>
-      <p id="splash-status-text" class="splash-status-text">Starting up…</p>
-    </div>
+    <p id="splash-status-text" class="splash-status-text">Starting up…</p>
   </div>
+  <script src="neo-loading.js"></script>
+  <script src="neo-splash.js"></script>
 
   <!-- LAUNCH MODE SELECTION SCREEN -->
   <!-- STAFF LOGIN SCREEN (v2.0.0 P1) — shown after the splash; every launch of
@@ -146,7 +141,7 @@
             <p class="logo-tagline">ACCELERATING YOUR INFRA</p>
           </div>
         </div>
-        <p class="logo-subtitle">NEO SERVICE</p>
+        <p class="logo-subtitle">NEO OS</p>
       </div>
       <h2>Staff Sign-In</h2>
       <p class="selector-desc">Enter your Neo Tokyo credentials to continue.</p>
@@ -170,11 +165,11 @@
     <div class="glass-slab login-card">
       <div class="brand-header">
         <div class="hanko-stamp">ネオ東京</div>
-        <p class="logo-subtitle" style="margin-top:8px;">NEO SERVICE</p>
+        <p class="logo-subtitle" style="margin-top:8px;">NEO OS</p>
       </div>
       <h2>Welcome, <span id="tier-notice-name">staff</span></h2>
       <p class="selector-desc" id="tier-notice-msg">Your Neo Tokyo workspace is on the web. Please sign in at <strong>erp.neotokyo.in</strong> with the same email and PIN.</p>
-      <p class="selector-desc hidden" id="tier-notice-phone">Your jobs are on your phone: open the <strong>NeoHR</strong> app to see the tickets assigned to you. Neo Service on the computer is for the office and senior technicians.</p>
+      <p class="selector-desc hidden" id="tier-notice-phone">Your jobs are on your phone: open the <strong>NeoHR</strong> app to see the tickets assigned to you. Neo OS on the computer is for the office and senior technicians.</p>
       <button id="btn-tier-logout" class="secondary-btn" style="margin-top:18px;">Sign out</button>
     </div>
   </div>
@@ -519,6 +514,12 @@
        rma.js renders the toolbar, board and panels. An office screen like
        Service: it joins the shell with .has-rail and nothing else.
        ══════════════════════════════════════════════════════════════════════ -->
+  <!-- Neo OS: the ERP. web-main.js lays the website's Home and modules over the whole window;
+       this shows only for a moment underneath while they open. -->
+  <div id="erp-screen" class="screen has-rail">
+    
+  </div>
+
   <div id="rma-screen" class="screen has-rail">
     <header class="glass-slab navbar">
       <div class="nav-brand">
@@ -1803,11 +1804,11 @@
       <!-- Settings Header -->
       <div class="settings-header">
         <div class="settings-header-left">
-          <span class="settings-header-eyebrow">NEO SERVICE</span>
+          <span class="settings-header-eyebrow">NEO OS</span>
           <h2 class="settings-header-title">Settings</h2>
         </div>
         <div class="settings-header-right">
-          <span id="settings-app-version" class="settings-version-badge">v1.1.0</span>
+          <span id="settings-app-version" class="settings-version-badge">v1.1.2</span>
           <button id="btn-close-settings" class="close-btn">&times;</button>
         </div>
       </div>
@@ -1858,7 +1859,7 @@
             <!-- 1.16.1: where Neo Service opens after sign-in (applies at once). -->
             <div class="settings-section">
               <div class="settings-section-title">Start screen</div>
-              <p class="settings-section-desc">Where Neo Service opens after you sign in on this PC. Screens you can't open are skipped.</p>
+              <p class="settings-section-desc">Where Neo OS opens after you sign in on this PC. Screens you can't open are skipped.</p>
               <div class="nt-seg" data-pref="startScreen" role="radiogroup" aria-label="Start screen">
                 <button type="button" data-v="auto">Automatic</button><button type="button" data-v="overview">Overview</button><button type="button" data-v="service">Service</button><button type="button" data-v="rma">RMA</button><button type="button" data-v="staff">QC</button>
               </div>
@@ -2136,7 +2137,7 @@
           <div id="tab-updates" class="settings-tab-content hidden">
             <div class="settings-section">
               <div class="settings-section-title">Updates</div>
-              <p class="settings-section-desc">Neo Service updates itself over the air. Check now, or see what changed in this version.</p>
+              <p class="settings-section-desc">Neo OS updates itself over the air. Check now, or see what changed in this version.</p>
               <div class="nt-update-box">
                 <div><div class="nt-update-state" id="nt-update-state">Checking…</div><div class="nt-update-sub" id="nt-update-sub"></div></div>
                 <div class="nt-update-acts">
@@ -2148,7 +2149,7 @@
             <!-- 1.26 Neo Probe: makes the USB stick (probe-stick-ui.js fills #ps-root, help bench.probe). -->
             <div class="settings-section">
               <div class="settings-section-title">Neo Probe</div>
-              <p class="settings-section-desc">Test a customer's PC from your desk, without installing Neo Service there or signing in. Make a probe stick here, then open it on that PC.</p>
+              <p class="settings-section-desc">Test a customer's PC from your desk, without installing Neo OS there or signing in. Make a probe stick here, then open it on that PC.</p>
               <div id="ps-root"></div>
             </div>
             <div class="settings-section">
@@ -2156,7 +2157,7 @@
               <dl class="nt-about" id="nt-about"></dl>
               <div class="settings-action-buttons margin-top">
                 <button type="button" class="secondary-btn" id="nt-btn-open-logs">Open the log folder</button>
-                <button type="button" class="secondary-btn" id="nt-btn-relaunch">Restart Neo Service</button>
+                <button type="button" class="secondary-btn" id="nt-btn-relaunch">Restart Neo OS</button>
               </div>
             </div>
           </div>
@@ -2693,32 +2694,26 @@
   <div id="changelog-modal" class="modal-overlay">
     <div class="glass-slab modal-card" style="max-width: 650px; width: 100%; padding: 30px; border-radius: 20px;">
       <div class="modal-header" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 20px;">
-        <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO SERVICE UPDATED</h2>
-        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.27.1</span>
+        <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO OS UPDATED</h2>
+        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.1.2</span>
       </div>
       <div class="modal-body" style="font-size: 0.92rem; line-height: 1.6; color: var(--text-dark); max-height: 420px; overflow-y: auto; padding-right: 5px;">
         <!-- Rewrite this list at every release: the version number above it changes by itself, the list does not. -->
-        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.27.1</strong>:</p>
+        <p style="margin-top: 0;">Neo Service is now <strong>Neo OS</strong>. There is one app for everything, and this is <strong data-app-version>v1.1.2</strong>:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <li><strong>Our own database soon:</strong> Neo Service will move to the Neo Tokyo server. A message tells you when: finish what you are doing, close Neo Service, open it again and sign in with the same PIN.</li>
-          <li><strong>Tickets from the website:</strong> customers can raise a repair or a warranty claim on service.neotokyo.in. The desk and the leads get a notice, and the card has a pink Website tag.</li>
-          <li><strong>Call them first:</strong> open the ticket, call or press WhatsApp for a ready message, then press I've confirmed it. For a joke or a wrong number, press Not a real request.</li>
-          <li><strong>Their photos and visit details</strong> are on the ticket, under Sent from the website. Click a photo to see it large.</li>
-          <li><strong>In RMA:</strong> the new Website filter shows the claims customers sent.</li>
-        </ul>
-        <p>From the last few updates:</p>
-        <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <li><strong>Much less internet data:</strong> the app downloads only the builds that changed. Please update every PC: an older version keeps using up the shop's monthly limit.</li>
-          <li><strong>A build looks out of date?</strong> Press Refresh on My Bench to download them all again.</li>
-          <li><strong>Make a Neo Probe stick:</strong> in Settings, under Updates &amp; about, plug in a USB stick and press Make probe stick.</li>
-          <li><strong>Neo Probe:</strong> test a customer's PC from your own desk. Nothing is installed there and nobody signs in there.</li>
-          <li><strong>Case ports over a probe:</strong> the person at that PC follows the steps on its screen, and you see each one on yours.</li>
-          <li><strong>Neo Forge on My Bench:</strong> test one part at a time, with or without a build.</li>
-          <li><strong>Help:</strong> press F1 or a ? button for a guide to the screen you are on.</li>
+          <li><strong>Same work, new name:</strong> QC, Service, RMA and the Customer desk are where they were, with all your builds and tickets. Open Neo OS from the desktop from now on.</li>
+          <li><strong>The ERP is inside:</strong> ERP on the left rail opens your modules: Sales, Stock, Buying, Accounts, HR and the rest, with no second sign-in. You see the ones for your designation. Only the ones marked Live hold real data so far.</li>
+          <li><strong>Choose how the ERP home looks:</strong> eight looks, from a bright board to 3D pictures. It is under Customise, at the top right.</li>
+          <li><strong>One Sales:</strong> Sales is now the same in the app and on erp.neotokyo.in, so both always match. It says Demo until an admin turns Live on.</li>
+          <li><strong>Your look follows you:</strong> your theme and colour are saved with your account, for the website and every PC you sign in to.</li>
+          <li><strong>New loading screens:</strong> eight of them, one for each Home look. Super admins choose which one everyone sees.</li>
+          <li><strong>Back and forward:</strong> at the top left of every screen. Alt with the left or right arrow and the mouse's side buttons do the same.</li>
+          <li><strong>If you had Neo OS already:</strong> it is replaced by this one, and it updates itself from now on.</li>
+          <li><strong>Neo Probe sticks:</strong> make them once more in Settings, so they match this version.</li>
         </ul>
       </div>
       <div class="modal-footer" style="border-top: 1px solid var(--glass-border); padding-top: 15px; display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.27.1</button>
+        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo OS v1.1.2</button>
       </div>
     </div>
   </div>

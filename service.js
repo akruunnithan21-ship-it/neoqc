@@ -2798,7 +2798,7 @@
     var d = D();
     var job = jobById(jobId);
     if (!d || !job) return;
-    if (typeof d.sendQuote !== 'function') { toast('Quotes need the 1.13 data layer. Restart the app.', 'error'); return; }
+    if (typeof d.sendQuote !== 'function') { toast('Quotes need a newer part of Neo OS. Restart the app.', 'error'); return; }
     if (typeOf(job) === 'remote') { sendTemplateFor(jobId, 'quote_amount'); return; }
     var from = job.stage;                          // service_quote_send checks it
     var prev = latestQuote(jobId);
@@ -2877,7 +2877,7 @@
     var q = latestQuote(jobId);
     if (!d || !job) return;
     if (!q || q.status !== 'sent') { toast('There is no quote waiting for an answer on this ticket.', 'warning'); return; }
-    if (typeof d.decideQuote !== 'function') { toast('Quotes need the 1.13 data layer. Restart the app.', 'error'); return; }
+    if (typeof d.decideQuote !== 'function') { toast('Quotes need a newer part of Neo OS. Restart the app.', 'error'); return; }
     var declineTo = typeOf(job) === 'on_site' ? 'Closed' : 'Ready for collection';
     // v2.24 — extra work on a job the customer already approved: a decline
     // keeps the approved work going (service_quote_decide), it ends nothing.
@@ -2993,7 +2993,7 @@
     var d = D();
     var job = jobById(jobId);
     if (!d || !job) return;
-    if (typeof d.handover !== 'function') { toast('Handover needs the 1.13 data layer. Restart the app.', 'error'); return; }
+    if (typeof d.handover !== 'function') { toast('Handover needs a newer part of Neo OS. Restart the app.', 'error'); return; }
     var from = job.stage;
     try { if (typeof d.quotes === 'function') await d.quotes(jobId); } catch (e) { /* the bill can still be typed */ }
     if (openJobId !== jobId) return;

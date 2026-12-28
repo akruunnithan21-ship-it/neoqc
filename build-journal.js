@@ -222,7 +222,7 @@
       if (seq !== state.seq) return;
       state.notes = [];
       state.notesErr = /PGRST202|does not exist|build_notes/i.test(String(e && e.message))
-        ? 'Notes need the server update that comes with Neo Service 1.21.'
+        ? 'Notes need a server update.'
         : 'Notes could not be loaded: ' + errText(e);
     }
     try {

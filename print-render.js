@@ -642,7 +642,7 @@
         (d.gpuClockMax != null ? ' (a flat ' + d.gpuClockMax + ' MHz the whole run)' : '') + '.',
         gcheck.why === 'sensor'
           ? 'The sensor reader did not see the graphics card: check its driver is installed and the monitor is plugged into the card, then run the stress test or Neo Forge → GPU FurMark again.'
-          : 'Update Neo Service to 1.22 or later (it reads the graphics card), then run the stress test or Neo Forge → GPU FurMark again.');
+          : 'This version reads the graphics card: run the stress test or Neo Forge → GPU FurMark again.');
     }
     // RAM: its own test, or (runs before 1.22) its line in the run's log.
     // 1.23: an owner's correction (Owner tools → RAM result) wins over both.
@@ -696,7 +696,7 @@
       'Check the cooler is seated with paste and its fans run (pump on an AIO); improve case airflow; then run the stress test again.');
     if (gpuPass === false) add('fail', 'GPU temperature', 'Reached ' + gpuMax + ' °C under FurMark; the QC limit is ' + gpuThresh + ' °C.',
       'Check the card’s fans spin, nothing blocks its intake, and the case fans push air through; then run Neo Forge → GPU FurMark again.');
-    if (cpuMax === null) add('retest', 'CPU temperature', 'No CPU temperature was recorded.', 'Run Neo Service as administrator (it needs the sensor driver), then run the stress test again.');
+    if (cpuMax === null) add('retest', 'CPU temperature', 'No CPU temperature was recorded.', 'Run Neo OS as administrator (it needs the sensor driver), then run the stress test again.');
     if (gcheck.ok && gpuMax === null && discreteGpu(ticket)) add('retest', 'GPU temperature', 'No GPU temperature was recorded.', 'Run the stress test or Neo Forge → GPU FurMark again.');
 
     // ── The run chart ──
@@ -730,7 +730,7 @@
         html += '<div class="print-chart-head is-sub"><span>How hard the parts worked (load %)</span></div>' +
           lineChart({ series: ls, bands: bands.map(function (b) { return { from: b.from, to: b.to }; }), min: 0, max: 100, unit: '%', height: 64, aria: 'CPU and GPU load over the run' });
       }
-      if (!rp) html += '<div class="print-chart-note">This run is from before Neo Service 1.22, so its phases are not marked.</div>';
+      if (!rp) html += '<div class="print-chart-note">This run is from an older version of the app, so its phases are not marked.</div>';
       box.innerHTML = html;
       box.classList.remove('hidden');
     })();
@@ -1123,7 +1123,7 @@
     if (p95Ran) measured.push('Prime95 torture test');
     if (ssdH && !ssdH.error) measured.push('S.M.A.R.T. drive health');
     if (ps && (ps.usbControllers || ps.audioEndpoints)) measured.push('port & connectivity enumeration');
-    prov.push('<strong>Measured on this exact unit</strong> by Neo Service diagnostics' + (br && br.app ? ' ' + esc(br.app) : '') + ': ' +
+    prov.push('<strong>Measured on this exact unit</strong> by Neo OS diagnostics' + (br && br.app ? ' ' + esc(br.app) : '') + ': ' +
       (measured.length ? measured.join(', ') : 'no automated tests recorded') + '.');
     prov.push('<strong>Pass/fail thresholds</strong> are Neo Tokyo\'s own QC policy (configured in shop settings), not manufacturer marketing figures.');
     prov.push('<strong>Nothing on this report is auto-passed.</strong> Tests that were not run say "not run"; readings that could not be trusted say "re-test".');

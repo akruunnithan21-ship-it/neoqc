@@ -7,15 +7,20 @@ const os = require('os');
 const { autoUpdater } = require('electron-updater');
 const log = require('electron-log');
 const { createServerAddress } = require('./server-address');
+// The website's modules (Sales, Stock, Buying, HR and the rest) inside this window. Required before the guard
+// below, because it keeps the plain ipcMain for its own channels (each checked against that view; see the file).
+const webHost = require('./web-main');
 
-// The server (Supabase) and its public key. The key is the "anon" one that
+// The server (our own database on the NAS, since 28 Dec 2026) and its public key. The key is the "anon" one that
 // every copy of the app already carries; the server's own rules decide what it
 // may reach. This is only the starting point: the address in use comes from one
 // file on our site, so every PC can be moved at once (server-address.js).
 const NEO_SERVER = {
-  url: 'https://ggsxkhenzdhaachubrsc.supabase.co',
-  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdnc3hraGVuemRoYWFjaHVicnNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTEwNjEsImV4cCI6MjA5NzI4NzA2MX0.bDhUK-qJSgcBEcNdEdOaZGg5vsUF6jH2gbSRQaMhjBo'
+  url: 'https://db.neotokyo.in',
+  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk4NDM2NzI4LCJleHAiOjE5NTYxMTY3Mjh9.hZZ0Z11N36pHUk-eilzWG1xjhrY-0QNHCl0fAU5y-QE'
 };
+// Up to Neo OS 1.1.0 the database was in the cloud, and every PC saved that address by itself. It is never used again.
+const OLD_CLOUD_URL = 'https://ggsxkhenzdhaachubrsc.supabase.co';
 
 // ── Neo Probe (1.24, phase 1 — probe-main.js) ───────────────────────────────
 // The same app, started as Neo-Probe.exe (the portable build renamed) or with
@@ -90,7 +95,7 @@ if (PROBE_MODE) {
   // Neo Probe keeps nothing in the customer's %APPDATA%: data, logs and crash
   // dumps go to one temp folder (removed when the probe closes). A second
   // Neo-Probe.exe on the same PC shares this folder's lock, so it only brings
-  // the open one forward; an installed Neo Service on the PC is untouched.
+  // the open one forward; an installed Neo OS on the PC is untouched.
   try {
     fs.mkdirSync(PROBE_DIR, { recursive: true });
     app.setPath('userData', PROBE_DIR);
@@ -98,12 +103,16 @@ if (PROBE_MODE) {
     log.transports.file.resolvePathFn = () => path.join(PROBE_DIR, 'logs', 'main.log');
   } catch (e) { /* keep the defaults */ }
 } else {
-  try { app.setPath('userData', path.join(app.getPath('appData'), 'neo-qc')); } catch (e) { /* keep the default */ }
+  // Neo Service became Neo OS in 1.1.2 and keeps the same data folder, so builds and the sign-in stay. What the
+  // separate Neo OS (1.0.0 to 1.1.1) kept in its own folder is brought over once (data-carry.js).
   // Development only (never in the installed app): NEOQC_USER_DATA=<folder>
   // runs `npm start` with its own data folder, so a test copy never shares
-  // sign-in or local data with an installed Neo Service open on the same PC.
+  // sign-in or local data with an installed Neo OS open on the same PC.
   if (!app.isPackaged && process.env.NEOQC_USER_DATA) {
-    try { app.setPath('userData', path.resolve(process.env.NEOQC_USER_DATA)); } catch (e) { /* keep neo-qc */ }
+    try { app.setPath('userData', path.resolve(process.env.NEOQC_USER_DATA)); } catch (e) { /* keep the default */ }
+  } else {
+    if (app.isPackaged) require('./data-carry').carry(app.getPath('appData'), log);
+    try { app.setPath('userData', path.join(app.getPath('appData'), 'neo-qc')); } catch (e) { /* keep the default */ }
   }
 }
 // 1.17.1 smooth scrolling: let Chromium scroll every list on the GPU. On a
@@ -131,6 +140,7 @@ const cinebenchLib = require('./cinebench');
 // 1.16: QC after a service: drive health, idle temps, WHEA, PresentMon FPS,
 // app crashes (service-qc-bench.js). The stability run is sys:run-diagnostics
 // with { serviceQc: true } below.
+webHost.register({ getWindow: () => mainWindow, app, log });
 require('./service-qc-bench').register(ipcMain, {
   diagnosticsPath: () => (app.isPackaged
     ? path.join(process.resourcesPath, 'app.asar.unpacked', 'assets', 'diagnostics')
@@ -196,7 +206,7 @@ process.on('uncaughtException', (err) => {
 process.on('unhandledRejection', (reason) => {
   try { log.error('Unhandled promise rejection in main process:', reason); } catch (_) {}
 });
-log.info('Neo Service launching...');
+log.info('Neo OS launching...');
 
 // 1.21 — a bench run outlives its window (bench-journal.js), and every crash
 // is written down with what the app was doing (crash-watch.js).
@@ -224,11 +234,11 @@ const activity = require('./activity-main')({ app, log });
 app.whenReady().then(() => {
   try {
     const d = activity.device();
-    activity.add({ kind: 'app-start', summary: `Neo Service ${d.version} started on ${d.pc}` + (d.windowsUser ? ` (Windows user ${d.windowsUser})` : ''),
+    activity.add({ kind: 'app-start', summary: `Neo OS ${d.version} started on ${d.pc}` + (d.windowsUser ? ` (Windows user ${d.windowsUser})` : ''),
       detail: { os: d.os, since: d.since, crashReportsWaiting: (crashWatch.pending() || []).length } });
   } catch (e) { log.warn('[activity] start event failed:', e.message); }
 });
-app.on('will-quit', () => { try { activity.add({ kind: 'app-quit', summary: 'Neo Service closed' }); } catch (e) { /* ignore */ } });
+app.on('will-quit', () => { try { activity.add({ kind: 'app-quit', summary: 'Neo OS closed' }); } catch (e) { /* ignore */ } });
 ipcMain.handle('app:device', () => activity.device());
 ipcMain.on('activity:add', (e, ev) => { try { activity.add(ev); } catch (x) { log.warn('[activity] add failed:', x.message); } });
 ipcMain.handle('activity:take', (e, n) => activity.take(n));
@@ -268,7 +278,7 @@ function killLiveChildren(why) {
   }
   liveChildren.clear();
 }
-app.on('will-quit', () => killLiveChildren('Neo Service is closing'));
+app.on('will-quit', () => killLiveChildren('Neo OS is closing'));
 
 // 1.23 — nothing closes Neo Service in the middle of a test without asking:
 // the window's X / Alt+F4, Settings → Restart, and installing an update all
@@ -372,7 +382,7 @@ const serverAddress = createServerAddress({
 });
 ipcMain.handle('server:address', async () => {
   const s = await serverAddress.start();
-  return { url: s.url, anonKey: s.anonKey, builtinUrl: NEO_SERVER.url, moved: serverAddress.moved() };
+  return { url: s.url, anonKey: s.anonKey, builtinUrl: OLD_CLOUD_URL, moved: serverAddress.moved() };
 });
 
 // Initialize Database Path in User's AppData Folder
@@ -414,7 +424,7 @@ function createWindow() {
     minHeight: 650,
     frame: false, // Frameless window!
     transparent: false,
-    title: "Neo Service",
+    title: "Neo OS",
     icon: path.join(__dirname, 'assets', 'icon.ico'),
     // 1.14 (Electron 44+): the window opens where it was left: same size,
     // place and maximised state. Electron saves it per window `name` and
@@ -474,11 +484,11 @@ function createWindow() {
       log.error(`Renderer crashed ${recentCrashes.length} times in 20s — stopping the reload loop.`);
       try {
         dialog.showErrorBox(
-          'Neo Service — Repeated Renderer Crash',
-          `Neo Service keeps crashing while starting up.\n\n` +
+          'Neo OS — Repeated Renderer Crash',
+          `Neo OS keeps crashing while starting up.\n\n` +
           `Reason: ${details.reason} (exit code ${details.exitCode})\n\n` +
           `Please send the log file to the developer:\n${log.transports.file.getFile().path}\n\n` +
-          `Neo Service will now exit. Try reinstalling from the latest release.`
+          `Neo OS will now exit. Try reinstalling from the latest release.`
         );
       } catch (e) {}
       app.quit();
@@ -507,8 +517,8 @@ function createWindow() {
       if (recentLoadFails.length >= 3) {
         log.error(`The page failed to load ${recentLoadFails.length} times in 20s — not reloading again.`);
         try {
-          dialog.showErrorBox('Neo Service — Cannot load',
-            `Neo Service could not load its own page (${errorDescription || errorCode}).\n\n` +
+          dialog.showErrorBox('Neo OS — Cannot load',
+            `Neo OS could not load its own page (${errorDescription || errorCode}).\n\n` +
             `Please reinstall from the latest release, and send the log file to the developer:\n${log.transports.file.getFile().path}`);
         } catch (e) { /* ignore */ }
         return;
@@ -523,7 +533,7 @@ function createWindow() {
 
   // 1.23 — the X button and Alt+F4 ask first while a test is running.
   mainWindow.on('close', (e) => {
-    if (!okToQuitDuringRun('Closing Neo Service', 'Stop the test and close')) e.preventDefault();
+    if (!okToQuitDuringRun('Closing Neo OS', 'Stop the test and close')) e.preventDefault();
   });
 
   // --- Renderer navigation hardening (defense-in-depth for the nodeIntegration
@@ -667,7 +677,7 @@ app.whenReady().then(() => {
   if (!devNoAdmin && !checkAdminElevated()) {
     dialog.showErrorBox(
       'Administrator Privileges Required',
-      'Neo Service requires administrator privileges to access low-level CPU/GPU registers and temperature sensors. Please run the application as Administrator.'
+      'Neo OS requires administrator privileges to access low-level CPU/GPU registers and temperature sensors. Please run the application as Administrator.'
     );
     // 1.23 — process.exit skips will-quit, where the clean close is noted: the
     // next proper start used to record this as "stopped without closing normally".
@@ -712,10 +722,12 @@ app.whenReady().then(() => {
   // channel off app-config.json's mode. Doing so previously left machines built
   // from the old separate admin/client configs permanently pinned to "admin" or
   // "client" channels that nothing publishes to anymore, silently breaking OTA.
+  // 1.1.2 — Neo OS has its own update list, neoos.yml, on the newest release: Neo Service was at 1.27, so its
+  // latest.yml keeps a higher number to bring those PCs here (dev/release-feeds.js).
   autoUpdater.allowPrerelease = false;
   autoUpdater.allowDowngrade = false;
   autoUpdater.autoDownload = false;
-  log.info('Using default autoUpdater channel "latest" (allowPrerelease: false, allowDowngrade: false, autoDownload: false)');
+  log.info('Updates: list "neoos" (allowPrerelease: false, allowDowngrade: false, autoDownload: false)');
 
   // Auto-updater event logging + renderer status feed
   const sendUpdateStatus = (status, data) => {
@@ -984,13 +996,13 @@ ipcMain.handle('app:open-logs', async () => {
   catch (e) { return { ok: false, error: e.message }; }
 });
 ipcMain.handle('app:relaunch', () => {
-  if (!okToQuitDuringRun('Restarting Neo Service', 'Stop the test and restart')) return false;
+  if (!okToQuitDuringRun('Restarting Neo OS', 'Stop the test and restart')) return false;
   // app.exit skips will-quit, so the test tools are ended here.
   killLiveChildren('restart from Settings');
   // 1.23 — app.exit skips will-quit: mark the quit clean here, or the next
   // start reports this relaunch as a crash.
   try { crashWatch.markClean(); } catch (e) { /* ignore */ }
-  try { activity.add({ kind: 'app-quit', summary: 'Neo Service restarted from Settings' }); } catch (e) { /* ignore */ }
+  try { activity.add({ kind: 'app-quit', summary: 'Neo OS restarted from Settings' }); } catch (e) { /* ignore */ }
   app.relaunch();
   app.exit(0);
   return true;
@@ -1742,7 +1754,7 @@ ipcMain.handle('sys:print-pdf', async (event, arg) => {
 const savedPdfs = new Set();
 ipcMain.handle('pdf:open', async (event, filePath) => {
   const p = typeof filePath === 'string' ? path.resolve(filePath) : '';
-  if (!p || !savedPdfs.has(p)) return { ok: false, error: 'Only a PDF Neo Service saved can be opened here.' };
+  if (!p || !savedPdfs.has(p)) return { ok: false, error: 'Only a PDF Neo OS saved can be opened here.' };
   if (!fs.existsSync(p)) return { ok: false, error: 'The PDF is not there any more (moved or deleted).' };
   const err = await shell.openPath(p);
   return err ? { ok: false, error: err } : { ok: true };

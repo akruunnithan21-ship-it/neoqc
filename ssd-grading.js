@@ -115,7 +115,7 @@
     var label = level === 'pass' ? 'AT SPEC' : level === 'slight' ? 'SLIGHTLY LOW' : 'BELOW SPEC';
 
     if (opts.alone === false) {
-      reasons.push('Measured while Prime95, FurMark and the RAM test were running, which slows a drive down. From Neo Service 1.22 the speed test runs on its own.');
+      reasons.push('Measured while Prime95, FurMark and the RAM test were running, which slows a drive down. From Neo OS 1.22 the speed test runs on its own.');
     }
     // If either is below the class floor, add likely-cause hints so the shop
     // knows where to look next (thermal, cache, cable, firmware).

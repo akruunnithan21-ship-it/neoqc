@@ -52,7 +52,7 @@
       ov.className = 'own-overlay';
       ov.innerHTML = '<form class="own-lock" autocomplete="off">' +
         '<div class="own-eyebrow">Owner tools</div><h2>Confirm it’s you</h2>' +
-        '<p>Type your Neo Service password for <b>' + esc(p.email) + '</b>. It is checked with the server and not kept.</p>' +
+        '<p>Type your Neo OS password for <b>' + esc(p.email) + '</b>. It is checked with the server and not kept.</p>' +
         '<input type="password" class="own-pw" autocomplete="current-password" aria-label="Your password" required>' +
         '<div class="own-err" role="alert"></div>' +
         '<div class="own-acts"><button type="button" class="secondary-btn own-cancel">Cancel</button><button type="submit" class="primary-pink-btn own-go">Unlock</button></div>' +

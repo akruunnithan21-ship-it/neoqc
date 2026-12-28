@@ -1,5 +1,5 @@
 /*
-  Neo Service 1.16.1: the Settings options that apply at once (owner, 25 Nov
+  Neo OS 1.16.1: the Settings options that apply at once (owner, 25 Nov
   2026: "revamp the settings menu and make and create settings to make it
   functional and useful").
 
@@ -116,7 +116,7 @@
     if (!info) {
       info = { version: '(this window)', electron: '', chrome: (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || '', node: '', os: navigator.platform };
     }
-    var rows = [['Neo Service', info.version ? 'v' + info.version : ''], ['Electron', info.electron], ['Chromium', info.chrome],
+    var rows = [['Neo OS', info.version ? 'v' + info.version : ''], ['Electron', info.electron], ['Chromium', info.chrome],
       ['Node.js', info.node], ['Windows', info.os], ['This PC', info.computer], ['Data folder', info.dataFolder]];
     dl.textContent = '';
     rows.forEach(function (r) {
@@ -125,7 +125,7 @@
       var dd = document.createElement('dd'); dd.textContent = r[1];
       dl.appendChild(dt); dl.appendChild(dd);
     });
-    setUpdate('Neo Service ' + (info.version ? 'v' + info.version : ''), info.packaged === false ? 'Development copy: updates are off.' : 'Press "Check for updates" to look for a newer version now.');
+    setUpdate('Neo OS ' + (info.version ? 'v' + info.version : ''), info.packaged === false ? 'Development copy: updates are off.' : 'Press "Check for updates" to look for a newer version now.');
   }
   async function checkNow() {
     var i = ipc();
@@ -139,9 +139,9 @@
     if (!r || !r.ok) { setUpdate('Could not check', (r && r.error) || 'Try again in a minute.'); return; }
     if (r.available) {
       setUpdate('Version ' + r.latest + ' is available', 'Click the update pill at the top of the window to download it, then restart.');
-      toast('Neo Service ' + r.latest + ' is available. Use the pill at the top to download it.', 'info');
+      toast('Neo OS ' + r.latest + ' is available. Use the pill at the top to download it.', 'info');
     } else {
-      setUpdate('Neo Service is up to date', 'You have v' + (r.current || '') + ', the latest release.');
+      setUpdate('Neo OS is up to date', 'You have v' + (r.current || '') + ', the latest release.');
     }
   }
 

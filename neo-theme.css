@@ -586,7 +586,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 /* ── The rail: glass chrome, line icons in soft tiles, a sliding accent
    indicator, a spotlight that follows the mouse, springy hover. ───────── */
 .app-rail {
-  padding: 12px 9px; gap: 4px; overflow: hidden;
+  padding: 12px 4px; gap: 4px; overflow: hidden;   /* Neo OS: a 64 px rail (the Sales rail's width), so less side padding */
   background: linear-gradient(180deg, var(--nt-chrome) 0%, color-mix(in srgb, var(--nt-chrome) 82%, transparent) 100%);
   border-right: 1px solid var(--nt-hairline);
   backdrop-filter: blur(var(--nt-blur)) saturate(180%);
@@ -631,7 +631,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   box-shadow: 0 8px 22px rgba(var(--primary-pink-rgb), 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .rail-item.active:hover .rail-ic { transform: translateY(-2px) scale(1.06); }
-.rail-label { font-size: 0.6rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; transition: letter-spacing 0.3s ease, color 0.25s ease; }
+.rail-label { font-size: 0.6rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; text-align: center; line-height: 1.15; transition: letter-spacing 0.3s ease, color 0.25s ease; }
 .rail-item:hover .rail-label { letter-spacing: 0.1em; }
 /* 1.23: when a label is wider than its button (CUSTOMERS), all labels are
    drawn a touch smaller and tighter and do not widen on hover, so they stay
@@ -999,3 +999,14 @@ body:not(.dark-mode) .dr-pill.dr-status-pass { color: var(--nt-success-text); }
 }
 .neo-toast-action:hover { filter: brightness(1.08); }
 .neo-toast-action:focus-visible { outline: 2px solid var(--primary-pink); outline-offset: 2px; }
+
+/* Neo OS (test build): back and forward between screens, top left of the title bar, by the mark
+   (the same place and look as in Sales). Buttons in the draggable title bar must not drag. */
+.titlebar-nav { display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; padding: 2px; border-radius: 9px;
+  background: var(--nt-sunken, rgba(15, 23, 42, 0.05)); border: 1px solid var(--nt-hairline, rgba(15, 23, 42, 0.08)); -webkit-app-region: no-drag; }
+.titlebar-nav-btn { width: 26px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px;
+  background: transparent; color: var(--text-muted); cursor: pointer; -webkit-app-region: no-drag; transition: background 0.18s ease, color 0.18s ease; }
+.titlebar-nav-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.titlebar-nav-btn:hover:not(:disabled) { background: var(--nt-surface, rgba(255, 255, 255, 0.7)); color: var(--text-dark); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.titlebar-nav-btn:focus-visible { outline: 2px solid var(--nt-focus, var(--primary-pink)); outline-offset: 1px; }
+.titlebar-nav-btn:disabled { opacity: 0.35; cursor: default; }

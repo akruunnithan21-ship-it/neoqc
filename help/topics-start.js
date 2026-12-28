@@ -7,7 +7,7 @@
     {
       id: 'start.tour',
       module: 'start',
-      title: 'A quick tour of Neo Service',
+      title: 'A quick tour of Neo OS',
       summary: 'The **left supertab** is the strip of icons down the left edge. Each icon is a door to one part of the shop. You only see the doors you are allowed to open.',
       who: 'Everyone who signs in on a computer. What you see on the strip depends on your rank and roles.',
       keywords: 'tour left rail supertab menu navigation icons where is what is this app',
@@ -60,11 +60,11 @@
       region: ['#login-screen .login-card'],
       keywords: 'login log in sign in pin email password splash start forgot reset wrong incorrect offline',
       before: [
-        'Your email and PIN are given to you by the IT department. The same PIN signs you in to Neo Service, the NeoHR phone app and the staff website.',
+        'Your email and PIN are given to you by the IT department. The same PIN signs you in to Neo OS, the NeoHR phone app and the staff website.',
         'You need the internet. Without it you cannot sign in the first time.'
       ],
       steps: [
-        { t: 'Open Neo Service. A splash screen shows the logo and a line such as `Loading local database…` or `Syncing tickets…`. It stays for a few seconds. Just wait.' },
+        { t: 'Open Neo OS. A splash screen shows the logo and a line such as `Loading local database…` or `Syncing tickets…`. It stays for a few seconds. Just wait.' },
         { t: 'On **Staff Sign-In**, type your email.' },
         { t: 'Type your PIN. The dots hide it as you type.' },
         { t: 'Press **Sign In**. The button says `Signing in…` for a moment.' },
@@ -80,7 +80,7 @@
         { q: '"Your account isn\'t set up yet or has been deactivated. Contact the admin."', a: 'Your login exists but is not switched on for staff. Ask the admin to set you up.' },
         { q: 'A message says it could not confirm my module access', a: 'The app used what it remembered from your last sign-in. A role you were given today may show after you sign out and back in.' },
         { q: 'I am on a screen that only says Welcome', a: 'See **If you only see the Welcome screen**.' },
-        { q: 'A window says "Administrator Privileges Required"', a: 'Right-click the Neo Service icon and choose **Run as administrator**. The app needs it to read temperatures.' }
+        { q: 'A window says "Administrator Privileges Required"', a: 'Right-click the Neo OS icon and choose **Run as administrator**. The app needs it to read temperatures.' }
       ],
       tips: [
         'The app is one copy at a time. Opening it a second time just brings the first one to the front.'
@@ -101,7 +101,7 @@
       steps: [
         { t: 'Read the message under **Welcome, <your name>**.' },
         { t: 'If it says your workspace is on the **web portal**, sign in at the address shown, in a browser.' },
-        { t: 'If it says your jobs are on your phone, open the **NeoHR** app. Your assigned tickets are there. Neo Service on the computer is for the office and senior technicians.' },
+        { t: 'If it says your jobs are on your phone, open the **NeoHR** app. Your assigned tickets are there. Neo OS on the computer is for the office and senior technicians.' },
         { t: 'Press **Sign out** when you are done, so the next person can sign in.' }
       ],
       problems: [
@@ -182,8 +182,8 @@
         { look: { kind: 'text', tone: 'success', text: '✅ …' }, name: 'Toast with a green edge (success)', means: 'It worked.', match: '.neo-toast-success' },
         { look: { kind: 'text', tone: 'warning', text: '⚠️ …' }, name: 'Toast with an amber edge (warning)', means: 'Take care, or it only half worked. Read the words.', match: '.neo-toast-warning' },
         { look: { kind: 'text', tone: 'danger', text: '⛔ …' }, name: 'Toast with a red edge (error)', means: 'It did not work. Read the words. Some stay until you press ×.', match: '.neo-toast-error' },
-        { look: { kind: 'chip', tone: 'muted', text: 'Checking for updates…' }, name: 'Update pill (grey)', means: 'The app is checking for a new version. The pill is next to NEO SERVICE at the top.', match: '#update-status-pill' },
-        { look: { kind: 'chip', tone: 'brand', text: 'Update v1.23 found' }, name: 'Update pill (pink)', means: 'A new version is ready. Click the pill to download it. While it downloads it shows a percentage.', match: '#update-status-pill.is-available, #update-status-pill.is-downloading' },
+        { look: { kind: 'chip', tone: 'muted', text: 'Checking for updates…' }, name: 'Update pill (grey)', means: 'The app is checking for a new version. The pill is next to NEO OS at the top.', match: '#update-status-pill' },
+        { look: { kind: 'chip', tone: 'brand', text: 'Update v1.1.3 found' }, name: 'Update pill (pink)', means: 'A new version is ready. Click the pill to download it. While it downloads it shows a percentage.', match: '#update-status-pill.is-available, #update-status-pill.is-downloading' },
         { look: { kind: 'chip', tone: 'success', text: 'Update ready — restart to install' }, name: 'Update pill (green)', means: 'Downloaded. Click it to restart and install. Save your work first.', match: '#update-status-pill.is-ready' },
         { look: { kind: 'chip', tone: 'danger', text: 'Update check failed' }, name: 'Update pill (red)', means: 'The check failed, often a bad connection. Try again in a minute from **Check for updates**.', match: '#update-status-pill.is-error' }
       ],

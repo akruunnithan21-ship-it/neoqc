@@ -345,7 +345,7 @@
     drawer.innerHTML =
       '<div class="nh-d-head">' +
         '<button type="button" class="nh-d-back" data-nh-act="back" aria-label="Back" title="Back">‹</button>' +
-        '<div class="nh-d-titles"><div class="nh-d-eyebrow">Neo Service</div><div class="nh-d-title">Help</div></div>' +
+        '<div class="nh-d-titles"><div class="nh-d-eyebrow">Neo OS</div><div class="nh-d-title">Help</div></div>' +
         '<button type="button" class="nh-d-x" data-nh-act="close" aria-label="Close help" title="Close (Esc)">×</button>' +
       '</div>' +
       '<div class="nh-d-search"><input type="search" class="nh-d-q" placeholder="Search help — e.g. assign, red dot, serial" aria-label="Search help"></div>' +
@@ -612,8 +612,8 @@
       var link = document.querySelector('link[href$="help/help.css"]');
       if (link) css = '<link rel="stylesheet" href="' + esc(link.href) + '">';
     } catch (e) { /* none */ }
-    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(t.title) + ' — Neo Service SOP</title>' + css +
-      '</head><body class="nh-print"><div class="nh-print-head">Neo Tokyo · Neo Service SOP</div>' + topicHtml(t) + '</body></html>');
+    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(t.title) + ' — Neo OS SOP</title>' + css +
+      '</head><body class="nh-print"><div class="nh-print-head">Neo Tokyo · Neo OS SOP</div>' + topicHtml(t) + '</body></html>');
     w.document.close();
     w.document.querySelectorAll('details').forEach(function (d) { d.open = true; });
     setTimeout(function () { try { w.focus(); w.print(); } catch (e) { /* closed */ } }, 300);

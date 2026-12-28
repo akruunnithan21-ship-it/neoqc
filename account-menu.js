@@ -352,7 +352,7 @@
     u.dialog({
       title: 'Change my PIN', sub: p.email || '', okText: 'Change PIN',
       body: f('am-pin0', 'Current PIN', 'current-password') + f('am-pin1', 'New PIN (' + need + ' to 20 digits)', 'new-password') + f('am-pin2', 'New PIN again', 'new-password') +
-        '<p class="cd-muted">The same PIN signs you in to Neo Service, NeoHR and the staff website. Nobody else can see it.</p>',
+        '<p class="cd-muted">The same PIN signs you in to Neo OS, NeoHR and the staff website. Nobody else can see it.</p>',
       onOk: async function (el) {
         var a = el.querySelector('#am-pin0'), b = el.querySelector('#am-pin1'), d = el.querySelector('#am-pin2');
         var old = a.value, n1 = b.value.trim(), n2 = d.value.trim();
@@ -380,8 +380,8 @@
     var r;
     try { r = await ipc.invoke('update:check-now'); } catch (e) { r = { ok: false, error: e.message }; }
     if (!r || !r.ok) toast('Could not check: ' + ((r && r.error) || 'try again in a minute.'), 'warning');
-    else if (r.available) toast('Neo Service ' + r.latest + ' is available. Use the pill at the top to download it.', 'info');
-    else toast('Neo Service is up to date (v' + (r.current || version()) + ').', 'success');
+    else if (r.available) toast('Neo OS ' + r.latest + ' is available. Use the pill at the top to download it.', 'info');
+    else toast('Neo OS is up to date (v' + (r.current || version()) + ').', 'success');
   }
 
   window.NeoAccount = { toggle: toggle, close: close, isOpen: isOpen, profile: profileDialog };
