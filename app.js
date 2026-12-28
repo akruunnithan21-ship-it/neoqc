@@ -3624,7 +3624,7 @@ function setupBenchBoard() {
   const refresh = document.getElementById('btn-bench-refresh');
   if (refresh) refresh.addEventListener('click', async () => {
     refresh.disabled = true;
-    try { await syncFromCloud(); } catch (e) { console.warn('bench refresh failed:', e && e.message); }
+    try { await syncFromCloud({ full: true }); } catch (e) { console.warn('bench refresh failed:', e && e.message); }
     renderBenchBoard();
     refresh.disabled = false;
   });
@@ -8654,7 +8654,8 @@ function initSupabase() {
 // on the client PC would never reach the admin PC until an app restart. This
 // timer re-pulls the cloud every 15s and refreshes whatever view is open, so
 // completed diagnostics show up on the admin side within seconds regardless of
-// the realtime replication setting. Cheap: one indexed SELECT on a small table.
+// the realtime replication setting. Cheap since 1.26.1: one short line per
+// build, and only the changed ones in full (see readCloudTickets).
 let cloudPollTimer = null;
 function startCloudPolling() {
   if (cloudPollTimer) clearInterval(cloudPollTimer);
@@ -8667,6 +8668,9 @@ function startCloudPolling() {
     // modal is open (the realtime path shows a conflict banner for that case).
     const modal = document.getElementById('ticket-modal');
     if (modal && modal.classList.contains('active')) return;
+    // A slow line: let the pull that is still running finish (a stuck one is
+    // given up after a minute).
+    if (ticketPull.busySince && Date.now() - ticketPull.busySince < 60000) return;
     try {
       await syncFromCloud();
       if (currentMode === 'staff') {
@@ -8761,6 +8765,7 @@ async function syncTicketToCloud(ticket) {
       return failed();
     }
     delete ticket.uploadPending;
+    forgetPulledTicket(ticket.id);
     // Mark that this ticket has reached the cloud at least once. syncFromCloud()
     // uses this to tell "deleted remotely" (cloudSynced && absent from cloud →
     // prune) apart from "created locally, not yet uploaded" (never synced → keep),
@@ -8903,6 +8908,7 @@ async function refreshTicketFromCloud(id) {
     const merged = mergeServerTicket(index === -1 ? null : appState.tickets[index], data);
     if (index === -1) appState.tickets.push(merged);
     else appState.tickets[index] = merged;
+    forgetPulledTicket(id);
     if (before !== ticketSyncSig(merged)) {
       await saveDatabase();
       notifyBuildsChanged();
@@ -9029,8 +9035,101 @@ async function ticketReaderId() {
   }
 }
 
-async function syncFromCloud() {
+// ── What a pull downloads (1.26.1) ──────────────────────────────────────────
+// The 15 s poll used to download every build in full, changed or not. The
+// stress-test logs make a build about 50 KB, so a PC left open pulled hundreds
+// of MB a day and used up the server's monthly data limit. Now it asks for one
+// short line per build and downloads in full only the builds that need it.
+//
+// Every server function and every edit moves updated_at. The few changes that
+// do not (a flag's history line) arrive over realtime, and one full pull at
+// start, at sign-in and once an hour catches anything else.
+const TICKET_BRIEF_COLUMNS = 'id,created_at,updated_at,status,technician,technician_email,assigned_via,assigned_at,' +
+  'queued_at,offered_to_email,offered_to_name,offer_kind,offer_by_name,offer_reason,offered_at,offer_expires_at,' +
+  'declined_emails,handed_over_at,handed_over_by';   // = what SERVER_OWNED_TICKET_FIELDS and ticketSyncSig read
+const TICKET_FULL_EVERY_MS = 60 * 60 * 1000;
+const TICKET_DRIFT_WAIT_MS = 2 * 60 * 1000;
+const TICKET_CHUNK = 40;          // builds per request by id (keeps the address short)
+const TICKET_MAX_PICKED = 80;     // more than this: one full pull is simpler
+// seen: build id → { print, time, at, wait } of the copy the last pull left on
+// this PC (time = the server's updated_at then).
+// touched: build id → the pull that was running when the build was uploaded
+// from here, or changed over realtime, so an older answer is not trusted.
+const ticketPull = { seen: new Map(), touched: new Map(), turn: 0, reader: null, fullAt: 0, noBrief: false, busySince: 0 };
+
+function ticketPrint(t) {
+  const s = JSON.stringify(t) || '';
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return s.length + ':' + h;
+}
+
+// This build changed outside a pull: the next poll downloads it again.
+function forgetPulledTicket(id) {
+  ticketPull.seen.delete(id);
+  ticketPull.touched.set(id, ticketPull.turn);
+}
+
+function needsFullTicket(row, local) {
+  if (!local) return true;
+  const server = mapDbRowToTicket(row);
+  // Newer here (an edit still waiting to upload): the local copy wins, and the
+  // short line already carries the fields the server owns.
+  if (tsMs(server.updatedAt) < tsMs(local.updatedAt)) return false;
+  const seen = ticketPull.seen.get(row.id);
+  if (!seen || ticketSyncSig(server) !== ticketSyncSig(local)) return true;
+  // Changed on this PC without a new time (a form left without saving): the
+  // server's copy comes back on the next tick. If a screen keeps doing it, the
+  // next waits are 2, 4, 8 … minutes, so it cannot bring the big downloads back.
+  return Date.now() - seen.at >= seen.wait && ticketPrint(local) !== seen.print;
+}
+
+async function readTicketPages(columns) {
+  // 1.23 — read in pages: a reply stops at 1,000 rows, and every build past
+  // the first 1,000 would have been dropped from this PC as "deleted".
+  let rows = [];
+  for (let from = 0; ; from += 1000) {
+    const page = await supabaseClient.from('tickets').select(columns).order('id', { ascending: true }).range(from, from + 999);
+    if (page.error) return { error: page.error };
+    const got = page.data || [];
+    rows = rows.concat(got);
+    if (got.length < 1000) return { rows };
+  }
+}
+
+// → { error } or { ids, rows, brief, full }: ids = every build on the server,
+// rows = the ones downloaded in full, brief = the short lines of the others.
+async function readCloudTickets(full) {
+  const whole = async () => {
+    const all = await readTicketPages('*');
+    if (all.error) return all;
+    return { ids: new Set(all.rows.map(r => r.id)), rows: all.rows, brief: [], full: true };
+  };
+  if (full || ticketPull.noBrief) return whole();
+  const list = await readTicketPages(TICKET_BRIEF_COLUMNS);
+  if (list.error) {
+    if (list.error.code !== '42703') return list;
+    ticketPull.noBrief = true;    // a server without one of these columns
+    return whole();
+  }
+  const here = new Map(appState.tickets.map(t => [t.id, t]));
+  const want = list.rows.filter(r => r && r.id && needsFullTicket(r, here.get(r.id))).map(r => r.id);
+  if (want.length > TICKET_MAX_PICKED) return whole();
+  let rows = [];
+  for (let i = 0; i < want.length; i += TICKET_CHUNK) {
+    const part = await supabaseClient.from('tickets').select('*').in('id', want.slice(i, i + TICKET_CHUNK));
+    if (part.error) return { error: part.error };
+    rows = rows.concat(part.data || []);
+  }
+  const picked = new Set(want);
+  return { ids: new Set(list.rows.map(r => r.id)), rows, brief: list.rows.filter(r => !picked.has(r.id)), full: false };
+}
+
+// opts.full = download every build (the bench's Refresh button).
+async function syncFromCloud(opts) {
   if (!supabaseClient) return;
+  const turn = ++ticketPull.turn;
+  ticketPull.busySince = Date.now();
   try {
     // v1.11 — the 15 s poll also runs while nobody is signed in, and tickets
     // RLS answers an anon SELECT with [] (not an error). A build missing from
@@ -9039,29 +9138,24 @@ async function syncFromCloud() {
     // prunes (a signed-out PC used to wipe its whole local cache here).
     const profileAtStart = currentProfile;
     const readerAtStart = await ticketReaderId();
-    // 1.23 — read in pages: a reply stops at 1,000 rows, and every build past
-    // the first 1,000 would have been dropped from this PC as "deleted".
-    let data = [], error = null;
-    for (let from = 0; ; from += 1000) {
-      const page = await supabaseClient.from('tickets').select('*').order('id', { ascending: true }).range(from, from + 999);
-      if (page.error) { error = page.error; break; }
-      const rows = page.data || [];
-      data = data.concat(rows);
-      if (rows.length < 1000) break;
-    }
+    const pull = await readCloudTickets(!!(opts && opts.full) || !ticketPull.seen.size ||
+      readerAtStart !== ticketPull.reader || Date.now() - ticketPull.fullAt > TICKET_FULL_EVERY_MS);
 
-    if (error) {
-      console.error("Failed to fetch cloud tickets:", error.message);
+    if (pull.error) {
+      console.error("Failed to fetch cloud tickets:", pull.error.message);
       return;
     }
 
-    if (data) {
-      const cloudIds = new Set(data.map(dbRow => dbRow.id));
+    if (pull.ids) {
+      const cloudIds = pull.ids;
       let changed = false;
+      if (pull.full && cloudIds.size) { ticketPull.reader = readerAtStart; ticketPull.fullAt = Date.now(); }
 
-      data.forEach(dbRow => {
+      pull.rows.forEach(dbRow => {
         if (!dbRow || !dbRow.id) return;
         const index = appState.tickets.findIndex(t => t.id === dbRow.id);
+        const last = ticketPull.seen.get(dbRow.id);
+        const drifted = !!last && last.time === dbRow.updated_at && index !== -1 && ticketPrint(appState.tickets[index]) !== last.print;
         if (index === -1) {
           appState.tickets.push(mapDbRowToTicket(dbRow));
           changed = true;
@@ -9073,6 +9167,26 @@ async function syncFromCloud() {
           appState.tickets[index] = mergeServerTicket(appState.tickets[index], dbRow);
           if (before !== ticketSyncSig(appState.tickets[index])) changed = true;
         }
+        // Remember this copy, unless a newer pull has started or the build
+        // changed while this answer was on its way: then the next poll asks again.
+        const now = appState.tickets[index === -1 ? appState.tickets.length - 1 : index];
+        const touched = ticketPull.touched.get(dbRow.id);
+        if (turn === ticketPull.turn && !(touched >= turn) && tsMs(now.updatedAt) === tsMs(dbRow.updated_at || dbRow.created_at)) {
+          ticketPull.seen.set(dbRow.id, { print: ticketPrint(now), time: dbRow.updated_at, at: Date.now(),
+            wait: drifted ? Math.min(last.wait * 2 || TICKET_DRIFT_WAIT_MS, TICKET_FULL_EVERY_MS) : 0 });
+        } else {
+          ticketPull.seen.delete(dbRow.id);
+        }
+      });
+
+      // The others: nothing new to download. An edit still waiting here keeps
+      // its own content and takes only the fields the server owns.
+      pull.brief.forEach(row => {
+        const local = appState.tickets.find(t => t.id === row.id);
+        if (!local || tsMs(row.updated_at || row.created_at) >= tsMs(local.updatedAt)) return;
+        const before = ticketSyncSig(local);
+        mergeServerTicket(local, row);
+        if (before !== ticketSyncSig(local)) changed = true;
       });
 
       const oldLength = appState.tickets.length;
@@ -9088,12 +9202,12 @@ async function syncFromCloud() {
       // reached the cloud is read as "not allowed to read them" (a sign-in
       // without staff rights gets [] since v2.22), never as "all deleted"; and
       // a build whose last upload failed (uploadPending) is never dropped.
-      const emptyButHeld = data.length === 0 && appState.tickets.some(t => t && t.cloudSynced && !isPracticeTicket(t));
+      const emptyButHeld = cloudIds.size === 0 && appState.tickets.some(t => t && t.cloudSynced && !isPracticeTicket(t));
       if (mayPrune && !emptyButHeld) appState.tickets = appState.tickets.filter(t => cloudIds.has(t.id) || !t.cloudSynced || t.uploadPending);
       if (appState.tickets.length !== oldLength) changed = true;
 
       await saveDatabase(); // Persist merged dataset locally
-      console.log(`Pulled ${data.length} tickets, removed ${oldLength - appState.tickets.length} remotely-deleted tickets from Supabase cloud.`);
+      console.log(`Checked ${cloudIds.size} tickets, downloaded ${pull.rows.length}, removed ${oldLength - appState.tickets.length} remotely-deleted tickets from Supabase cloud.`);
       if (changed) notifyBuildsChanged();
       // Only once the server has answered, and only for the person who was
       // signed in for the whole pull (a sign-out mid-pull sends nothing).
@@ -9101,6 +9215,8 @@ async function syncFromCloud() {
     }
   } catch (err) {
     console.error("Exception during database sync:", err);
+  } finally {
+    if (turn === ticketPull.turn) ticketPull.busySince = 0;
   }
 }
 
@@ -9117,6 +9233,7 @@ function setupRealtimeListener() {
         if (payload.eventType === 'DELETE') {
           const deletedId = payload.old && payload.old.id;
           if (deletedId) {
+            forgetPulledTicket(deletedId);
             appState.tickets = appState.tickets.filter(t => t.id !== deletedId);
             removePendingQueueSend(deletedId, true);   // deleted on the server: nothing to send
             await saveDatabase();
@@ -9152,6 +9269,7 @@ function setupRealtimeListener() {
           const ticket = mergeServerTicket(index === -1 ? null : appState.tickets[index], dbRow);
           if (index === -1) appState.tickets.push(ticket);
           else appState.tickets[index] = ticket;
+          forgetPulledTicket(ticket.id);
           await saveDatabase();
           if (before !== ticketSyncSig(ticket)) notifyBuildsChanged();
 
