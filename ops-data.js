@@ -1969,6 +1969,26 @@
     return res;
   }
 
+  // 1.27 (server v2.31) — a ticket the customer raised on the website: someone
+  // spoke to them (real), or it was not a real request and the ticket closes.
+  async function settleWebRequest(kind, id, real) {
+    writable();
+    var rma = kind === 'rma';
+    requireId(id, rma ? 'RMA part' : 'ticket');
+    var again = function () { return rma ? refreshUnits([id]) : fetchJobsInto([id], true); };
+    var res;
+    try {
+      res = await rpc('web_request_settle', { p_kind: rma ? 'rma' : 'service', p_id: id, p_real: real === true });
+    } catch (e) {
+      // Answered by someone else, or already moved on: show how it stands now.
+      if (/NEO_(STALE|GATE)/.test(String((e && e.message) || ''))) { try { await again(); } catch (x) { quiet('jobs')(x); } }
+      throw e;
+    }
+    if (rma) { try { await again(); } catch (e) { quiet('units')(e); } }
+    else await applyJobResult(id, res);
+    return res;
+  }
+
   async function claimJob(jobId, visitStart, visitEnd, reason) {
     writable();
     requireId(jobId, 'ticket');
@@ -4273,6 +4293,7 @@
     crewRequests: crewRequests,
     crewRequestCount: crewRequestCount,
     crewRequestDecide: crewRequestDecide,
+    settleWebRequest: settleWebRequest,
     qcRetestRequest: qcRetestRequest,
     qcRetestCancel: qcRetestCancel,
     qcRetestStatus: qcRetestStatus,

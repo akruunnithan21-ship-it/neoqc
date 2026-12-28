@@ -263,6 +263,9 @@
     return cell('timer', 'At this step', fmtDays(days), risk === 2 ? 'Late: over the time this step should take' : risk === 1 ? 'Due soon' : label || 'On track',
       risk === 2 ? 'bad' : risk === 1 ? 'warn' : '');
   }
+  // 1.27: a ticket the customer raised on the website has no staff name on it.
+  function webStrip(kind, row) { return window.NeoWebRequest ? window.NeoWebRequest.strip(kind, row) : ''; }
+  function byWho(row, name) { return name || (row.web_state ? 'the customer, on the website' : ''); }
   function cameCell(at, by) {
     var t = ms(at);
     var ago = t != null ? fmtDays(Math.max(0, (Date.now() - t) / 86400000)) + ' ago' : '';
@@ -386,7 +389,13 @@
     ]);
     // 1.16 (v2.13): the ticket's QC test, when the customer asked for one.
     var qc = typeof d.qcOfJob === 'function' ? d.qcOfJob(job.id) : null;
-    var main = section('The problem', problem) +
+    // 1.27: what the desk needs before calling someone who wrote to us on the
+    // website: where to come, when it suits them, and the photos they sent.
+    var web = job.web_state ? (type === 'on_site' ? facts([
+      ['Where', [job.site_address, job.site_area].filter(Boolean).join(', ')],
+      ['When it suits them', job.window_note]
+    ]) : '') + '<div id="tk-photos" class="tk-photos"><p class="tk-muted">Loading…</p></div>' : '';
+    var main = section('The problem', problem) + section('Sent from the website', web) +
       (qc ? section('QC test', qcHtml(qc), 'tk-qc') : '') +
       section(items.length === 1 ? 'The device' : 'Devices and parts', items.length ? '<ul class="tk-items">' + itemRows + '</ul>' : '') +
       section('Warranty parts (RMA)', units.length ? '<ul class="tk-units">' + unitRows + '</ul>' : '') +
@@ -428,14 +437,14 @@
     }
     var glance = '<div class="tk-glance">' +
       cell('person', 'Technician', job.assignee || 'Nobody yet', job.assignee ? '' : (closed ? '' : 'Assign one on the ticket'), job.assignee ? '' : closed ? 'muted' : 'warn') +
-      cameCell(job.received_at || job.created_at, job.created_by_name) +
+      cameCell(job.received_at || job.created_at, byWho(job, job.created_by_name)) +
       stepCell(days, tv.risk, closed, m.staffLabel(job.stage)) +
       due + moneyCell +
     '</div>';
     var rail = section('Flags', flagsHtml(flags), 'tk-card tk-card-flags' + (flags.some(function (f) { return f[0] === 'red'; }) ? ' is-loud' : ''), flags.length ? '<span class="tk-sec-n">' + flags.length + '</span>' : '') +
       customerBox('service', job.id) + section('Notes', notesBox(), 'tk-card');
 
-    return head(job.public_code || '', [m.typeLabel(type), cat].filter(Boolean).join(' · '), job.customer_name || 'Customer', sub, pri, job.customer_phone, job.customer_name) +
+    return head(job.public_code || '', [m.typeLabel(type), cat].filter(Boolean).join(' · '), job.customer_name || 'Customer', sub, pri, job.customer_phone, job.customer_name) + webStrip('service', job) +
       '<div class="tk-status">' + nowBlock(tv.ball, tv.sentence, days, tv.risk, closed) +
         stepBar(s.steps, states, subs, 'Where this ticket is') + glance + '</div>' +
       '<div class="tk-grid"><div class="tk-main">' + main + '</div><aside class="tk-rail">' + rail + '</aside></div>';
@@ -528,6 +537,7 @@
       ['Serial photo', u.serial_method ? (u.serial_method === 'none' ? 'No serial number on it' + (u.serial_note ? ': ' + u.serial_note : '') : ((window.NeoSerialBox && window.NeoSerialBox.HOW[u.serial_method]) || 'Confirmed') + (u.serial_by_name ? ' by ' + u.serial_by_name : '') + (u.serial_cross_at ? ', cross-checked by ' + (u.serial_cross_name || u.serial_cross_by) : '')) : u.serial_rule && u.stage !== 'closed' ? 'Needed' : ''],
       ['Given by', it && it.handed_by ? it.handed_by + (it.handed_at ? ', ' + fmtDateTime(it.handed_at) : '') + (it.handed_to ? ' (to ' + it.handed_to + ')' : '') : ''],
       ['The complaint', u.fault],
+      ['Arrival notes', it && it.notes],
       ['Our check', u.check_result ? lbl(m.RMA_CHECK_RESULTS, u.check_result) + (u.checked_by ? ' · ' + u.checked_by : '') + (u.checked_at ? ', ' + fmtDate(u.checked_at) : '') : ''],
       ['What we found', u.our_finding, 'tk-strong'],
       ['Data on the drive', u.data_handling ? lbl(m.DATA_HANDLING, u.data_handling) : (u.kind === 'ssd' || u.kind === 'hdd') ? 'Not recorded yet' : '']
@@ -590,11 +600,11 @@
         : cell('shield', 'Warranty', 'Not checked yet', '', 'muted');
     var glance = '<div class="tk-glance">' +
       cell('person', 'Handled by', u.handler_name || 'Nobody yet', '', u.handler_name ? '' : closedU ? 'muted' : 'warn') +
-      cameCell(it && it.received_at || u.created_at, it && it.created_by_name) +
+      cameCell(it && it.received_at || u.created_at, byWho(u, it && it.created_by_name)) +
       stepCell(days, risk, closedU, rs.steps[rs.current] ? rs.steps[rs.current].full : '') +
       centreCell + warrantyCell +
     '</div>';
-    return head(u.public_code || '', 'Warranty claim', title, sub, '', u.owner_phone || (it && it.sender_phone) || '', u.owner_name || (it && it.sender_name) || '') +
+    return head(u.public_code || '', 'Warranty claim', title, sub, '', u.owner_phone || (it && it.sender_phone) || '', u.owner_name || (it && it.sender_name) || '') + webStrip('rma', u) +
       '<div class="tk-status">' + nowBlock(m.rmaBallOf(u), sentence, days, risk, closedU) +
         stepBar(rs.steps, rs.states, subs, 'Where this RMA is') + glance + '</div>' +
       '<div class="tk-grid"><div class="tk-main">' + main + '</div><aside class="tk-rail">' + rail + '</aside></div>';
@@ -657,18 +667,21 @@
       }
     }
     var ph = root.querySelector('#tk-photos');
-    if (ph && at.kind === 'unit') {
+    if (ph) {
       var rowsM = [];
-      try { rowsM = await d.media({ caseId: at.id }); } catch (e) { rowsM = null; }
+      try { rowsM = await d.media(at.kind === 'job' ? { jobId: at.id, includeUnits: false } : { caseId: at.id }); } catch (e) { rowsM = null; }
       if (mySeq !== seq || cur !== at) return;
+      noteShots.photos = [];
       if (rowsM === null) { ph.innerHTML = '<p class="tk-muted">Could not load the photos.</p>'; return; }
       var M2 = M();
       ph.innerHTML = rowsM.length ? rowsM.map(function (r) {
-        var role = lbl(M2.MEDIA_ROLES, r.display_role || r.role) || 'Photo';
-        return '<figure class="tk-photo">' + (r.url && !r.is_pdf && !r.is_heic ? '<img src="' + esc(r.url) + '" alt="' + esc(role) + '" loading="lazy">' :
+        var role = at.kind === 'job' && r.role === 'other' ? 'Photo' : lbl(M2.MEDIA_ROLES, r.display_role || r.role) || 'Photo';
+        var pic = r.url && !r.is_pdf && !r.is_heic;
+        if (pic) noteShots.photos.push(r);
+        return '<figure class="tk-photo">' + (pic ? '<button type="button" class="tk-photo-open" data-tk-shot="photos:' + (noteShots.photos.length - 1) + '" aria-label="Open: ' + esc(role) + '"><img src="' + esc(r.url) + '" alt="' + esc(role) + '" loading="lazy"></button>' :
           '<div class="tk-photo-doc">' + (r.is_pdf ? 'PDF' : 'File') + '</div>') +
           '<figcaption>' + esc(role) + '</figcaption></figure>';
-      }).join('') : '<p class="tk-muted">No photos or documents yet. Add them in Edit → Photos.</p>';
+      }).join('') : '<p class="tk-muted">' + (at.kind === 'job' ? 'No photos came with it.' : 'No photos or documents yet. Add them in Edit → Photos.') + '</p>';
     }
   }
 
@@ -738,7 +751,7 @@
       var list = noteShots[key[0]] || [];
       var U = window.NeoQcUI;
       if (U && typeof U.lightbox === 'function') {
-        U.lightbox(list.map(function (r) { return { url: r.url, title: 'With a note', sub: r.uploaded_name || '' }; }), Number(key[1]) || 0);
+        U.lightbox(list.map(function (r) { return { url: r.url, title: key[0] !== 'photos' ? 'With a note' : (r.role !== 'other' && lbl(M().MEDIA_ROLES, r.display_role || r.role)) || 'Photo', sub: r.uploaded_name || '' }; }), Number(key[1]) || 0);
       }
       return;
     }

@@ -98,7 +98,7 @@
       high: { label: 'High', rank: 2 }, urgent: { label: 'Urgent', rank: 3 }
     },
     ITEM_KINDS: {
-      pc: 'Desktop PC', laptop: 'Laptop', gpu: 'Graphics card', psu: 'Power supply', ram: 'RAM', ssd: 'SSD',
+      pc: 'PC', laptop: 'Laptop', gpu: 'Graphics card', psu: 'Power supply', ram: 'RAM', ssd: 'SSD',
       hdd: 'Hard drive', motherboard: 'Motherboard', cpu: 'Processor', cooler: 'Cooler', monitor: 'Monitor',
       peripheral: 'Peripheral', other: 'Other'
     },
@@ -1507,9 +1507,10 @@
     // ticket is waiting for).
     var openUnits = unitsOfJob(job.id).filter(function (u) { return u.stage !== 'closed'; });
     var rmaTag = openUnits.length ? '<span class="sv2-sb-rma" title="' + esc(openUnits.map(function (u) { return u.public_code + ' · ' + rmaLabel(u.stage); }).join(', ')) + '">RMA ' + openUnits.length + '</span>' : '';
-    var tags = (job.priority === 'urgent' || job.priority === 'high' ? priBadge(job.priority) : '') + rmaTag + lateTag(risk);
+    var web = window.NeoWebRequest;                // 1.27: raised on the website, not confirmed yet
+    var tags = (web ? web.tag(job) : '') + (job.priority === 'urgent' || job.priority === 'high' ? priBadge(job.priority) : '') + rmaTag + lateTag(risk);
     var itemText = pl.label + (pl.extra ? ' +' + pl.extra : '');
-    return '<div class="sv2-sb-card p-' + priKey(job.priority) + (risk === 2 ? ' is-late' : risk === 1 ? ' is-soon' : '') + '"' +
+    return '<div class="sv2-sb-card p-' + priKey(job.priority) + (risk === 2 ? ' is-late' : risk === 1 ? ' is-soon' : '') + (web ? web.cardClass(job) : '') + '"' +
         ' data-job="' + esc(job.id) + '" role="button" tabindex="0"' +
         ' aria-label="' + esc((job.customer_name || 'Ticket') + ', ' + stageLabel(job.stage) + ', ' + turn + (risk === 2 ? ', late' : '')) + '">' +
       '<div class="sv2-sb-top"><span class="sv2-sb-name">' + esc(job.customer_name || '—') + '</span>' +
@@ -1950,7 +1951,7 @@
     // 1.23 — under the customer's name: the device first, in bold, then the rest.
     var subEl = byId('sv-job-sub');
     if (subEl) subEl.innerHTML = (job.device_label ? '<strong class="sv-sub-part">' + esc(job.device_label) + '</strong> · ' : '') + esc(subLine(job));
-    if (head) head.innerHTML = stepperHtml(job) + ballHtml(job, now) + nextHtml(job);
+    if (head) head.innerHTML = (window.NeoWebRequest ? window.NeoWebRequest.strip('service', job) : '') + stepperHtml(job) + ballHtml(job, now) + nextHtml(job);
     paintActions();
     paintTabs(job);
     staleCheck(job);

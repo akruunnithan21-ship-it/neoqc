@@ -583,7 +583,7 @@
     staff:    ['Staff', '<rect x="4.5" y="3" width="15" height="18" rx="2"/><circle cx="12" cy="10" r="2.8"/><path d="M8.2 17.2a4 4 0 0 1 7.6 0"/>']
   };
   var ITEM_ICONS = {
-    pc:          ['Desktop PC', '<rect x="7" y="2.5" width="10" height="19" rx="1.5"/><path d="M10 6h4"/><circle cx="12" cy="17" r="1.1"/>'],
+    pc:          ['PC', '<rect x="7" y="2.5" width="10" height="19" rx="1.5"/><path d="M10 6h4"/><circle cx="12" cy="17" r="1.1"/>'],
     laptop:      ['Laptop', '<rect x="5" y="5" width="14" height="10" rx="1.2"/><path d="M2.5 19h19l-2-4h-15z"/>'],
     gpu:         ['Graphics card', '<rect x="2.5" y="7" width="19" height="10" rx="1.5"/><circle cx="8.5" cy="12" r="2.4"/><circle cx="15.5" cy="12" r="2.4"/><path d="M4.5 17v3"/>'],
     psu:         ['Power supply', '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M13 8l-3 4h4l-3 4"/>'],

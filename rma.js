@@ -263,7 +263,7 @@
   }
 
   var KIND_ORDER = ['gpu', 'motherboard', 'cpu', 'ram', 'ssd', 'hdd', 'psu', 'cooler', 'monitor', 'peripheral', 'laptop', 'pc', 'other'];
-  var KIND_FALLBACK = { pc: 'Desktop PC', laptop: 'Laptop', gpu: 'Graphics card', psu: 'Power supply', ram: 'RAM',
+  var KIND_FALLBACK = { pc: 'PC', laptop: 'Laptop', gpu: 'Graphics card', psu: 'Power supply', ram: 'RAM',
     ssd: 'SSD', hdd: 'Hard drive', motherboard: 'Motherboard', cpu: 'Processor', cooler: 'Cooler',
     monitor: 'Monitor', peripheral: 'Peripheral', other: 'Other' };
   function kindLabel(k) { return fromModel('ITEM_KINDS', k) || KIND_FALLBACK[k] || k || 'Part'; }
@@ -856,14 +856,13 @@
   var searchQ = '';
   var shipSel = {};               // caseId -> true, survives repaints
   var SOURCE_FILTERS = [
-    ['all', 'All'], ['from_ticket', 'From tickets'], ['walk_in', 'Walk-in'], ['courier', 'Courier'], ['stock', 'Stock']
+    ['all', 'All'], ['from_ticket', 'From tickets'], ['walk_in', 'Walk-in'], ['courier', 'Courier'], ['website', 'Website'], ['stock', 'Stock']
   ];
 
   function screenActive() { var s = el('rma-screen'); return !!(s && s.classList.contains('active')); }
 
-  // SPEC-GAP: the five chips do not name every source. A part our technician
-  // pulled on site ('field') belongs to a ticket, so it sits under "From
-  // tickets"; a request logged on the website shows under "All" only.
+  // SPEC-GAP: the chips do not name every source. A part our technician pulled
+  // on site ('field') belongs to a ticket, so it sits under "From tickets".
   function matchSource(u, src) {
     if (src === 'all') return true;
     var s = sourceOf(u);
@@ -914,7 +913,7 @@
         '</div>' +
         '<div class="rma-srcs" role="group" aria-label="Where the parts came from">' +
           SOURCE_FILTERS.map(function (s) {
-            return '<button type="button" class="rma-src-chip" data-src="' + s[0] + '" aria-pressed="false">' + esc(s[1]) + '</button>';
+            return '<button type="button" class="rma-src-chip" data-src="' + s[0] + '" aria-pressed="false">' + esc(s[1]) + (s[0] === 'website' ? '<span class="rma-src-n" id="rma-web-n"></span>' : '') + '</button>';
           }).join('') +
         '</div>' +
         '<input type="text" id="rma-search" class="sv-search rma-search" placeholder="Code, customer, brand, model, serial, AWB…" autocomplete="off" spellcheck="false" aria-label="Search RMA parts">' +
@@ -946,6 +945,9 @@
   function renderView() {
     var root = el('rma-root');
     if (!root) return;
+    // 1.27: how many open claims came from the website (none: no number).
+    var wn = allUnits().filter(function (u) { return u.stage !== 'closed' && matchSource(u, 'website'); }).length;
+    setText('rma-web-n', wn ? String(wn) : '');
     var miss = missingPiece();
     if (miss) { root.innerHTML = '<div class="rma-error">' + esc(miss) + '</div>'; return; }
     var now = Date.now();
@@ -1144,9 +1146,10 @@
     var who = customerOf(u);
     var part = kindLabel(u.kind) + ' · ' + brandModel(u);
     var label = who + ', ' + part + ', ' + (u.public_code || '');
+    var web = window.NeoWebRequest, webTag = web ? web.tag(u) : '';   // 1.27: raised on the website, not confirmed yet
     // 1.23 — like a Service card: the customer first and biggest, the part
     // right under it, then where it came from.
-    return '<div class="rma-card' + riskClass(risk) + '" role="button" tabindex="0" data-unit="' + esc(u.id) + '" aria-label="' + esc(label) + '">' +
+    return '<div class="rma-card' + riskClass(risk) + (web ? web.cardClass(u) : '') + '" role="button" tabindex="0" data-unit="' + esc(u.id) + '" aria-label="' + esc(label) + '">' +
       '<div class="rma-card-top">' +
         '<span class="rma-card-name">' + esc(who) + '</span>' +
         '<span class="rma-idle" title="Time in the current stage">' + esc(fmtDays(idle)) + '</span>' +
@@ -1155,7 +1158,7 @@
         '<span class="rma-kind" title="' + esc(kindLabel(u.kind)) + '">' + kindIcon(u.kind) + '</span>' +
         '<span class="rma-card-pt">' + esc(part) + '</span>' +
       '</div>' +
-      '<div class="rma-card-who">' + esc(cameFromLine(u)) + '</div>' +
+      (webTag ? '' : '<div class="rma-card-who">' + esc(cameFromLine(u)) + '</div>') +
       // 1.23 — one LATE per card: at a vendor, the vendor line under this one
       // already says it ("16d of 14d LATE"); the card used to say it twice.
       '<div class="rma-card-stage">' + esc(staffStage(u.stage)) + (risk === 2 && lines.indexOf(lateTag()) === -1 ? ' ' + lateTag() : '') + '</div>' +
@@ -1163,7 +1166,7 @@
       (chips ? '<div class="rma-card-chips">' + chips + '</div>' : '') +
       (window.NeoCareBits && u.stage !== 'closed' ? window.NeoCareBits.line('rma', u.id) : '') +
       '<div class="rma-card-foot"><span class="sv-code">' + esc(u.public_code || '') + '</span>' +
-        '<span class="rma-handler">' + esc(u.handler_name || 'No handler') + '</span></div>' +
+        (webTag || '<span class="rma-handler">' + esc(u.handler_name || 'No handler') + '</span>') + '</div>' +
     '</div>';
   }
 
@@ -1803,7 +1806,7 @@
                 (exp != null && exp <= now ? ' ' + lateTag() : '') + '</span>');
     }
     meta.push('<span><span class="sv-k">Logged</span> ' + esc(fmtDate(u.created_at)) + '</span>');
-    host.innerHTML =
+    host.innerHTML = (window.NeoWebRequest ? window.NeoWebRequest.strip('rma', u) : '') +
       '<div class="sv-job-ball">' +
         '<span class="sv-ball sv-ball-' + esc(ball) + '">' + esc(sentence) + '</span>' +
         '<span class="sv-job-idle' + (risk === 2 ? ' breach' : risk === 1 ? ' soon' : '') + '">' +

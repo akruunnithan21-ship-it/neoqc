@@ -68,7 +68,7 @@
     },
     PRIORITIES: { low: { label: 'Low', rank: 0 }, normal: { label: 'Normal', rank: 1 }, high: { label: 'High', rank: 2 }, urgent: { label: 'Urgent', rank: 3 } },
     ITEM_KINDS: {
-      pc: 'Desktop PC', laptop: 'Laptop', gpu: 'Graphics card', psu: 'Power supply', ram: 'RAM', ssd: 'SSD',
+      pc: 'PC', laptop: 'Laptop', gpu: 'Graphics card', psu: 'Power supply', ram: 'RAM', ssd: 'SSD',
       hdd: 'Hard drive', motherboard: 'Motherboard', cpu: 'Processor', cooler: 'Cooler', monitor: 'Monitor',
       peripheral: 'Peripheral', other: 'Other'
     }

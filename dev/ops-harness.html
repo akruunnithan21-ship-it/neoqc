@@ -59,7 +59,7 @@
       node -e "const c=require('crypto'),h=require('fs').readFileSync('dev/ops-harness.html','utf8').replace(/\r\n/g,'\n');for(const m of h.matchAll(/<(script)>([\s\S]*?)<\/\1>/g))console.log('sha256-'+c.createHash('sha256').update(m[2]).digest('base64'))"
     This folder is excluded from the packaged app (electron-builder.json).
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-RuQYH7Fc5Hn0bpo9T1P2YXNsF/yXEnlZGspdFjUX9zE=' 'sha256-tTFCE9uW+iZnoImGOf2H2AklU70Af2Qhujidy0UkxcQ=' 'sha256-fEomuVEujDEU2D0yrD8PIaE+X3WFTgm8dx6q79W3IuA='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https: wss: data: blob:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-1E/3zBa6XQFpefA9q/k/NiFhQJEfZwQwVT7SP2tJzlI=' 'sha256-r01LL00pHYdAc/iLng87FiXaeGQ93WfgxTOAi0f4c1M=' 'sha256-fEomuVEujDEU2D0yrD8PIaE+X3WFTgm8dx6q79W3IuA='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https: wss: data: blob:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="icon" href="data:,">
   <title>Ops harness — Overview, Service and RMA (demo data)</title>
   <!-- Same sheets, same order as index.html. -->
@@ -85,6 +85,7 @@
   <link rel="stylesheet" href="../account-menu.css">
   <link rel="stylesheet" href="../history-page.css">
   <link rel="stylesheet" href="../serial-box.css">
+  <link rel="stylesheet" href="../web-request.css">
   <style>
     /* Harness chrome only. The bar sits where the app's titlebar sits (32 px),
        so the rail and every screen are offset exactly as in the app. */
@@ -1307,6 +1308,7 @@ function switchScreen(mode) {
   <script src="../care-model.js"></script>
   <script src="../care.js"></script>
   <script src="../care-bits.js"></script>
+  <script src="../web-request.js"></script>
   <script src="../account-menu.js"></script>
   <script src="../history-page.js"></script>
   <script src="../shell.js"></script>

@@ -1,0 +1,33 @@
+/* Tickets raised on service.neotokyo.in (web-request.js, 1.27): the "Website"
+   tag, the pink card edge, the strip on the ticket and the notice's title. The
+   approved design preview (docs/site-request-preview, 26 Dec 2026). */
+
+.web-ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.web-tag {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+  font-size: 0.72rem; font-weight: 700; line-height: 1.35; white-space: nowrap;
+  color: var(--nt-brand); background: var(--nt-brand-tint);
+}
+.web-tag .web-ic { width: 12px; height: 12px; stroke-width: 2; }
+
+.sv2-sb-card.is-web, .rma-card.is-web { border-color: rgba(var(--primary-pink-rgb), 0.5); }
+.rma-src-n { margin-left: 5px; font-weight: 800; }
+.rma-src-n:empty { display: none; }
+
+.web-strip {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px 14px;
+  margin: 0 0 14px; padding: 14px 16px; border-radius: 14px; box-sizing: border-box; width: 100%;
+  color: var(--text-dark); background: rgba(var(--primary-pink-rgb), 0.07); border: 1px solid rgba(var(--primary-pink-rgb), 0.3);
+}
+.tk-page .web-strip { margin-top: 16px; }
+.web-strip-ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; flex: none; color: var(--nt-brand); background: var(--nt-brand-tint); }
+.web-strip-ic .web-ic { width: 18px; height: 18px; }
+.web-strip-t { flex: 1 1 280px; min-width: 0; }
+.web-strip-t b { font-size: 0.92rem; }
+.web-strip-t p { margin: 2px 0 0; font-size: 0.84rem; line-height: 1.45; color: var(--text-muted); }
+.web-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.web-act button { width: auto; margin: 0; padding: 8px 14px; font-size: 0.82rem; white-space: nowrap; }
+.web-act button:disabled { opacity: 0.55; cursor: default; }
+
+.neo-toast-title { display: block; margin-bottom: 2px; }

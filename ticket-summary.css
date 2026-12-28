@@ -218,6 +218,11 @@ body.dark-mode .tk-now.is-ok .tk-now-m { color: var(--nt-success-text); }
 .tk-photo { margin: 0; }
 .tk-photo img, .tk-photo-doc { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; background: rgba(127,127,160,0.12); display: flex; align-items: center; justify-content: center; font-weight: 800; color: var(--text-muted); }
 .tk-photo figcaption { font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; }
+/* 1.27: a photo opens large; the "no photos" line takes the whole row. */
+.tk-photo-open { display: block; width: 100%; padding: 0; border: 0; border-radius: 12px; background: none; cursor: zoom-in; }
+.tk-photo-open:focus-visible { outline: 2px solid var(--primary-pink); outline-offset: 2px; }
+.tk-photos > .tk-muted { grid-column: 1 / -1; }
+dl + .tk-photos { margin-top: 14px; }
 
 .tk-muted { color: var(--text-muted); font-size: 0.84rem; margin: 0; }
 .tk-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

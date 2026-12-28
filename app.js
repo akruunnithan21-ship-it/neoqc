@@ -1213,6 +1213,13 @@ function showToast(message, type = 'info', duration = 5000, opts = {}) {
   const msg = document.createElement('span');
   msg.className = 'neo-toast-msg';
   msg.textContent = String(message);
+  // 1.27: a short bold first line (e.g. "New from the website").
+  if (opts && opts.title) {
+    const head = document.createElement('b');
+    head.className = 'neo-toast-title';
+    head.textContent = String(opts.title);
+    msg.prepend(head);
+  }
   const closeBtn = document.createElement('button');
   closeBtn.className = 'neo-toast-close';
   closeBtn.setAttribute('aria-label', 'Dismiss notification');

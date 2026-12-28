@@ -59,6 +59,7 @@
   <link rel="stylesheet" href="account-menu.css">
   <link rel="stylesheet" href="history-page.css">
   <link rel="stylesheet" href="serial-box.css">
+  <link rel="stylesheet" href="web-request.css">
   <!-- 1.23 Help: the ? buttons, the Help drawer and "Point at anything". -->
   <link rel="stylesheet" href="help/help.css">
 </head>
@@ -2692,28 +2693,30 @@
     <div class="glass-slab modal-card" style="max-width: 650px; width: 100%; padding: 30px; border-radius: 20px;">
       <div class="modal-header" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 20px;">
         <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO SERVICE UPDATED</h2>
-        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.26.1</span>
+        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.27.0</span>
       </div>
       <div class="modal-body" style="font-size: 0.92rem; line-height: 1.6; color: var(--text-dark); max-height: 420px; overflow-y: auto; padding-right: 5px;">
         <!-- Rewrite this list at every release: the version number above it changes by itself, the list does not. -->
-        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.26.1</strong>:</p>
+        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.27.0</strong>:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <li><strong>Much less internet data:</strong> the app now downloads only the builds that changed. Before, every open PC downloaded all of them again every 15 seconds.</li>
-          <li><strong>Please update every PC:</strong> one left on an older version keeps using up the shop's monthly data limit on the server.</li>
-          <li><strong>A build looks out of date?</strong> Press Refresh on My Bench to download them all again.</li>
+          <li><strong>Tickets from the website:</strong> customers can raise a repair or a warranty claim on service.neotokyo.in. The desk and the leads get a notice, and the card has a pink Website tag.</li>
+          <li><strong>Call them first:</strong> open the ticket, call or press WhatsApp for a ready message, then press I've confirmed it. For a joke or a wrong number, press Not a real request.</li>
+          <li><strong>Their photos and visit details</strong> are on the ticket, under Sent from the website. Click a photo to see it large.</li>
+          <li><strong>In RMA:</strong> the new Website filter shows the claims customers sent.</li>
         </ul>
         <p>From the last few updates:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
+          <li><strong>Much less internet data:</strong> the app downloads only the builds that changed. Please update every PC: an older version keeps using up the shop's monthly limit.</li>
+          <li><strong>A build looks out of date?</strong> Press Refresh on My Bench to download them all again.</li>
           <li><strong>Make a Neo Probe stick:</strong> in Settings, under Updates &amp; about, plug in a USB stick and press Make probe stick.</li>
           <li><strong>Neo Probe:</strong> test a customer's PC from your own desk. Nothing is installed there and nobody signs in there.</li>
           <li><strong>Case ports over a probe:</strong> the person at that PC follows the steps on its screen, and you see each one on yours.</li>
           <li><strong>Neo Forge on My Bench:</strong> test one part at a time, with or without a build.</li>
-          <li><strong>Test a build again:</strong> after a failed or finished test, with the owner's approval.</li>
           <li><strong>Help:</strong> press F1 or a ? button for a guide to the screen you are on.</li>
         </ul>
       </div>
       <div class="modal-footer" style="border-top: 1px solid var(--glass-border); padding-top: 15px; display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.26.1</button>
+        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.27.0</button>
       </div>
     </div>
   </div>
@@ -2810,6 +2813,8 @@
   <script src="care.js"></script>
   <!-- 1.19 the customer line on cards and the Customer box on ticket pages (server v2.16). -->
   <script src="care-bits.js"></script>
+  <!-- 1.27: tickets raised on service.neotokyo.in -->
+  <script src="web-request.js"></script>
   <!-- 1.19 the account menu under the titlebar pill. -->
   <script src="account-menu.js"></script>
   <!-- 1.19 the History page: finished work, opened from every tab. -->

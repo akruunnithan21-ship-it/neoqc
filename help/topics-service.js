@@ -510,6 +510,40 @@
     },
 
     {
+      id: 'service.website',
+      module: 'service',
+      title: 'Tickets customers raise on the website',
+      summary: 'A customer can ask for a repair or a warranty claim on service.neotokyo.in. It lands here as an ordinary ticket with the **Website** tag. **Call them first**, then carry on as usual.',
+      who: 'Anyone with a role in that module can answer one. The notice and the **WhatsApp** button are for the desk and the leads.',
+      anchors: [{ sel: '.web-strip .web-strip-t b', place: 'append', small: true }],
+      region: ['.web-strip', '.web-tag'],
+      keywords: 'website online request form customer raised ticket claim confirm fake spam not real globe notice service.neotokyo.in',
+      before: [
+        'Nobody checked the form when it was sent: the name, the number and the fault are what the customer typed. That is why the first step is a call.',
+        'The customer already has their ticket code and can follow it on the website.'
+      ],
+      steps: [
+        { t: 'When one arrives, a notice at the top right says **New from the website**. Press **Open**. After you sign in, one notice tells you about the ones that came while the app was closed.' },
+        { t: 'Or find it on the board: the card has a pink edge and a **Website** tag. Repairs are in **Service**, warranty claims are in **RMA** (press the `Website` filter there).' },
+        { t: 'Read what they wrote. **Sent from the website** shows their photos and, for a visit, where they are and when it suits them. On a claim, **Arrival notes** says if the part comes by courier or by hand.' },
+        { t: 'Call them, or press **WhatsApp** for a ready message with their ticket code.', tip: 'Sending a part by courier? They need our address from you.' },
+        { t: 'Spoken to them? Press **I\'ve confirmed it**. The tag goes away and their page says who confirmed it.' },
+        { t: 'Press **Edit** to correct anything, set the **priority** and pick a technician. Website tickets always start at Normal.' },
+        { t: 'If it is a joke, a wrong number or a repeat, press **Not a real request** and then **Close the ticket**.' }
+      ],
+      signs: [
+        { look: { kind: 'chip', tone: 'brand', text: 'Website' }, name: 'Pink "Website" tag', means: 'The customer raised it on the website and nobody has confirmed it yet. It goes away when you confirm it or start the work.', match: '.web-tag' }
+      ],
+      tips: ['Marking the item as received also clears the tag: the customer is standing in front of you.', 'One phone number can send 3 requests a day.'],
+      problems: [
+        { q: '"… already answered this request"', a: 'Someone else pressed a button first. The ticket now shows how they left it.' },
+        { q: 'I pressed "Not a real request" by mistake', a: 'A Service ticket can go back: open it, press **Edit** and use **Move this ticket on**. A closed RMA cannot be opened again: make a new one with **+ New RMA** and give the customer the new code.' },
+        { q: 'There is no photo', a: 'Photos are optional on the form, and they arrive a few seconds after the ticket. Close the page and open it again.' }
+      ],
+      related: ['service.board', 'service.summary', 'rma.board', 'service.assign']
+    },
+
+    {
       id: 'service.delete',
       module: 'service',
       title: 'Deleting a ticket (with a reason)',

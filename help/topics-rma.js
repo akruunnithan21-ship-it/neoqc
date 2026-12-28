@@ -21,7 +21,7 @@
       steps: [
         { t: "Open **RMA** on the left supertab. The small counter at the top says how many parts are open and how many are late." },
         { t: "Pick a view: **Board**, **Ship to vendor** or **Centres & brands**." },
-        { t: "Narrow the board with the source pills: `All`, `From tickets`, `Walk-in`, `Courier`, `Stock`. The tiles follow these pills.", tip: "Parts our technician pulled on a site visit sit under `From tickets`. A request logged on the website shows under `All` only." },
+        { t: "Narrow the board with the source pills: `All`, `From tickets`, `Walk-in`, `Courier`, `Website`, `Stock`. The tiles follow these pills.", tip: "Parts our technician pulled on a site visit sit under `From tickets`. The number on `Website` is how many open claims customers raised online." },
         { t: "Find one part with the search box. It matches the RM code, customer, sender, brand, model, serial, AWB, vendor and linked ticket code. Four or more digits match a phone number." },
         { t: "Read the five columns left to right: **Just in**, **On us**, **On the customer**, **On a third party**, **Closed today**. Each card is sorted so the most urgent one is on top." },
         { t: "Click a card. The read-only summary opens first. Press **Edit** there to open the part panel." },
@@ -33,7 +33,7 @@
         { look: { kind: 'btn', tone: 'brand', text: 'Board' }, name: 'View switch (highlighted button)', means: "The highlighted button is the view you are in. `Ship to vendor` also shows a small number: how many parts are in **Ready to ship to vendor**.", match: '#rma-toolbar .rma-seg-btn, #rma-ship-n' },
         { look: { kind: 'chip', tone: 'brand', text: 'Courier' }, name: 'Source pill', means: "Shows only parts that came that way. The highlighted pill is the one in use.", match: '#rma-toolbar .rma-src-chip' },
         { look: { kind: 'btn', tone: 'ink', text: 'History' }, name: 'History button (clock icon)', means: "Opens the list of finished warranty work.", match: '#rma-toolbar [data-history="rma"]' },
-        { look: { kind: 'icon', tone: 'ink', text: '▭' }, name: 'Part icon on a card', means: "The kind of part, drawn as a small outline: graphics card, motherboard, processor, RAM, SSD, hard drive, power supply, cooler, monitor, peripheral, laptop, desktop PC, or an open box for Other. Hover it to read the name.", match: '.rma-kind' },
+        { look: { kind: 'icon', tone: 'ink', text: '▭' }, name: 'Part icon on a card', means: "The kind of part, drawn as a small outline: graphics card, motherboard, processor, RAM, SSD, hard drive, power supply, cooler, monitor, peripheral, laptop, PC, or an open box for Other. Hover it to read the name.", match: '.rma-kind' },
         { look: { kind: 'text', tone: 'ink', text: '3d' }, name: 'Time in this stage (top right of a card)', means: "How long the part has been in its current stage, for example `5h` or `3d`. It turns amber and then red with the card.", match: '.rma-idle' },
         { look: { kind: 'bar', tone: 'warning' }, name: 'Amber left edge on a card', means: "Getting late: the part has used 75% or more of the time its stage allows.", match: '.rma-card.risk-soon' },
         { look: { kind: 'bar', tone: 'danger' }, name: 'Red left edge and pink tint on a card', means: "Late: the part has used all the time its stage allows. A red `late` tag sits next to the stage name.", match: '.rma-card.risk-breached' },
@@ -64,7 +64,7 @@
         { q: "I can't see + New RMA", a: "It only shows for people with at least the desk role in RMA. Ask a lead." },
         { q: "The part I want is not on the board", a: "Closed parts leave the board at midnight. Search in **History**, or use the customer's history (see the guide on looking things up)." }
       ],
-      related: ['rma.new', 'rma.part', 'rma.stages', 'rma.vendor', 'care.desk']
+      related: ['rma.new', 'rma.part', 'rma.stages', 'rma.vendor', 'service.website', 'care.desk']
     },
 
     {
