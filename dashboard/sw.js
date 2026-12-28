@@ -1,13 +1,12 @@
 /*
   Service worker for the customer tracker: the page shell opens offline and
   repeat visits are instant. Ticket data is NEVER cached here (it goes to the
-  Supabase origin, which this worker does not touch), and the staff portal
-  (/staff/) is left entirely to the network.
+  Supabase origin, which this worker does not touch).
   Bump VERSION when the shell's files change so old copies are dropped.
 */
 'use strict';
 
-var VERSION = 'tracker-v7';
+var VERSION = 'tracker-v8';
 var SHELL = [
   '/',
   '/brand/logo.svg',
@@ -43,7 +42,6 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;            // Supabase, fonts CDN: network only
-  if (url.pathname.indexOf('/staff') === 0) return;           // the staff portal: network only
 
   // Pages (/, /track/…, /t/CODE): network first so a new release shows at once; the
   // cached shell when offline.
@@ -53,8 +51,8 @@ self.addEventListener('fetch', function (e) {
   }
 
   // Only the tracker's own shell files are answered from the cache. Anything
-  // else (the staff portal's /app.js, /service.js, /shared/*, /vendor/*) goes to
-  // the network every time, so a fix reaches staff on the next load (v5,
+  // else (/shared/*, /help/*) goes to the network every time, so a fix
+  // reaches customers on the next load (v5,
   // security list #19; v4 served every same-site file from the cache first).
   if (SHELL.indexOf(url.pathname) === -1) return;
 

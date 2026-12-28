@@ -1,6 +1,6 @@
 /*
   Serves dashboard/ locally the way Netlify does (netlify.toml): /t/* opens the
-  tracker, /staff/assets/* reads /assets/*, folders serve their index.html.
+  tracker, /staff goes to the home page, folders serve their index.html.
   No dependencies.
 
     node dev/serve-dashboard.js            → http://localhost:8090
@@ -35,7 +35,7 @@ function send(res, file) {
 http.createServer(function (req, res) {
   var p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (/^\/t\//.test(p) || /^\/track\/(repair|build)\/?$/.test(p)) p = '/index.html';
-  p = p.replace(/^\/staff\/assets\//, '/assets/');
+  if (/^\/staff(\/|$)/.test(p)) { res.writeHead(301, { Location: '/' }); res.end(); return; }
   var file = path.normalize(path.join(ROOT, p));
   if (file.indexOf(ROOT) !== 0) { res.writeHead(403); res.end(); return; }
   fs.stat(file, function (err, st) {

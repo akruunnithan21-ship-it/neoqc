@@ -76,7 +76,7 @@ curl -s https://service.neotokyo.in/ping.json     # {"site":"neo-service"}
   switch every tracking link, WhatsApp message and printed QR code to
   `https://service.neotokyo.in/t/<code>`. Build links, WhatsApp and Customer
   view on builds appear then.
-- The staff portal is at `https://service.neotokyo.in/staff/`.
+- There is no staff portal here any more (28 Dec 2026): `/staff` goes to the home page. Staff use Neo OS and `https://erp.neotokyo.in`.
 - Every merge to GitHub `main` reaches the NAS within about 5 minutes.
 
 ## Check or stop

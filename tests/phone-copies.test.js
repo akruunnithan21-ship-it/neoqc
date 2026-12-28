@@ -24,7 +24,7 @@ var C = require(path.join(__dirname, '..', 'shared', 'service-catalog.js'));
 
 var ROOT = path.join(__dirname, '..');
 var FILES = ['ops-ui.js', 'ops-data.js', 'rma.js', 'service-intake.js', 'service.js', 'modules.js', 'photo-tray.js',
-             'shell.js', 'app.js', 'dashboard/app.js', 'dashboard/service.js', 'shared/service-demo.js',
+             'shell.js', 'app.js', 'shared/service-demo.js',
              'shared/service-status.js'];
 
 // raw → normalised

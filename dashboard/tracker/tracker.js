@@ -14,11 +14,7 @@
 (function () {
   'use strict';
 
-  // Old bookmarks of the staff side (?view=dashboard, ?view=new-service, …)
-  // now live under /staff/.
   var params = new URLSearchParams(location.search);
-  var STAFF_VIEWS = ['login', 'dashboard', 'profile', 'ticket-status', 'new-build', 'board', 'new-service', 'new-rma', 'my-requests', 'sales'];
-  if (STAFF_VIEWS.indexOf(params.get('view')) !== -1) { location.replace('/staff/' + location.search + location.hash); return; }
 
   var CFG = window.NEO_TRACKER_CONFIG || {};
   var SHOP = CFG.shop || {};

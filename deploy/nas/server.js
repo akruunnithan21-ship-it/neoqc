@@ -4,7 +4,7 @@
   Serves ./site (a copy of dashboard/) the way Netlify serves it (netlify.toml):
     /t/<code>          → index.html (tracking links)
     /track/repair, /track/build → index.html (the two tracking pages)
-    /staff/assets/*    → /assets/* (shared/ppi-sync.js loads them by relative path)
+    /staff, /staff/*   → 301 to / (the staff portal is gone, 28 Dec 2026)
     /folder            → 301 to /folder/ (relative, so it works behind the tunnel)
     /folder/           → /folder/index.html
   with the same security headers, ETags, gzip for text, and long caching only
@@ -46,8 +46,7 @@ const TYPES = {
 const COMPRESSIBLE = /^(text\/|application\/(json|manifest\+json)|image\/svg\+xml)/;
 
 // The same headers netlify.toml sets for the public site.
-// 9 Dec 2026 (security #11): scripts only from this site (supabase-js and pdf.js
-// ship in dashboard/vendor/), no jsDelivr anywhere, form-action 'self'.
+// 9 Dec 2026 (security #11): scripts only from this site (there is no other origin), no jsDelivr anywhere, form-action 'self'.
 const SECURITY = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://ggsxkhenzdhaachubrsc.supabase.co wss://ggsxkhenzdhaachubrsc.supabase.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
@@ -83,7 +82,7 @@ function handle(req, res) {
   if (p.split('/').some((seg) => seg.startsWith('.'))) return send(res, 404, 'Not found');
 
   if (/^\/t\/[^/]+\/?$/.test(p) || /^\/track\/(repair|build)\/?$/.test(p)) p = '/index.html';
-  p = p.replace(/^\/staff\/assets\//, '/assets/');
+  if (/^\/staff(\/|$)/.test(p)) return send(res, 301, '', { Location: '/' });
 
   const file = path.join(ROOT, path.normalize(p));
   if (file !== ROOT && !file.startsWith(ROOT + path.sep)) return send(res, 404, 'Not found');
