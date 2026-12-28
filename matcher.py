@@ -25,6 +25,7 @@ Usage (CLI — batch-match every spec field in a ticket):
     python matcher.py --text "Ryzen 7 9800X3D" --category cpu
 """
 
+import os
 import argparse
 import json
 import re
@@ -278,10 +279,12 @@ def main():
         except ImportError:
             sys.exit("pip install supabase")
         sb = create_client(
-            "https://ggsxkhenzdhaachubrsc.supabase.co",
+            os.environ.get("NEO_DB_URL") or "https://ggsxkhenzdhaachubrsc.supabase.co",
+            os.environ.get("NEO_DB_ANON_KEY") or (
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
             ".eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdnc3hraGVuemRoYWFjaHVicnNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTEwNjEsImV4cCI6MjA5NzI4NzA2MX0"
-            ".bDhUK-qJSgcBEcNdEdOaZGg5vsUF6jH2gbSRQaMhjBo",
+            ".bDhUK-qJSgcBEcNdEdOaZGg5vsUF6jH2gbSRQaMhjBo"
+            ),
         )
         row = sb.table("tickets").select("specs").eq("id", args.ticket_id).single().execute()
         specs = (row.data or {}).get("specs", {})

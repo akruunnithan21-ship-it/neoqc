@@ -187,7 +187,7 @@ def fetch_passmark_gpu():
 # ─── Supabase loader ──────────────────────────────────────────────────────────
 
 import os
-SUPABASE_URL = "https://ggsxkhenzdhaachubrsc.supabase.co"
+SUPABASE_URL = os.environ.get("NEO_DB_URL") or "https://ggsxkhenzdhaachubrsc.supabase.co"
 # Service-role key from the environment — never hardcoded, never shipped in the app.
 SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 if not SUPABASE_KEY:

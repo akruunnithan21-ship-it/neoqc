@@ -48,7 +48,7 @@ const COMPRESSIBLE = /^(text\/|application\/(json|manifest\+json)|image\/svg\+xm
 // The same headers netlify.toml sets for the public site.
 // 9 Dec 2026 (security #11): scripts only from this site (there is no other origin), no jsDelivr anywhere, form-action 'self'.
 const SECURITY = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://ggsxkhenzdhaachubrsc.supabase.co wss://ggsxkhenzdhaachubrsc.supabase.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://ggsxkhenzdhaachubrsc.supabase.co wss://ggsxkhenzdhaachubrsc.supabase.co https://db.neotokyo.in wss://db.neotokyo.in; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',

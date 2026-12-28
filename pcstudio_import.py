@@ -929,7 +929,7 @@ def consolidate_and_upsert(query: str, category: str | None = None) -> dict:
         _key = os.environ.get("SUPABASE_SERVICE_KEY")
         if not _key:
             raise SystemExit("Set the SUPABASE_SERVICE_KEY environment variable (your Supabase service-role key) before running this importer.")
-        sb = create_client("https://ggsxkhenzdhaachubrsc.supabase.co", _key)
+        sb = create_client(os.environ.get("NEO_DB_URL") or "https://ggsxkhenzdhaachubrsc.supabase.co", _key)
         sb.table("component_prices").upsert(row, on_conflict="sku").execute()
         upserted = True
     except Exception as e:  # noqa: BLE001 — surface any failure back to the caller, don't crash the CLI

@@ -39,6 +39,7 @@ const INVOKE = new Set([
   'diag:active-run',
   'invoice:ocr-images', 'invoice:parse-pdf', 'invoice:pick',
   'serial:ocr',
+  'server:address',
   'stick:cancel', 'stick:make', 'stick:status',
   'sys:check-ssd-health', 'sys:check-win', 'sys:clipboard-write', 'sys:component-passport',
   'sys:detect-hw', 'sys:enumerate-ports', 'sys:hw-inventory',
@@ -68,6 +69,7 @@ const EVENTS = new Set([
   'invoice:ocr-progress',
   'sys:diag-phase',          // 1.23: the Testing console's countdown waits for the stress phase
   'forge:log',
+  'server:moved',            // the shared database address changed: restart to follow
   'stick:plugged', 'stick:progress'   // 1.26: making a Neo Probe stick
 ]);
 

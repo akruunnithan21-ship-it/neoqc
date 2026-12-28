@@ -6,10 +6,12 @@ const { Worker } = require('worker_threads');
 const os = require('os');
 const { autoUpdater } = require('electron-updater');
 const log = require('electron-log');
+const { createServerAddress } = require('./server-address');
 
 // The server (Supabase) and its public key. The key is the "anon" one that
 // every copy of the app already carries; the server's own rules decide what it
-// may reach. Shared by the app's first-run settings and Neo Probe.
+// may reach. This is only the starting point: the address in use comes from one
+// file on our site, so every PC can be moved at once (server-address.js).
 const NEO_SERVER = {
   url: 'https://ggsxkhenzdhaachubrsc.supabase.co',
   anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdnc3hraGVuemRoYWFjaHVicnNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTEwNjEsImV4cCI6MjA5NzI4NzA2MX0.bDhUK-qJSgcBEcNdEdOaZGg5vsUF6jH2gbSRQaMhjBo'
@@ -355,6 +357,24 @@ function startDialogDismisser() {
 
 let mainWindow;
 
+// Which database this run uses (server-address.js). An unpackaged test copy may
+// read another address file: NEOQC_SERVER_FILE, with NEOQC_SERVER_ALLOW for the
+// addresses it may name. Both are ignored in a real install.
+const serverTest = app.isPackaged ? {} : { pointerUrl: process.env.NEOQC_SERVER_FILE, allowed: process.env.NEOQC_SERVER_ALLOW && process.env.NEOQC_SERVER_ALLOW.split(',') };
+const tellServerMoved = (moved) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('server:moved', moved); };
+const serverAddress = createServerAddress({
+  builtin: NEO_SERVER,
+  // Neo Probe keeps nothing on a customer's PC.
+  file: PROBE_MODE ? null : path.join(app.getPath('userData'), 'server-address.json'),
+  fetch: (u, o) => require('electron').net.fetch(u, o),
+  pointerUrl: serverTest.pointerUrl, allowed: serverTest.allowed, log,
+  onMoved: () => tellServerMoved(true), onBack: () => tellServerMoved(false)
+});
+ipcMain.handle('server:address', async () => {
+  const s = await serverAddress.start();
+  return { url: s.url, anonKey: s.anonKey, builtinUrl: NEO_SERVER.url, moved: serverAddress.moved() };
+});
+
 // Initialize Database Path in User's AppData Folder
 const getDbPath = () => {
   const appDataPath = app.getPath('userData');
@@ -378,8 +398,8 @@ const initDb = () => {
         { id: "2", name: "Intel i7-14700K + RTX 4070 Ti", cpu: "Core i7-14700K", gpu: "RTX 4070 Ti Super", cinebenchR23: 35000, readSpeed: 7000, writeSpeed: 6000, price: "₹68,000 (~$820)" }
       ],
       settings: {
-        supabaseUrl: NEO_SERVER.url,
-        supabaseAnonKey: NEO_SERVER.anonKey
+        supabaseUrl: '',   // blank = the shared address (server-address.js)
+        supabaseAnonKey: ''
       }
     };
     fs.writeFileSync(dbPath, JSON.stringify(defaultData, null, 2), 'utf-8');
@@ -658,7 +678,7 @@ app.whenReady().then(() => {
 
   // Neo Probe: no database, no main window, no update check — the engine and
   // its small status window only (startProbe below).
-  if (PROBE_MODE) { startProbe(); return; }
+  if (PROBE_MODE) { serverAddress.start(6000).then(startProbe); return; }
 
   // v1.12 — NeoHR's route map (neohr.js) draws OpenStreetMap tiles, and the
   // OSM tile policy asks every app to say who it is. This is the ONE header
@@ -680,6 +700,8 @@ app.whenReady().then(() => {
   }
 
   initDb();
+  serverAddress.start();   // asked early, so the window hardly waits for it
+  setInterval(() => { serverAddress.recheck().catch(() => {}); }, 5 * 60 * 1000);
   createWindow();
 
   // 1.23 — true from "download" until it finishes or fails (see 'error' below).
@@ -816,13 +838,13 @@ function probePush() {
     if (probeWin && !probeWin.isDestroyed()) probeWin.webContents.send('probe:state', probeView());
   } catch (e) { /* the window is between loads */ }
 }
-function startProbe() {
+function startProbe(server) {
   const { createProbe, makeRpc } = require('./probe-main');
   const quietEvent = { sender: { send: () => {}, isDestroyed: () => false, id: -1 }, senderFrame: null, probe: true };
   const clip = (v) => String(v == null ? '' : v).slice(0, 160);
   log.info('[probe] Neo Probe ' + app.getVersion() + ' starting on ' + os.hostname());
   probeEngine = createProbe({
-    rpc: makeRpc({ url: NEO_SERVER.url, key: NEO_SERVER.anonKey }),
+    rpc: makeRpc({ url: server.url, key: server.anonKey }),
     handlers: localHandlers,
     // What the QC lead sees in the list of waiting probes: enough to pick the
     // right PC, nothing personal (no Windows user, no serial numbers).

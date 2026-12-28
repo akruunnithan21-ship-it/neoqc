@@ -2174,17 +2174,18 @@
                 <span class="badge red" id="admin-lock-badge">Locked</span>
               </div>
               <p class="settings-section-desc">Which database this PC uses. It is locked so it is never changed by accident.</p>
+              <p class="settings-field-note" id="settings-db-source" style="margin:0 0 10px;"></p>
               <div id="admin-unlock-prompt" class="unlock-prompt-container">
                 <button type="button" id="btn-unlock-admin" class="secondary-btn text-pink">Unlock with your PIN</button>
                 <p id="admin-unlock-note" class="settings-field-note hidden" style="margin:0;">Only the owner can unlock this, signed in on this PC.</p>
               </div>
               <div id="admin-sensitive-fields" class="hidden sensitive-locked-overlay">
                 <div class="settings-field margin-top">
-                  <label class="settings-label" for="settings-supabase-url">Supabase Project URL</label>
+                  <label class="settings-label" for="settings-supabase-url">Database address</label>
                   <input type="text" id="settings-supabase-url" class="settings-input" placeholder="https://xxxx.supabase.co" disabled>
                 </div>
                 <div class="settings-field margin-top">
-                  <label class="settings-label" for="settings-supabase-key">Supabase Public Anon Key</label>
+                  <label class="settings-label" for="settings-supabase-key">Public key</label>
                   <div class="settings-input-action-row">
                     <input type="password" id="settings-supabase-key" class="settings-input" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…" disabled>
                     <button type="button" id="btn-toggle-key-visibility" class="secondary-btn settings-action-btn" disabled>👁</button>
@@ -2693,12 +2694,13 @@
     <div class="glass-slab modal-card" style="max-width: 650px; width: 100%; padding: 30px; border-radius: 20px;">
       <div class="modal-header" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 20px;">
         <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO SERVICE UPDATED</h2>
-        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.27.0</span>
+        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.27.1</span>
       </div>
       <div class="modal-body" style="font-size: 0.92rem; line-height: 1.6; color: var(--text-dark); max-height: 420px; overflow-y: auto; padding-right: 5px;">
         <!-- Rewrite this list at every release: the version number above it changes by itself, the list does not. -->
-        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.27.0</strong>:</p>
+        <p style="margin-top: 0;">Here's what's new in <strong data-app-version>v1.27.1</strong>:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
+          <li><strong>Our own database soon:</strong> Neo Service will move to the Neo Tokyo server. A message tells you when: finish what you are doing, close Neo Service, open it again and sign in with the same PIN.</li>
           <li><strong>Tickets from the website:</strong> customers can raise a repair or a warranty claim on service.neotokyo.in. The desk and the leads get a notice, and the card has a pink Website tag.</li>
           <li><strong>Call them first:</strong> open the ticket, call or press WhatsApp for a ready message, then press I've confirmed it. For a joke or a wrong number, press Not a real request.</li>
           <li><strong>Their photos and visit details</strong> are on the ticket, under Sent from the website. Click a photo to see it large.</li>
@@ -2716,7 +2718,7 @@
         </ul>
       </div>
       <div class="modal-footer" style="border-top: 1px solid var(--glass-border); padding-top: 15px; display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.27.0</button>
+        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo Service v1.27.1</button>
       </div>
     </div>
   </div>

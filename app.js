@@ -2535,8 +2535,8 @@ async function loadDatabase() {
   }
   if (!appState.settings) {
     appState.settings = { 
-      supabaseUrl: "https://ggsxkhenzdhaachubrsc.supabase.co", 
-      supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdnc3hraGVuemRoYWFjaHVicnNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTEwNjEsImV4cCI6MjA5NzI4NzA2MX0.bDhUK-qJSgcBEcNdEdOaZGg5vsUF6jH2gbSRQaMhjBo", 
+      supabaseUrl: "",   // blank = the shared address (currentServer)
+      supabaseAnonKey: "",
       pathHwInfo: "", 
       pathCinebench: "",
       pathFurmark: "",
@@ -2561,8 +2561,6 @@ async function loadDatabase() {
       contactInfo: "kochi@neotokyo.in"
     };
   } else {
-    if (!appState.settings.supabaseUrl) appState.settings.supabaseUrl = "https://ggsxkhenzdhaachubrsc.supabase.co";
-    if (!appState.settings.supabaseAnonKey) appState.settings.supabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdnc3hraGVuemRoYWFjaHVicnNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTEwNjEsImV4cCI6MjA5NzI4NzA2MX0.bDhUK-qJSgcBEcNdEdOaZGg5vsUF6jH2gbSRQaMhjBo";
     if (!appState.settings.pathHwInfo) appState.settings.pathHwInfo = "";
     if (!appState.settings.pathCinebench) appState.settings.pathCinebench = "";
     if (!appState.settings.pathFurmark) appState.settings.pathFurmark = "";
@@ -2589,6 +2587,9 @@ async function loadDatabase() {
   applyAccentColor(appState.settings.accentColor);
 
   setSplashStatus('Connecting to cloud sync…');
+  await loadDbServer();
+  if (forgetSharedServer()) await saveDatabase();
+  if (dbServer.moved) sayServerMoved();
   initSupabase();
 
   setSplashStatus('Loading component catalog…');
@@ -6803,8 +6804,11 @@ function openSettingsModal() {
   // v1.11 — the per-PC "Technicians" list is gone: technicians claim builds
   // from the Queue, and people are managed in Settings → General → People.
 
-  document.getElementById('settings-supabase-url').value = appState.settings.supabaseUrl || '';
-  document.getElementById('settings-supabase-key').value = appState.settings.supabaseAnonKey || '';
+  document.getElementById('settings-supabase-url').value = currentServer().url;
+  document.getElementById('settings-supabase-key').value = currentServer().anonKey;
+  document.getElementById('settings-db-source').textContent = hasOwnServer()
+    ? 'Set by hand on this PC, so it will not follow a move. To use the shared address again, clear both boxes and save.'
+    : 'This PC uses the shared address, the same as every other PC.';
   document.getElementById('settings-path-hwinfo').value = appState.settings.pathHwInfo || '';
   document.getElementById('settings-path-cinebench').value = appState.settings.pathCinebench || '';
   document.getElementById('settings-path-furmark').value = appState.settings.pathFurmark || '';
@@ -7593,10 +7597,11 @@ async function handleSaveSettings() {
 async function saveSettingsNow() {
   // 1.19.1: the database is changed only by the owner after unlocking, and only
   // to one that answers. A wrong address would stop anyone signing in here.
-  const newUrl = document.getElementById('settings-supabase-url').value.trim().replace(/\/+$/, '');
-  const newKey = document.getElementById('settings-supabase-key').value.trim();
+  let newUrl = document.getElementById('settings-supabase-url').value.trim().replace(/\/+$/, '');
+  let newKey = document.getElementById('settings-supabase-key').value.trim();
+  if (!newUrl && !newKey) { newUrl = dbServer.url; newKey = dbServer.anonKey; }   // both cleared = the shared one
   const dbChanged = isAdminUnlocked && isOwnerSignedIn() &&
-    (newUrl !== (appState.settings.supabaseUrl || '') || newKey !== (appState.settings.supabaseAnonKey || ''));
+    (newUrl !== currentServer().url || newKey !== currentServer().anonKey);
   if (dbChanged) {
     setDbStatus('Checking…', '');
     const why = await checkDatabase(newUrl, newKey);
@@ -7604,8 +7609,10 @@ async function saveSettingsNow() {
     if (why) { showToast('Settings were not saved. ' + why, 'error', 8000); return; }
     const yes = await showConfirm('Connect this PC to ' + newUrl + '? It is used the next time Neo Service starts.', { title: 'Change the database', okText: 'Change it', danger: true });
     if (!yes || !isAdminUnlocked || !isOwnerSignedIn()) return;
-    appState.settings.supabaseUrl = newUrl;
-    appState.settings.supabaseAnonKey = newKey;
+    // The shared address is not kept here, so this PC keeps following it.
+    const shared = newUrl === dbServer.url && newKey === dbServer.anonKey;
+    appState.settings.supabaseUrl = shared ? '' : newUrl;
+    appState.settings.supabaseAnonKey = shared ? '' : newKey;
   }
   appState.settings.pathHwInfo = document.getElementById('settings-path-hwinfo').value.trim();
   appState.settings.pathCinebench = document.getElementById('settings-path-cinebench').value.trim();
@@ -8534,8 +8541,8 @@ function setupEventListeners() {
           tickets: [],
           pendingQueueSends: [],
           settings: {
-            supabaseUrl: "https://ggsxkhenzdhaachubrsc.supabase.co", 
-            supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdnc3hraGVuemRoYWFjaHVicnNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTEwNjEsImV4cCI6MjA5NzI4NzA2MX0.bDhUK-qJSgcBEcNdEdOaZGg5vsUF6jH2gbSRQaMhjBo", 
+            supabaseUrl: "",   // blank = the shared address (currentServer)
+            supabaseAnonKey: "",
             pathHwInfo: "", 
             pathCinebench: "",
             pathFurmark: "",
@@ -8624,6 +8631,49 @@ function setupEventListeners() {
 // ==========================================================================
 let supabaseClient = null;
 
+// Which database this PC uses. Normally the shared address, which main.js reads
+// from one file on our site (server-address.js), so all PCs move together. Only
+// an address the owner typed in Settings → Cloud Database wins over it. Every PC
+// set up before this saved the built-in address by itself; that is not a choice,
+// so it follows the shared one too.
+let dbServer = { url: '', anonKey: '', builtinUrl: '' };
+async function loadDbServer() {
+  try { dbServer = await ipcRenderer.invoke('server:address'); }
+  catch (e) { console.error('Could not read the database address:', e && e.message); }
+}
+function hasOwnServer() {
+  const url = String(appState.settings.supabaseUrl || '').replace(/\/+$/, '');
+  if (!url || !appState.settings.supabaseAnonKey) return false;
+  return url !== dbServer.builtinUrl && url !== dbServer.url;
+}
+function currentServer() {
+  return hasOwnServer()
+    ? { url: String(appState.settings.supabaseUrl).replace(/\/+$/, ''), anonKey: appState.settings.supabaseAnonKey }
+    : { url: dbServer.url, anonKey: dbServer.anonKey };
+}
+// The address older versions saved by themselves is forgotten, and so is one
+// typed by hand once it is the shared one. Kept, it would count as "set by hand"
+// after the next move (or the way back), and this PC alone would stay behind,
+// saving to the wrong database.
+function forgetSharedServer() {
+  if (!dbServer.url || !appState.settings.supabaseUrl || hasOwnServer()) return false;
+  appState.settings.supabaseUrl = '';
+  appState.settings.supabaseAnonKey = '';
+  return true;
+}
+// Never switched under someone's hands: a bench test or a half-typed ticket
+// finishes first, and the restart moves this PC.
+const SERVER_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.8"/><path d="M5 5.5v13c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-13"/><path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></svg>';
+let closeServerMoved = null;
+function sayServerMoved() {
+  if (closeServerMoved || hasOwnServer()) return;
+  closeServerMoved = showToast('The Neo Service database has moved. Finish what you are doing, then close and open Neo Service.', 'warning', 0, { iconSvg: SERVER_ICON });
+}
+ipcRenderer.on('server:moved', (e, moved) => {
+  if (moved) { sayServerMoved(); return; }
+  if (closeServerMoved) { closeServerMoved(); closeServerMoved = null; }   // it went back
+});
+
 function showConflictBanner() {
   const banner = document.getElementById('ticket-conflict-banner');
   if (banner) banner.classList.remove('hidden');
@@ -8635,12 +8685,10 @@ function hideConflictBanner() {
 }
 
 function initSupabase() {
-  if (window.supabase && appState.settings.supabaseUrl && appState.settings.supabaseAnonKey) {
+  const server = currentServer();
+  if (window.supabase && server.url && server.anonKey) {
     try {
-      supabaseClient = window.supabase.createClient(
-        appState.settings.supabaseUrl, 
-        appState.settings.supabaseAnonKey
-      );
+      supabaseClient = window.supabase.createClient(server.url, server.anonKey);
       console.log("Supabase Client initialized successfully.");
       setupRealtimeListener();
       startCloudPolling();

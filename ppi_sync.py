@@ -41,7 +41,7 @@ except ImportError:
     raise SystemExit("pip install supabase")
 
 import os
-SUPABASE_URL = "https://ggsxkhenzdhaachubrsc.supabase.co"
+SUPABASE_URL = os.environ.get("NEO_DB_URL") or "https://ggsxkhenzdhaachubrsc.supabase.co"
 # Service-role key from the environment — NEVER hardcode it and NEVER ship it in
 # the app. Set it on your workstation only (see SECURITY-HARDENING.md section B3).
 SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
