@@ -6,8 +6,8 @@
   get_*_public functions, which check the code and the phone digits.
 */
 window.NEO_TRACKER_CONFIG = {
-  supabaseUrl: 'https://ggsxkhenzdhaachubrsc.supabase.co',
-  supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdnc3hraGVuemRoYWFjaHVicnNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTEwNjEsImV4cCI6MjA5NzI4NzA2MX0.bDhUK-qJSgcBEcNdEdOaZGg5vsUF6jH2gbSRQaMhjBo',
+  supabaseUrl: 'https://db.neotokyo.in',
+  supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk4NDM2NzI4LCJleHAiOjE5NTYxMTY3Mjh9.hZZ0Z11N36pHUk-eilzWG1xjhrY-0QNHCl0fAU5y-QE',
 
   shop: {
     name: 'Neo Tokyo Kochi',
