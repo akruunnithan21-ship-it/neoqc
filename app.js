@@ -9782,11 +9782,14 @@ ipcRenderer.on('web:look', async (event, l) => {
   try { if (l.theme && l.theme !== themeChoiceFromSettings(appState.settings)) await setThemeChoice(l.theme); if (l.accent && l.accent !== appState.settings.accentColor) await setAccentChoice(l.accent); }
   finally { window.__neoLookFromServer = false; }
 });
-ipcRenderer.on('web:opened', () => { if (window.NeoSplash) window.NeoSplash.done(); });
+ipcRenderer.on('web:opened', () => { if (window.NeoSplash) window.NeoSplash.done(); if (window.NeoNav) window.NeoNav.clear(); });
+// The ERP modules this person has, for the module switcher (shell.js).
+ipcRenderer.on('web:modules', (event, list) => { if (window.NeoQcShell) window.NeoQcShell.setErpModules(list); });
 // Leaving the ERP shows one of this app's own screens. Never routeByTier first: it may lead back to the ERP.
 function leaveErp() { const first = firstOwnScreen(); if (first) switchScreen(first); else routeByTier(); }
 ipcRenderer.on('web:problem', (event, why) => {
   if (window.NeoSplash) window.NeoSplash.done();
+  if (window.NeoNav) window.NeoNav.clear();
   showToast(String(why || 'That module did not open. Try again.'), 'error');
   if (currentMode === 'erp') leaveErp();
 });
@@ -9794,6 +9797,7 @@ ipcRenderer.on('web:problem', (event, why) => {
 ipcRenderer.on('web:closed', (event, data) => {
   if (window.NeoSplash) window.NeoSplash.done();
   const t = data && data.target;
+  if (t && t !== 'home' && window.NeoNav && window.NeoQcShell) window.NeoNav.land(t === 'staff' ? 'qc' : t); // it was left under the module's colour
   if (t === 'bench') { const b = document.querySelector('[data-section="bench"]'); if (b) b.click(); return; }
   if (t && t !== 'home' && canOpenOfficeMode(t)) { switchScreen(t); return; }
   if (currentMode === 'erp') leaveErp();

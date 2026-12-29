@@ -1010,3 +1010,20 @@ body:not(.dark-mode) .dr-pill.dr-status-pass { color: var(--nt-success-text); }
 .titlebar-nav-btn:hover:not(:disabled) { background: var(--nt-surface, rgba(255, 255, 255, 0.7)); color: var(--text-dark); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
 .titlebar-nav-btn:focus-visible { outline: 2px solid var(--nt-focus, var(--primary-pink)); outline-offset: 1px; }
 .titlebar-nav-btn:disabled { opacity: 0.35; cursor: default; }
+
+/* ══ Neo OS 1.1.3: the module switcher (neo-nav.css) in this app, and smoother screens ══ */
+.nv-bg, .nv-cover, .nv-chip {
+  --surface: var(--nt-surface); --text: var(--text-dark); --muted: var(--text-muted); --border: var(--nt-hairline); --hairline: var(--nt-hairline);
+  --sunken: var(--nt-sunken); --sunken-2: color-mix(in srgb, var(--text-dark) 9%, transparent); --field: transparent; --field-border: var(--nt-input-border);
+  --pink: var(--primary-pink); --halo: var(--nt-focus-halo); --e3: var(--nt-e3); --bg: var(--nt-surface); --spring: cubic-bezier(0.2, 0.9, 0.25, 1.25);
+  font-family: var(--nt-font);
+}
+.nv-bg { z-index: 10050; }
+.nv-chip { font-size: 12.5px; -webkit-app-region: no-drag; }
+/* The screen that opens slides in from the side of the rail it lies on: only moved and faded, so nothing is repainted. */
+.screen.active { animation: nv-screen 0.34s cubic-bezier(0.2, 0.85, 0.25, 1) backwards; transition: none; }
+@keyframes nv-screen { from { opacity: 0; transform: translateY(calc(var(--d, 1) * 30px)); } }
+.nv-go .rail-item.active .rail-ic { animation: nvflip 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.35) both; }
+/* Nothing passes behind the title bar or the rail but the soft background, so blurring it on every frame showed nothing and cost a lot. */
+.custom-titlebar, .app-rail { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.nv-hold .nt-aurora, .nv-hold .nt-aurora span, .nv-open .nt-aurora, .nv-open .nt-aurora span { animation-play-state: paused; }

@@ -420,7 +420,8 @@
     screens.forEach(function (s) { obs.observe(s, { attributes: true, attributeFilter: ['class'] }); });
   }
 
-  function goSection(section) {
+  function goSection(section, from) {
+    var N = window.NeoNav, was = currentSection;
     var entry = entryById(section);
     var action = entry ? entry.action : ((section === 'settings' || section === 'bench') ? section : null);
     if (action === 'settings') {
@@ -449,8 +450,8 @@
     rememberScroll();
     // The ERP opens over the screen that is already there, so nothing on it is lost (a test, a half-filled form).
     if (cfg.mode === 'erp' && typeof currentMode !== 'undefined' && currentMode && currentMode !== 'erp') {
-      if (window.NeoSplash) window.NeoSplash.erp();
-      webToken().then(function (token) { window.NeoBridgeSend('web:open', { page: 'home', token: token }); }); return;
+      if (N) N.cover('home', from || railTile('erp'));
+      openErp('home'); return;
     }
     if (typeof switchScreen === 'function') switchScreen(cfg.mode);
     // switchScreen calls syncRail, which sets currentSection to wherever we
@@ -459,6 +460,7 @@
     if (currentSection === section) {
       setRailActive(section);
       restoreScroll(section);
+      if (N && was && was !== section) N.slid(navId(section), navId(was));
     }
   }
 
@@ -481,6 +483,7 @@
     var section = Object.keys(sections).find(function (k) { return sections[k].mode === mode; });
     if (section) { currentSection = section; setRailActive(section); }
     else { setRailActive(null); }
+    syncChip();
   }
 
   // Access changed (a late my_modules() answer, a demo toggle, a new sign-in):
@@ -1294,8 +1297,77 @@
     if (overviewActive()) { syncOverviewChrome(); scheduleOverviewRender(); }
   }
 
+  // The title bar's emblem: bigger (as on the ERP pages, neo-web/public/nav.js), and the way to the ERP Home.
+  // Before sign-in, or without the ERP, it does nothing.
+  function initEmblem() {
+    var svg = document.querySelector('.titlebar-drag-area > .titlebar-logo-svg');
+    var word = document.querySelector('.titlebar-drag-area > .titlebar-text');
+    if (!svg || !word) return;
+    svg.setAttribute('aria-hidden', 'true');
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'titlebar-home';
+    b.title = 'Home: all your modules';
+    b.setAttribute('aria-label', 'Home: all your modules');
+    svg.parentNode.insertBefore(b, svg);
+    b.appendChild(svg);
+    b.appendChild(word);
+    b.addEventListener('click', function () { if (canOpenEntry(entryById('erp'))) goSection('erp', b); });
+  }
+
+  // ── 1.1.3: the module switcher (neo-nav.js, the same one the ERP pages have) ──
+  // It shows this app's own screens and the person's ERP modules. The website's server says which
+  // those are (web-main.js passes the list on after signing in); until then only its Home is offered.
+  var NAV_ID = { builds: 'qc' };
+  var NAV_WHAT = { overview: 'Builds, service and RMA in one list', builds: 'Build checks and sign-off', service: 'Service tickets', rma: 'Warranty claims', care: 'Every customer in one place', bench: 'Stress tests and case ports' };
+  var erpModules = [];
+  function navSections() {
+    var mods = Mods();
+    return registry().filter(function (e) {
+      return e && !isSpacer(e) && !e.hidden && NAV_WHAT[e.id] && canOpenEntry(e) && !(mods && typeof mods.onRail === 'function' && !mods.onRail(e.id));
+    });
+  }
+  function navId(section) { return NAV_ID[section] || section || ''; }
+  function sectionOf(id) { return Object.keys(NAV_ID).find(function (k) { return NAV_ID[k] === id; }) || id; }
+  function railTile(section) { return document.querySelector('#app-rail:not(.hidden) .rail-item[data-section="' + section + '"] .rail-ic'); }
+  window.NeoNavHost = {
+    get modules() {
+      return navSections().map(function (e) { return { id: navId(e.id), name: e.label, what: NAV_WHAT[e.id], where: 'own' }; })
+        .concat(profile() && canOpenEntry(entryById('erp')) ? erpModules : []);
+    },
+    here: function () { return navId(currentSection); },
+    // Only where the rail is, and not over an open dialog.
+    ready: function () {
+      var r = document.querySelector('#app-rail:not(.hidden) .rail-item'); if (!r || !profile()) return false;
+      var b = r.getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return !!(at && at.closest('#app-rail'));
+    },
+    open: function (id) { if (id === 'home' || erpModules.some(function (m) { return m.id === id; })) openErp(id); else goSection(sectionOf(id)); },
+    spot: function (id) { return railTile(sectionOf(id)) || railTile('erp') || document.querySelector('.titlebar-home svg'); }
+  };
+  function openErp(page) {
+    if (window.NeoSplash) window.NeoSplash.erp();
+    webToken().then(function (token) { window.NeoBridgeSend('web:open', { page: page || 'home', token: token }); });
+  }
+  function setErpModules(list) {
+    erpModules = (Array.isArray(list) ? list : []).filter(function (m) { return m && /^[a-z]{2,12}$/.test(m.id) && typeof m.name === 'string'; })
+      .map(function (m) { return { id: m.id, name: m.name.slice(0, 40), what: String(m.what || '').slice(0, 120), where: 'web' }; });
+  }
+  // The name of the screen in the title bar: it opens the switcher too.
+  function syncChip() {
+    var N = window.NeoNav, nav = document.querySelector('.titlebar-nav'), old = document.querySelector('.titlebar-drag-area > .nv-chip');
+    if (!N || !nav) return;
+    var rail = el('app-rail'), e = entryById(currentSection), show = !!(rail && !rail.classList.contains('hidden') && e && NAV_WHAT[e.id]);
+    if (!show) { if (old) old.remove(); return; }
+    if (old && old.dataset.id === navId(e.id)) return;
+    var c = N.chip(navId(e.id), e.label);
+    if (old) old.replaceWith(c); else nav.after(c);
+    N.used(navId(e.id));
+  }
+
   function boot() {
     injectShellStyle();
+    initEmblem();
     initRail();
     watchScreens();
     bindData();
@@ -1317,6 +1389,8 @@
     applyRailVisibility: applyRailVisibility,
     refreshRail: refreshRail,
     setRailAlert: setRailAlert,
+    setErpModules: setErpModules,
+    navId: navId,
     // exposed for the dev harness and tests
     _railSections: railSections,
     _buildRows: buildRows

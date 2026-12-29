@@ -40,7 +40,7 @@ function register({ getWindow, app, log }) {
       if (!r.ok) return String(j.error || 'The server did not accept this sign-in.').slice(0, 200);
       const w = await post('/api/me/web', String(j.pass || '')); if (p !== person) { await ses().clearStorageData(); return 'Signed out.'; }
       if (!w.ok) return 'The website did not accept this sign-in. Try again in a minute.';
-      pass = j.pass; until = Date.now() + 11 * 3600e3; tellLook(j.prefs, j.site); return '';
+      pass = j.pass; until = Date.now() + 11 * 3600e3; tellLook(j.prefs, j.site); tellModules(j.modules); return '';
     } catch (e) { L.warn('Web: server: ' + e.message); return 'Neo OS could not reach erp.neotokyo.in. Check the internet, then try again.'; }
   }
   // Only a look the person has saved (at > 0) changes this PC's; known values only.
@@ -51,6 +51,8 @@ function register({ getWindow, app, log }) {
     if (l.at === undefined || l.at) { if (THEMES.includes(l.theme)) o.theme = l.theme; if (ACCENTS.includes(l.accent)) o.accent = l.accent; }
     if (Object.keys(o).length) w.webContents.send('web:look', o);
   }
+  // Names only, for the module switcher; what a person may open is decided by the website's server.
+  function tellModules(l) { const w = getWindow(); if (!w || w.isDestroyed()) return; w.webContents.send('web:modules', (Array.isArray(l) ? l : []).filter((m) => m && /^[a-z]{2,12}$/.test(m.id)).slice(0, 40).map((m) => ({ id: m.id, name: String(m.name || '').slice(0, 40), what: String(m.what || '').slice(0, 120) }))); }
   function layout() { const w = getWindow(); if (!view || !w || w.isDestroyed()) return; const [width, height] = w.getContentSize(); view.setBounds({ x: 0, y: 0, width, height }); }
   const isOpen = () => { const w = getWindow(); return !!(view && w && !w.isDestroyed() && w.contentView.children.includes(view)); };
   function close(focusPage) { if (!isOpen()) return; const w = getWindow(); w.contentView.removeChildView(view); if (focusPage) w.webContents.focus(); }
@@ -77,6 +79,8 @@ function register({ getWindow, app, log }) {
     if (!view) create(w);
     try { await view.webContents.loadURL(server() + pageFor(String((o && o.page) || 'home'))); } catch (e) { if (e.code !== 'ERR_ABORTED') { w.webContents.send('web:problem', 'The page did not load. Check the internet, then try again.'); return; } }
     if (mine !== opening || p !== person) return;
+    // The page starts under the same colour the app is showing, then opens out of it (nav.js land).
+    if (!isOpen()) { const id = String((o && o.page) || 'home'); await Promise.race([view.webContents.executeJavaScript('window.NeoNav&&NeoNav.land&&NeoNav.land(' + JSON.stringify(/^[a-z]{2,12}$/.test(id) ? id : 'home') + ')').catch(() => {}), new Promise((r) => setTimeout(r, 300))]); if (mine !== opening || p !== person) return; }
     if (!isOpen()) w.contentView.addChildView(view); layout(); view.webContents.focus(); w.webContents.send('web:opened');
   }
   // Back to Neo OS shows what was open underneath. Sales is one of the website's own pages. Another screen: Neo OS goes there.

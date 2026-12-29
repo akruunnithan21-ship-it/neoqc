@@ -74,6 +74,7 @@ const EVENTS = new Set([
   'stick:plugged', 'stick:progress',  // 1.26: making a Neo Probe stick
   'web:opened',              // the ERP is showing: its loading screen can go
   'web:look', 'web:problem', // the person's saved theme and colour; why a website module did not open
+  'web:modules',             // the ERP modules this person has, for the module switcher
   'web:closed'               // a website module was left: which screen to show
 ]);
 

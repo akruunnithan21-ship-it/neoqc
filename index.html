@@ -62,6 +62,7 @@
   <link rel="stylesheet" href="web-request.css">
   <!-- 1.23 Help: the ? buttons, the Help drawer and "Point at anything". -->
   <link rel="stylesheet" href="help/help.css">
+  <link rel="stylesheet" href="neo-nav.css">
 </head>
 <body class="light-mode">
   
@@ -1808,7 +1809,7 @@
           <h2 class="settings-header-title">Settings</h2>
         </div>
         <div class="settings-header-right">
-          <span id="settings-app-version" class="settings-version-badge">v1.1.2</span>
+          <span id="settings-app-version" class="settings-version-badge">v1.1.3</span>
           <button id="btn-close-settings" class="close-btn">&times;</button>
         </div>
       </div>
@@ -2695,25 +2696,22 @@
     <div class="glass-slab modal-card" style="max-width: 650px; width: 100%; padding: 30px; border-radius: 20px;">
       <div class="modal-header" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 20px;">
         <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO OS UPDATED</h2>
-        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.1.2</span>
+        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.1.3</span>
       </div>
       <div class="modal-body" style="font-size: 0.92rem; line-height: 1.6; color: var(--text-dark); max-height: 420px; overflow-y: auto; padding-right: 5px;">
         <!-- Rewrite this list at every release: the version number above it changes by itself, the list does not. -->
-        <p style="margin-top: 0;">Neo Service is now <strong>Neo OS</strong>. There is one app for everything, and this is <strong data-app-version>v1.1.2</strong>:</p>
+        <p style="margin-top: 0;">Neo Service is now <strong>Neo OS</strong>. There is one app for everything, and this is <strong data-app-version>v1.1.3</strong>:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <li><strong>Same work, new name:</strong> QC, Service, RMA and the Customer desk are where they were, with all your builds and tickets. Open Neo OS from the desktop from now on.</li>
-          <li><strong>The ERP is inside:</strong> ERP on the left rail opens your modules: Sales, Stock, Buying, Accounts, HR and the rest, with no second sign-in. You see the ones for your designation. Only the ones marked Live hold real data so far.</li>
-          <li><strong>Choose how the ERP home looks:</strong> eight looks, from a bright board to 3D pictures. It is under Customise, at the top right.</li>
-          <li><strong>One Sales:</strong> Sales is now the same in the app and on erp.neotokyo.in, so both always match. It says Demo until an admin turns Live on.</li>
-          <li><strong>Your look follows you:</strong> your theme and colour are saved with your account, for the website and every PC you sign in to.</li>
-          <li><strong>New loading screens:</strong> eight of them, one for each Home look. Super admins choose which one everyone sees.</li>
-          <li><strong>Back and forward:</strong> at the top left of every screen. Alt with the left or right arrow and the mouse's side buttons do the same.</li>
-          <li><strong>If you had Neo OS already:</strong> it is replaced by this one, and it updates itself from now on.</li>
+          <li><strong>Switch module from anywhere:</strong> press the module's name at the top left, or Alt and M. Every screen and ERP module you have is there in its own colour, with a search box. Enter goes to the one you used last.</li>
+          <li><strong>The Neo Tokyo emblem is a button:</strong> it is bigger, in its true colours, and opens the ERP home from any screen.</li>
+          <li><strong>Screens move the way you go:</strong> they slide up or down with the left rail, and an ERP module opens out of its own tile and closes back into it. To turn this off: Settings, Reduce motion.</li>
+          <li><strong>Smoother:</strong> moving between screens, scrolling and opening modules ask much less of the graphics card.</li>
+          <li><strong>If this is your first Neo OS:</strong> the ERP is on the left rail with your modules and no second sign-in. Only the ones marked Live hold real data so far. QC, Service, RMA and the Customer desk are where they were, with all your builds and tickets.</li>
           <li><strong>Neo Probe sticks:</strong> make them once more in Settings, so they match this version.</li>
         </ul>
       </div>
       <div class="modal-footer" style="border-top: 1px solid var(--glass-border); padding-top: 15px; display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo OS v1.1.2</button>
+        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo OS v1.1.3</button>
       </div>
     </div>
   </div>
@@ -2817,6 +2815,8 @@
   <!-- 1.19 the History page: finished work, opened from every tab. -->
   <script src="history-page.js"></script>
   <script src="shell.js"></script>
+  <!-- 1.1.3 the module switcher and its animations: the same file as on the website. -->
+  <script src="neo-nav.js"></script>
   <!-- 1.23 Help (help/help.js) and its guides, one file per module. Last, so
        a fault in a guide can never stop the app from starting. -->
   <script src="help/help.js"></script>
