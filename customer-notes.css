@@ -1,0 +1,22 @@
+/* Notes on a customer: the card on the Clients page and the rows in the customer history (customer-notes.js). */
+.cn-card { margin: 0 0 18px; padding: 14px 18px; border-radius: 16px; background: var(--glass-bg); border: 1px solid var(--glass-border); }
+.cn-h { display: flex; align-items: center; gap: 8px; }
+.cn-h h3 { flex: 1; margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--text-dark); }
+.cn-h h3 span { margin-left: 4px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.cn-ic { width: 18px; height: 18px; fill: none; stroke: var(--nt-brand); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.cn-add { min-height: 34px; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--glass-border); background: var(--nt-surface); color: var(--nt-brand); font: inherit; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
+.cn-add:hover { border-color: rgba(var(--primary-pink-rgb), 0.45); }
+.cn-add:focus-visible, .cn-x:focus-visible { outline: 2px solid var(--nt-focus); outline-offset: 2px; }
+.cn-none { margin: 8px 0 0; color: var(--text-muted); font-size: 0.88rem; line-height: 1.5; }
+.cn-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.cn-note { padding-left: 12px; border-left: 3px solid rgba(var(--primary-pink-rgb), 0.35); }
+.cn-note p { margin: 0; font-size: 0.93rem; line-height: 1.5; color: var(--text-dark); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cn-by { display: flex; align-items: center; gap: 10px; margin-top: 2px; font-size: 0.8rem; color: var(--text-muted); }
+.cn-x { border: 0; background: none; padding: 2px 4px; font: inherit; font-size: 0.8rem; color: var(--text-muted); text-decoration: underline; cursor: pointer; }
+.cn-x:hover { color: var(--text-dark); }
+#cn-text { width: 100%; box-sizing: border-box; resize: vertical; }
+.ch-head .cn-add { flex: none; margin-left: auto; }
+.t-note .ch-tag { background: var(--nt-warning-tint); color: var(--nt-warning-text); }
+.ch-row.t-note { cursor: default; }
+.ch-row.t-note:hover { transform: none; }
+.ch-row.t-note .ch-title { white-space: pre-wrap; overflow: visible; overflow-wrap: anywhere; }

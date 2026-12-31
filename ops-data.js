@@ -1707,6 +1707,21 @@
   // 1.17 (server v2.14, brief §6): one customer, everything — every service
   // ticket (never purged), every RMA part (expired warranties included) and
   // the builds they bought.
+  // Server v2.34 — notes on a customer. Each call answers the customer's whole list, newest first.
+  async function customerNotes(phone) {
+    if (demoFlag) return [];
+    readable();
+    return (await rpc('customer_notes_for', { p_phone: clean(phone) }, READ_MS)) || [];
+  }
+  async function addCustomerNote(phone, body, request) {
+    writable();
+    return (await rpc('customer_note_add', { p_phone: clean(phone), p_body: clean(body), p_request: request || null })) || [];
+  }
+  async function removeCustomerNote(id) {
+    writable();
+    return (await rpc('customer_note_remove', { p_id: Number(id) })) || [];
+  }
+
   async function customerHistory(phone) {
     var n = normPhone(phone);
     if (!phoneOk(n)) throw new Error('NEO_GATE: That phone number is not complete.');
@@ -4186,6 +4201,7 @@
     lookupCustomer: lookupCustomer,
     serialHistory: serialHistory,
     customerHistory: customerHistory,
+    customerNotes: customerNotes, addCustomerNote: addCustomerNote, removeCustomerNote: removeCustomerNote,
     myModules: myModules,
     findBuilds: findBuilds,
     myToday: myToday,

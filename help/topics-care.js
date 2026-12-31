@@ -23,6 +23,7 @@
         { t: 'Stay on the `To contact` pill. Work down the headings in order: **Do these first**, **Get an answer**, **Share what\'s new**, **Check in**, then **Tried, try again later**.' },
         { t: 'Click a customer. On the right, read the step bar (where the job is), the sentence in the box (what to say), and the four boxes under it (who has it, the date, last told, next update).' },
         { t: 'Tell them: **Send on WhatsApp**, or phone them and press **Log a call**. Pick when you will update them next before you save.', tip: 'Only "Told them" and "They contacted us" count as told. A WhatsApp that was only opened does not.' },
+        { t: 'Something the next person should know about the customer themselves? Press **Add a note** under their name. It stays on the customer, not on one ticket, and shows in **Past visits** too.', tip: 'The customer never sees notes. You can remove your own; leads can remove any.' },
         { t: 'The customer leaves the list until something changes: the job moves on, the date you agreed arrives, or two days pass.' },
         { t: 'Use the other pills when you need them: `Ready` (waiting to collect), `Late` (date passed), `Waiting` (we need their answer), `No date`, `All`.' }
       ],

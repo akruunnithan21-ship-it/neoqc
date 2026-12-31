@@ -394,7 +394,8 @@
         svg(x.kind) + '<span class="cd-pick-m"><span class="cd-pick-k">' + esc(K.kindWord(x)) + '</span><span class="cd-pick-t">' + esc(K.shortWhat(x)) + '</span>' +
         '<span class="cd-pick-s tone-' + tone + '">' + esc(x.open ? x.ready ? 'Ready' : x.late ? 'Late' : x.stageLabel.split(':')[0] : x.closedWord || 'Closed') + '</span></span></button>';
     }).join('') + '</div>' ;
-    return head + pick + (list.length < 2 ? '<div class="cd-one">' + svg(c.kind) + '<span>' + esc(K.kindWord(c)) + ', ' + esc(K.shortWhat(c)) + '</span></div>' : '') + workHtml(c, now);
+    var N = window.NeoCustomerNotes;               // notes on the person (customer-notes.js)
+    return head + (N ? N.card(g.phone) : '') + pick + (list.length < 2 ? '<div class="cd-one">' + svg(c.kind) + '<span>' + esc(K.kindWord(c)) + ', ' + esc(K.shortWhat(c)) + '</span></div>' : '') + workHtml(c, now);
   }
   // A repaint keeps a question being typed, and where the cursor is in it.
   function renderPage() {
@@ -410,6 +411,7 @@
       if (focus) { var f = el(focus.id); if (f) { f.focus(); try { f.setSelectionRange(focus.s, focus.e); } catch (e) { /* fine */ } } }
     }
     var g = current();
+    if (g && g.phone && window.NeoCustomerNotes) window.NeoCustomerNotes.load(g.phone, function () { if (active()) renderPage(); });
     if (g) loadStory(workOf(g), false);
   }
 
@@ -611,6 +613,15 @@
     if (wk) { selWork[selKey] = wk.getAttribute('data-cd-work'); renderPage(); el('cd-page').scrollTop = 0; return; }
     var tb = t.closest('[data-cd-tab]');
     if (tb) { tabs[tb.getAttribute('data-k')] = tb.getAttribute('data-cd-tab'); renderPage(); return; }
+    var nt = t.closest('[data-cn]');
+    if (nt) {
+      var who = current(), N = window.NeoCustomerNotes, what = nt.getAttribute('data-cn');
+      if (!who || !N) return;
+      if (what === 'add') N.add(who.phone, who.name, renderPage);
+      else if (what === 'remove') N.remove(who.phone, Number(nt.getAttribute('data-id')), renderPage);
+      else if (what === 'all') window.NeoCustomerHistory.open(who.phone, who.name, 'note');
+      return;
+    }
     var a = t.closest('[data-cd]');
     if (!a || a.disabled) return;
     var act = a.getAttribute('data-cd');
@@ -701,6 +712,7 @@
     var d = D();
     ['jobs', 'items', 'units', 'intakes', 'vendors', 'contacts', 'questions', 'access'].forEach(function (ev) { try { d.on(ev, schedule); } catch (e) { console.warn('[care] cannot listen for ' + ev); } });
     window.addEventListener('neo-builds-changed', schedule);
+    window.addEventListener('neo-customer-notes', function () { if (active()) renderPage(); });
     // Waits age by the clock, not by events.
     setInterval(function () { if (active()) { rebuild(); render(); } }, 60000);
   }

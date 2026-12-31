@@ -130,6 +130,8 @@
     out.build_level = LEVELS.indexOf(data.build_level) !== -1 ? data.build_level : null;
     // 1.14 (server v2.10): a technician who works only from the phone app.
     out.phone_only = data.phone_only === true;
+    // Server v2.33: every QC right except creating a build ticket.
+    out.no_new_builds = data.no_new_builds === true;
     return out;
   }
 
@@ -282,6 +284,16 @@
     return !!(a && a.phone_only === true);
   }
 
+  // 31 Dec 2026 (owner, server v2.33): a person can open, edit and test every
+  // build but not create one; the QC desk does that. Tier 3+ are never held.
+  // The server refuses it too, so this only hides the button.
+  function canNewBuild(prof) {
+    var p = prof === undefined ? profile() : prof;
+    if (!canOpen('staff', p)) return false;
+    var a = accessFor(p);
+    return tierOf(p) >= 3 || !(a && a.no_new_builds === true);
+  }
+
   // ── editions ───────────────────────────────────────────────────────────────
   // 1.18 — one app, one installer and one update; what a person sees first
   // follows their designation (Settings → People). 'care' = customer success:
@@ -408,6 +420,7 @@
     hasRole: hasRole,
     pools: pools,
     phoneOnly: phoneOnly,
+    canNewBuild: canNewBuild,
     roleRank: roleRank,
     refreshAccess: refreshAccess,
     firstHome: firstHome,

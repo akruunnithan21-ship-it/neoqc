@@ -102,11 +102,11 @@
     state = null;
   }
 
-  async function open(phone, nameHint) {
+  async function open(phone, nameHint, tab) {
     var d = D();
     if (!d || typeof d.customerHistory !== 'function') { toast('Customer history is not available here.', 'warning'); return; }
     ensureRoot();
-    state = { phone: phone, name: nameHint || '', tab: 'all', data: null, loading: true, error: null };
+    state = { phone: phone, name: nameHint || '', tab: tab || 'all', data: null, loading: true, error: null };
     paint();
     root.classList.add('open');
     document.body.classList.add('ch-open');
@@ -140,6 +140,9 @@
         sub: '', status: b.status === 'completed' ? 'Finished' : 'In progress', open: b.status !== 'completed',
         when: b.handed_over_at ? 'Handed over ' + day(b.handed_over_at) : b.completed_at ? 'Finished ' + day(b.completed_at) : 'Booked ' + day(b.created_at) });
     });
+    (data.notes || []).forEach(function (n) {
+      out.push({ type: 'note', id: n.id, at: n.at, body: n.body, by: n.by_name, mine: !!n.can_remove });
+    });
     out.sort(function (a, b) { return String(b.at || '').localeCompare(String(a.at || '')); });
     return out;
   }
@@ -158,7 +161,7 @@
     var first = list.length ? list[list.length - 1].at : c.created_at;
     var U = window.NeoQcUI;                       // 1.23: the app's one initials rule
     var initials = U && U.initials ? U.initials(name) : String(name).trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
-    var tabs = [['all', 'All', list.length], ['svc', 'Service', nSvc], ['rma', 'RMA', nRma], ['bld', 'Builds', nBld]];
+    var tabs = [['all', 'All', list.length], ['svc', 'Service', nSvc], ['rma', 'RMA', nRma], ['bld', 'Builds', nBld]].concat(data.notes ? [['note', 'Notes', data.notes.length]] : []);
     var shown = state.tab === 'all' ? list : list.filter(function (x) { return x.type === state.tab; });
     var tag = { svc: 'Service', rma: 'RMA', bld: 'Build' };
     var body;
@@ -166,6 +169,11 @@
     else if (state.error) body = '<div class="ch-empty ch-err">' + esc(state.error) + '</div>';
     else if (!shown.length) body = '<div class="ch-empty">Nothing here yet.</div>';
     else body = '<ol class="ch-list">' + shown.map(function (x) {
+      if (x.type === 'note') {
+        return '<li><div class="ch-row t-note"><span class="ch-tag">Note</span><span class="ch-main"><span class="ch-title">' + esc(x.body) + '</span>' +
+          '<span class="ch-sub">' + esc(x.by) + '</span></span><span class="ch-side"><span class="ch-when">' + esc(window.NeoCustomerNotes ? window.NeoCustomerNotes.when(x.at) : day(x.at)) + '</span>' +
+          (x.mine && window.NeoCustomerNotes ? '<button type="button" class="cn-x" data-cn="remove" data-id="' + esc(x.id) + '">Remove</button>' : '') + '</span></div></li>';
+      }
       return '<li><button type="button" class="ch-row t-' + x.type + (x.open ? ' is-open' : '') + '" data-ch-type="' + x.type + '" data-ch-id="' + esc(x.id) + '">' +
         '<span class="ch-tag">' + tag[x.type] + '</span>' +
         '<span class="ch-main"><span class="ch-title"><b>' + esc(x.code) + '</b> ' + esc(x.title) + '</span>' +
@@ -180,6 +188,7 @@
         '<div class="ch-head-main"><div class="ch-eyebrow">Customer history</div><h2 class="ch-name">' + esc(name) + '</h2>' +
         '<div class="ch-meta">' + esc([phoneFmt(data.phone_norm || state.phone), c.alt_phone ? 'also ' + phoneFmt(c.alt_phone) : '', c.email].filter(Boolean).join(' · ')) +
           (c.kind === 'business' ? ' <span class="ch-chip">Business</span>' : '') + '</div></div>' +
+        (data.notes && window.NeoCustomerNotes ? '<button type="button" class="cn-add" data-cn="add">Add a note</button>' : '') +
         '<button type="button" class="ch-x" data-ch-act="close" aria-label="Close">×</button></header>' +
       '<section class="ch-kpis">' +
         kpi(nSvc, 'Service tickets', openSvc ? openSvc + ' open' : 'none open') +
@@ -221,7 +230,22 @@
     }
   }
 
+  // After a note is saved or removed: the list the server gave back, no second read of everything.
+  function notesChanged() {
+    if (!state || !state.data) return;
+    var c = window.NeoCustomerNotes.cached(state.phone);
+    if (c && c.list) state.data.notes = c.list;
+    paint();
+  }
+
   function onClick(e) {
+    var nt = e.target.closest('[data-cn]');
+    if (nt && state && window.NeoCustomerNotes) {
+      var nm = (state.data && state.data.customer && state.data.customer.name) || state.name;
+      if (nt.getAttribute('data-cn') === 'add') window.NeoCustomerNotes.add(state.phone, nm, notesChanged);
+      else window.NeoCustomerNotes.remove(state.phone, Number(nt.getAttribute('data-id')), notesChanged);
+      return;
+    }
     var t = e.target.closest('[data-ch-tab]');
     if (t && state) { state.tab = t.getAttribute('data-ch-tab'); paint(); return; }
     var r = e.target.closest('[data-ch-type]');

@@ -54,6 +54,17 @@ function withFlag(base, v) { var o = JSON.parse(JSON.stringify(base)); o.phone_o
 var tests = [];
 function test(name, fn) { tests.push({ name: name, fn: fn }); }
 
+test('no_new_builds: QC opens and the bench opens, only creating is held; a lead by tier is never held', async function () {
+  var QC = { service: 'tech', rma: 'desk', qc: 'lead', neohr: null, tier: 2, build_pool: true, service_pool: true, build_level: 'senior', no_new_builds: true };
+  var M = await as(HARI, QC);
+  assert.strictEqual(M.canOpen('staff'), true); assert.strictEqual(M.canOpen('bench'), true); assert.strictEqual(M.canOpen('rma'), true);
+  assert.strictEqual(M.hasRole('qc', 'lead'), true); assert.strictEqual(M.canNewBuild(), false);
+  var free = JSON.parse(JSON.stringify(QC)); free.no_new_builds = false; assert.strictEqual((await as(HARI, free)).canNewBuild(), true);
+  free.no_new_builds = 'yes'; assert.strictEqual((await as(HARI, free)).canNewBuild(), true);
+  assert.strictEqual((await as({ id: 'u-lead', tier: 4, active: true }, QC)).canNewBuild(), true);
+  assert.strictEqual((await as(HARI, TECH)).canNewBuild(), false);   // no QC role: nothing to create with
+});
+
 test('phone-only technician: nothing opens, no home screen', async function () {
   var M = await as(HARI, withFlag(TECH, true));
   assert.strictEqual(M.phoneOnly(), true);

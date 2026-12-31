@@ -51,6 +51,7 @@
   <!-- 1.16 QC after a service. -->
   <link rel="stylesheet" href="qc-service.css">
   <link rel="stylesheet" href="customer-history.css">
+  <link rel="stylesheet" href="customer-notes.css">
   <link rel="stylesheet" href="qc-bench.css">
   <link rel="stylesheet" href="build-summary.css">
   <link rel="stylesheet" href="qc-builds.css">
@@ -1809,7 +1810,7 @@
           <h2 class="settings-header-title">Settings</h2>
         </div>
         <div class="settings-header-right">
-          <span id="settings-app-version" class="settings-version-badge">v1.1.3</span>
+          <span id="settings-app-version" class="settings-version-badge">v1.1.4</span>
           <button id="btn-close-settings" class="close-btn">&times;</button>
         </div>
       </div>
@@ -2696,22 +2697,22 @@
     <div class="glass-slab modal-card" style="max-width: 650px; width: 100%; padding: 30px; border-radius: 20px;">
       <div class="modal-header" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 20px;">
         <h2 style="font-family: 'Syncopate', sans-serif; font-size: 1.3rem; color: var(--primary-pink); letter-spacing: 0.05em; margin: 0;">NEO OS UPDATED</h2>
-        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.1.3</span>
+        <span data-app-version style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; background: rgba(var(--primary-pink-rgb), 0.1); color: var(--primary-pink); padding: 4px 8px; border-radius: 4px;">v1.1.4</span>
       </div>
       <div class="modal-body" style="font-size: 0.92rem; line-height: 1.6; color: var(--text-dark); max-height: 420px; overflow-y: auto; padding-right: 5px;">
         <!-- Rewrite this list at every release: the version number above it changes by itself, the list does not. -->
-        <p style="margin-top: 0;">Neo Service is now <strong>Neo OS</strong>. There is one app for everything, and this is <strong data-app-version>v1.1.3</strong>:</p>
+        <p style="margin-top: 0;">Neo Service is now <strong>Neo OS</strong>. There is one app for everything, and this is <strong data-app-version>v1.1.4</strong>:</p>
         <ul style="padding-left: 20px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-          <li><strong>Switch module from anywhere:</strong> press the module's name at the top left, or Alt and M. Every screen and ERP module you have is there in its own colour, with a search box. Enter goes to the one you used last.</li>
-          <li><strong>The Neo Tokyo emblem is a button:</strong> it is bigger, in its true colours, and opens the ERP home from any screen.</li>
-          <li><strong>Screens move the way you go:</strong> they slide up or down with the left rail, and an ERP module opens out of its own tile and closes back into it. To turn this off: Settings, Reduce motion.</li>
-          <li><strong>Smoother:</strong> moving between screens, scrolling and opening modules ask much less of the graphics card.</li>
+          <li><strong>Notes on a customer:</strong> on the Customers desk, press Add a note under the customer's name. Write what the next person should know, like when to call. It shows there with your name and the time, and the customer never sees it.</li>
+          <li><strong>In the customer history too:</strong> notes have their own tab there, next to Service, RMA and Builds. You can remove a note you wrote; leads can remove any.</li>
+          <li><strong>New builds:</strong> the New Ticket button is hidden for people who test builds but do not create them.</li>
+          <li><strong>New in 1.1.3:</strong> press the module's name at the top left, or Alt and M, to switch module. The Neo Tokyo emblem opens the ERP home.</li>
           <li><strong>If this is your first Neo OS:</strong> the ERP is on the left rail with your modules and no second sign-in. Only the ones marked Live hold real data so far. QC, Service, RMA and the Customer desk are where they were, with all your builds and tickets.</li>
           <li><strong>Neo Probe sticks:</strong> make them once more in Settings, so they match this version.</li>
         </ul>
       </div>
       <div class="modal-footer" style="border-top: 1px solid var(--glass-border); padding-top: 15px; display: flex; justify-content: flex-end; margin-top: 20px;">
-        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo OS v1.1.3</button>
+        <button id="btn-close-changelog" data-app-version-label class="primary-pink-btn" style="padding: 10px 24px; font-weight: 700; font-size: 0.95rem;">Launch Neo OS v1.1.4</button>
       </div>
     </div>
   </div>
@@ -2784,6 +2785,7 @@
   <script src="ticket-summary.js"></script>
   <!-- 1.17 the serial lookup and the customer history (brief §5, §6; server v2.14). -->
   <script src="serial-history.js"></script>
+  <script src="customer-notes.js"></script>
   <script src="customer-history.js"></script>
   <!-- 1.16 the QC screen's "After service" tab, and its bench test. -->
   <script src="build-summary.js"></script>

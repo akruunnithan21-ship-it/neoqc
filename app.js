@@ -916,6 +916,17 @@ function canEditBuildForm() {
   return hasQcRole('desk');
 }
 
+// Server v2.33 — who may create a build ticket: the form's rule, less the people held from it (staff_work.no_new_builds).
+function canCreateBuild() {
+  const M = window.NeoQcModules;
+  if (M && typeof M.canNewBuild === 'function') { try { return !!M.canNewBuild(); } catch (e) { return false; } }
+  return canEditBuildForm();
+}
+function drawNewTicketButton() {
+  const b = document.getElementById('btn-new-ticket');
+  if (b) b.classList.toggle('hidden', !canCreateBuild());
+}
+
 function myWorkPools() {
   const M = window.NeoQcModules;
   if (M && typeof M.pools === 'function') {
@@ -3134,6 +3145,7 @@ function showTierNotice() {
 // 1.14 — an access answer that arrives after the first screen (a slow
 // my_modules at sign-in) and says phone-only takes the person off it.
 window.addEventListener('neo-modules-changed', () => {
+  drawNewTicketButton();
   try {
     const M = window.NeoQcModules;
     if (currentProfile && M && M.phoneOnly(currentProfile)) showTierNotice();
@@ -4150,6 +4162,8 @@ function openTicketModal(ticketId = null) {
     else showToast('Only the QC team can change a build ticket.', 'info');
     return;
   }
+  // Server v2.33 — this person tests every build but does not create one.
+  if (!ticketId && !canCreateBuild()) { showToast('Only the QC desk creates new build tickets.', 'info'); return; }
   editingTicketId = ticketId;
   {
     const ot = ticketId ? (appState.tickets || []).find(x => x && x.id === ticketId) : null;
